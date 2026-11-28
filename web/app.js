@@ -65,9 +65,26 @@ function stageRefs() {
   };
 }
 
+function syncStep2Nav() {
+  const hasTx = currentCaptions.length > 0;
+  const btn = $('step2ActionBtn');
+  if (btn) {
+    btn.textContent = hasTx ? 'Escolher Legenda →' : '🎙️ Transcrever Vídeo Agora';
+  }
+  document.querySelectorAll('#wizardStepper .ws-pill').forEach((pill) => {
+    const ps = Number(pill.dataset.step);
+    pill.disabled = (ps > 1 && !videoUnlocked) || (ps >= 3 && !hasTx);
+  });
+}
+
 function goToStep(step) {
   const s = Math.max(1, Math.min(5, Number(step) || 1));
   if (s > 1 && !videoUnlocked) return;
+  if (s >= 3 && !currentCaptions.length) {
+    flash('Transcreva o vídeo primeiro para conferir o texto!');
+    if (currentStep !== 2) goToStep(2);
+    return;
+  }
   currentStep = s;
   // Prévia persistente em todas as seções de edição (Etapas 2 a 5) ou quando há resultado
   const hasResult = $('resultBox') && !$('resultBox').hidden;
@@ -76,10 +93,11 @@ function goToStep(step) {
   document.querySelectorAll('.wizard-step').forEach((sec) => { sec.hidden = Number(sec.dataset.step) !== s; });
   document.querySelectorAll('#wizardStepper .ws-pill').forEach((pill) => {
     const ps = Number(pill.dataset.step);
-    pill.disabled = ps > 1 && !videoUnlocked;
+    pill.disabled = (ps > 1 && !videoUnlocked) || (ps >= 3 && !currentCaptions.length);
     pill.classList.toggle('is-active', ps === s);
     pill.classList.toggle('is-done', videoUnlocked && ps < s);
   });
+  syncStep2Nav();
 
   setStickyVisible(hasResult ? false : s === 5);
   if ($('pvStageHint')) $('pvStageHint').textContent = 'Arraste a legenda ou use A-/A+';
@@ -105,6 +123,10 @@ function goToStep(step) {
 document.querySelectorAll('#wizardStepper .ws-pill').forEach((p) => p.addEventListener('click', () => goToStep(Number(p.dataset.step))));
 document.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', () => goToStep(Number(b.dataset.next))));
 document.querySelectorAll('[data-prev]').forEach((b) => b.addEventListener('click', () => goToStep(Number(b.dataset.prev))));
+$('step2ActionBtn')?.addEventListener('click', () => {
+  if (currentCaptions.length > 0) goToStep(3);
+  else runTranscribeOnly();
+});
 
 function markDirtyAfterRender() {
   if (flowStage === 'render' && $('resultBox') && !$('resultBox').hidden) {
@@ -1750,6 +1772,7 @@ async function runTranscribeOnly() {
         flowStage = 'render';
         if ($('transcribeBtn')) { $('transcribeBtn').disabled = false; $('transcribeBtn').textContent = '🔄 Reprocessar Transcrição'; }
         if ($('generateBtn')) { $('generateBtn').textContent = '🚀 Gerar Vídeo Pronto →'; $('generateBtn').disabled = false; }
+        syncStep2Nav();
         syncSelectionUI();
         renderAppliedEffectsList();
         return true;
