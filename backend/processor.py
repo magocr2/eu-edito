@@ -1202,8 +1202,8 @@ def generate_ass(
     shadow = round(max(0.0, float(shadow_val if shadow_val is not None else 2.0) * scale_f), 1)
     main_shadow = round(max(0.0, shadow * 0.55), 1)
     fsp_base = round(float(letter_spacing or 0) * scale_f, 1)
-    w_space_mult = max(0.6, min(2.2, float(word_spacing or 1.0)))
-    line_mult = max(0.72, min(1.50, float(line_spacing or 1.0)))
+    w_space_mult = max(0.28, min(2.2, float(word_spacing or 1.0)))
+    line_mult = max(0.30, min(1.60, float(line_spacing or 1.0)))
 
     align_norm = (alignment or "center").strip().lower()
     an_code = 4 if align_norm == "left" else (6 if align_norm == "right" else 5)
@@ -1280,8 +1280,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             clamped = max(int(height * 0.10), min(int(height * 0.89), int(base_y)))
             return [clamped]
         min_h = min(row_heights)
-        gap_px = max(2.0, min_h * 0.12 * line_mult) + fx_pad_px * 0.30
+        gap_px = min_h * 0.12 + fx_pad_px * 0.25
         if line_mult < 1.0:
+            gap_px = max(-min_h * 0.20, gap_px - (1.0 - line_mult) * min_h * 0.45)
+        else:
             gap_px *= line_mult
         total_h = sum(row_heights) + gap_px * (len(row_heights) - 1)
         top_edge = base_y - total_h / 2.0
@@ -1298,7 +1300,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         return ys
 
     space_unit_px = _measure(" ", is_main=False) * w_space_mult
-    space_sep_tag = f"\\fsp{round((w_space_mult - 1.0) * s_size * 0.25, 1)}" if abs(w_space_mult - 1.0) > 0.08 else ""
+    space_sep_tag = f"\\fsp{round((w_space_mult - 1.0) * s_size * 0.34, 1)}" if abs(w_space_mult - 1.0) > 0.06 else ""
 
     def _join_chunks(chunks, reset_style_tag):
         if space_sep_tag:
@@ -1326,38 +1328,44 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     cine_sc_pct = max(100, min(145, int(cine_scale or 116)))
 
     def _word_reveal(rel_ms, dur_ms, is_glow=False, is_main_tok=False):
-        fade_ms = 40 if in_anim == "none" else min(150, max(55, int(in_ms * 0.45)))
+        fade_ms = 40 if in_anim == "none" else min(200, max(85, int(in_ms * 0.58)))
         t0 = min(max(0, dur_ms - fade_ms - 80), max(0, int(rel_ms))) if in_anim != "none" else 0
-        exit_dur = 40 if out_anim == "none" else min(160, max(65, int(dur_ms * 0.14)))
+        exit_dur = 40 if out_anim == "none" else min(210, max(90, int(dur_ms * 0.18)))
         exit_s = max(t0 + fade_ms + 30, dur_ms - exit_dur)
-        exit_tag = f"\\t({exit_s},{dur_ms},2.1,\\alpha&HFF&)" if (out_anim != "none" and dur_ms > (t0 + fade_ms + 80)) else ""
+        exit_tag = f"\\t({exit_s},{dur_ms},0.55,\\alpha&HFF&)" if (out_anim != "none" and dur_ms > (t0 + fade_ms + 80)) else ""
         start_alpha = "\\alpha&H00&" if in_anim == "none" else "\\alpha&HFF&"
         if is_glow:
-            return f"\\1a{glow_alpha}\\3a&H82&\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.35,\\1a{glow_alpha}\\3a&H82&\\4a&HFF&){exit_tag}"
+            return f"\\1a{glow_alpha}\\3a&H82&\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a{glow_alpha}\\3a&H82&\\4a&HFF&){exit_tag}"
         if is_main_tok:
-            return f"\\1a&H00&\\3a&HF4&\\4a&HC8&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.35,\\1a&H00&\\3a&HF4&\\4a&HC8&){exit_tag}"
-        return f"\\1a&H00&\\3a&HE4&\\4a&H9E&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.35,\\1a&H00&\\3a&HE4&\\4a&H9E&){exit_tag}"
+            return f"\\1a&H00&\\3a&HF4&\\4a&HC8&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HF4&\\4a&HC8&){exit_tag}"
+        return f"\\1a&H00&\\3a&HE4&\\4a&H9E&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HE4&\\4a&H9E&){exit_tag}"
 
     def _entry_motion(x, y, dur_ms, is_main=False, target_scale=100, est_w_px=300.0, row_h_px=90.0):
-        d = int(28 * scale_f * inten)
-        exit_dur = min(160, max(70, int(dur_ms * 0.16)))
+        d = int(26 * scale_f * inten)
+        exit_dur = min(210, max(90, int(dur_ms * 0.18)))
         exit_s = max(in_ms + 40, dur_ms - exit_dur)
-        s_exit = max(58, int(target_scale * (0.90 if out_anim == "scale-in" else 0.96)))
+        s_exit = max(62, int(target_scale * (0.86 if out_anim == "scale-in" else 0.94)))
         exit_tag = ""
         if dur_ms > in_ms + 90 and out_anim != "none":
             if out_anim == "slide-up":
                 exit_tag = f"\\move({x},{y},{x},{y - d},{exit_s},{dur_ms})"
             elif out_anim == "slide-down":
                 exit_tag = f"\\move({x},{y},{x},{y + d},{exit_s},{dur_ms})"
+            elif out_anim == "slide-left":
+                exit_tag = f"\\move({x},{y},{x - int(d * 1.2)},{y},{exit_s},{dur_ms})"
+            elif out_anim == "slide-right":
+                exit_tag = f"\\move({x},{y},{x + int(d * 1.2)},{y},{exit_s},{dur_ms})"
             else:
-                exit_tag = f"\\t({exit_s},{dur_ms},2.1,\\fscx{s_exit}\\fscy{s_exit})"
+                exit_tag = f"\\t({exit_s},{dur_ms},0.55,\\fscx{s_exit}\\fscy{s_exit})"
 
         if in_anim == "none":
             return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}"
         if in_anim == "scale-in":
-            s_lo = max(45, int(target_scale * (0.74 if is_main else 0.86)))
-            sp_tag = f"\\fsp{max(8, int(22 * scale_f))}\\t(0,{in_ms},0.3,\\fsp{fsp_base})" if (cfg["id"] == "big-word" and is_main) else ""
-            return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.30,\\fscx{target_scale}\\fscy{target_scale}){sp_tag}{exit_tag}"
+            s_lo = max(58, int(target_scale * (0.76 if is_main else 0.86)))
+            s_ov = int(target_scale * 1.03)
+            t_m = int(in_ms * 0.68)
+            sp_tag = f"\\fsp{max(8, int(22 * scale_f))}\\t(0,{in_ms},0.25,\\fsp{fsp_base})" if (cfg["id"] == "big-word" and is_main) else ""
+            return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_m},0.24,\\fscx{s_ov}\\fscy{s_ov})\\t({t_m},{in_ms},0.45,\\fscx{target_scale}\\fscy{target_scale}){sp_tag}{exit_tag}"
         if in_anim == "reveal":
             half_rw = int((est_w_px * (target_scale / 100.0)) / 2.0) + int(28 * scale_f)
             half_rh = int((row_h_px * (target_scale / 100.0)) * 0.78) + int(22 * scale_f)
@@ -1365,22 +1373,24 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             ax1 = ax0 + half_rw * 2
             cx0, cx1 = max(0, ax0), min(width, ax1)
             cy0, cy1 = max(0, y - half_rh), min(height, y + half_rh)
-            return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}\\clip({cx0},{cy0},{cx0 + 6},{cy1})\\t(0,{in_ms},0.35,\\clip({cx0},{cy0},{cx1},{cy1})){exit_tag}"
+            return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}\\clip({cx0},{cy0},{cx0 + 6},{cy1})\\t(0,{in_ms},0.28,\\clip({cx0},{cy0},{cx1},{cy1})){exit_tag}"
         if in_anim == "slide-up":
-            return f"\\move({x},{y + d},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
+            s_lo = max(84, int(target_scale * 0.94))
+            return f"\\move({x},{y + d},{x},{y},0,{in_ms})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.25,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
         if in_anim == "slide-down":
-            return f"\\move({x},{y - d},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
+            s_lo = max(84, int(target_scale * 0.94))
+            return f"\\move({x},{y - d},{x},{y},0,{in_ms})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.25,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
         if in_anim == "slide-left":
-            return f"\\move({x + int(d * 1.4)},{y},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
+            return f"\\move({x + int(d * 1.35)},{y},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
         if in_anim == "slide-right":
-            return f"\\move({x - int(d * 1.4)},{y},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
+            return f"\\move({x - int(d * 1.35)},{y},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
         if in_anim == "pop":
-            s_lo = max(48, int(target_scale * (0.78 if is_main else 0.90)))
-            s_hi = int(target_scale * (1.06 if is_main else 1.02))
-            t_mid = int(in_ms * 0.60)
-            return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_mid},0.34,\\fscx{s_hi}\\fscy{s_hi})\\t({t_mid},{in_ms},0.5,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
-        s_lo = max(65, int(target_scale * 0.95))
-        return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.30,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
+            s_lo = max(58, int(target_scale * (0.76 if is_main else 0.88)))
+            s_hi = int(target_scale * (1.07 if is_main else 1.03))
+            t_mid = int(in_ms * 0.62)
+            return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_mid},0.24,\\fscx{s_hi}\\fscy{s_hi})\\t({t_mid},{in_ms},0.48,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
+        s_lo = max(72, int(target_scale * 0.94))
+        return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.25,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
 
     def _inline_switch(is_main_tok, is_glow=False, main_sz_override=None, is_cine=False, eff_cfg=None, eff_acc_ass=None, eff_fx=None):
         ecfg = eff_cfg or cfg

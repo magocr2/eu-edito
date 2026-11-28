@@ -66,10 +66,10 @@ function stageRefs() {
 }
 
 function goToStep(step) {
-  const s = Math.max(1, Math.min(6, Number(step) || 1));
+  const s = Math.max(1, Math.min(5, Number(step) || 1));
   if (s > 1 && !videoUnlocked) return;
   currentStep = s;
-  // Prévia persistente em todas as seções de edição (Etapas 2 a 6) ou quando há resultado
+  // Prévia persistente em todas as seções de edição (Etapas 2 a 5) ou quando há resultado
   const hasResult = $('resultBox') && !$('resultBox').hidden;
   if ($('previewCard')) $('previewCard').hidden = ((s === 1 && !hasResult) || !videoUnlocked);
 
@@ -81,33 +81,22 @@ function goToStep(step) {
     pill.classList.toggle('is-done', videoUnlocked && ps < s);
   });
 
-  if (hasResult) {
-    setStickyVisible(false);
-  } else {
-    setStickyVisible(s === 6);
-  }
-  if (s !== 5 && !hasResult && activePosTarget && !getPosItemByTarget(activePosTarget)?.confirmed) {
-    clearMediaPreview();
-  }
-  if ($('pvStageHint')) {
-    $('pvStageHint').textContent = s === 5 ? 'Arraste o B-roll ou use o alinhamento' : 'Arraste a legenda ou use A-/A+';
-  }
+  setStickyVisible(hasResult ? false : s === 5);
+  if ($('pvStageHint')) $('pvStageHint').textContent = 'Arraste a legenda ou use A-/A+';
   const stepLabels = [
     'Envie seus vídeos',
     'Decupagem e transcrição',
     'Modelo e estilo das legendas',
-    'Destaques e efeitos nas palavras',
-    'B-rolls e imagens de apoio',
+    'Efeitos animados nas palavras',
     'Revisão final e exportação',
   ];
-  const xpPct = Math.round((s / 6) * 100);
-  if ($('wxpLabel')) $('wxpLabel').textContent = `Pergunta ${s} de 6 · ${stepLabels[s - 1] || ''}`;
+  const xpPct = Math.round((s / 5) * 100);
+  if ($('wxpLabel')) $('wxpLabel').textContent = `Pergunta ${s} de 5 · ${stepLabels[s - 1] || ''}`;
   if ($('wxpPct')) $('wxpPct').textContent = xpPct + '%';
   if ($('wxpFill')) $('wxpFill').style.width = xpPct + '%';
-  if (s !== 4) isDraftFxPreviewing = false;
+  if (s !== 4) { isDraftFxPreviewing = false; if (typeof closeFxWordEditor === 'function') closeFxWordEditor(); }
   if (s === 4 && typeof syncSelectionUI === 'function') syncSelectionUI();
-  if (s === 5 && typeof syncBrollMomentUI === 'function') syncBrollMomentUI();
-  if (s === 6 && typeof updateProjectSummary === 'function') updateProjectSummary();
+  if (s === 5 && typeof updateProjectSummary === 'function') updateProjectSummary();
   syncOverlay(false);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -155,10 +144,10 @@ function resolveActiveFx() {
 function readGfxConfig() {
   return {
     color: $('gfxColor')?.value || ($('customColorToggle')?.checked ? $('accentColor').value : '#FACC15'),
-    thickness: Number($('gfxThickness')?.value || 4.5),
+    thickness: Number($('gfxThickness')?.value || 2.0),
     length_pct: Number($('gfxLength')?.value || 100),
     size_pct: Number($('gfxLength')?.value || 100),
-    dur: Number($('gfxDur')?.value || 0.38),
+    dur: Number($('gfxDur')?.value || 0.58),
     pos_offset_y: Number($('gfxPosY')?.value || 0),
     direction: $('gfxDirection')?.value || 'ltr',
     anim_out: $('gfxAnimOut')?.value || 'fade-out',
@@ -241,11 +230,15 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   ov.style.top = ($('posY')?.value || 74) + '%';
   const sc = Number($('capScale')?.value || 100);
   const wSp = Number($('wordSpacing')?.value || 1.0);
+  const lSp = Number($('lineSpacing')?.value || 1.0);
   ov.style.setProperty('--cap-scale', (sc / 100).toFixed(2));
   ov.style.setProperty('--text-col', $('textColor')?.value || '#FFFFFF');
   ov.style.setProperty('--cap-ls', ($('letterSpacing')?.value || 0) + 'px');
   ov.style.setProperty('--cap-ws', Math.round((wSp - 1.0) * 8) + 'px');
-  ov.style.setProperty('--cap-line-gap', Math.max(0, Math.round((Number($('lineSpacing')?.value || 1) - 1) * 10)) + 'px');
+  ov.style.setProperty('--cap-ws-gap', ((wSp - 1.0) * 5.2).toFixed(1) + 'px');
+  const lGap = lSp < 1.0 ? Math.max(-8, Math.round((lSp - 1.0) * 12)) : Math.round((lSp - 1.0) * 14);
+  ov.style.setProperty('--cap-line-gap', lGap + 'px');
+  ov.style.setProperty('--cap-lh', Math.max(0.76, Math.min(1.22, 0.98 + (lSp - 1.0) * 0.32)).toFixed(2));
   ov.style.setProperty('--cap-shad', ($('shadowVal')?.value || 2) + 'px');
   ov.style.removeProperty('--cap-fit');
 
@@ -274,10 +267,10 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   // Update displayed values cleanly
   const vals = [
     ['posYVal', ($('posY')?.value || 74) + '%'], ['capScaleVal', sc + '%'],
-    ['lineSpVal', ($('lineSpacing')?.value || '1.0') + 'x'], ['wordSpVal', wSp.toFixed(1) + 'x'],
-    ['letterSpVal', $('letterSpacing')?.value || '0'], ['gfxThickVal', $('gfxThickness')?.value || '4.5'],
-    ['gfxLenVal', ($('gfxLength')?.value || '100') + '%'], ['gfxDurVal', ($('gfxDur')?.value || '0.38') + 's'],
-    ['gfxPosYVal', ($('gfxPosY')?.value || '0') + 'px'], ['animDurVal', ($('animDur')?.value || '0.28') + 's'],
+    ['lineSpVal', lSp.toFixed(2).replace(/0$/, '') + 'x'], ['wordSpVal', wSp.toFixed(2).replace(/0$/, '') + 'x'],
+    ['letterSpVal', $('letterSpacing')?.value || '0'], ['gfxThickVal', $('gfxThickness')?.value || '2.0'],
+    ['gfxLenVal', ($('gfxLength')?.value || '100') + '%'], ['gfxDurVal', ($('gfxDur')?.value || '0.58') + 's'],
+    ['gfxPosYVal', ($('gfxPosY')?.value || '0') + 'px'], ['animDurVal', ($('animDur')?.value || '0.34') + 's'],
     ['animIntVal', ($('animIntensity')?.value || '1.0') + 'x'], ['cineIntVal', ($('cineIntensity')?.value || '45') + '%'],
     ['cineTransVal', ($('cineTransDur')?.value || '0.26') + 's'], ['cineHoldVal', ($('cineHoldPad')?.value || '0.12') + 's'],
     ['cineScaleVal', ($('cineScale')?.value || '116') + '%'],
@@ -381,6 +374,7 @@ $('highlightFxGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
     draftFx = btn.dataset.fx || 'underline';
     isDraftFxPreviewing = true;
     syncOverlay(true);
+    if (typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
   });
 });
 
@@ -391,6 +385,7 @@ $('gfxSwatches')?.querySelectorAll('.swatch-btn').forEach((sw) => {
     if ($('gfxColor')) { $('gfxColor').value = sw.dataset.col; }
     isDraftFxPreviewing = true;
     syncOverlay(true);
+    if (typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
   });
 });
 
@@ -410,9 +405,15 @@ $('linesGrid')?.querySelectorAll('.res-pill').forEach((btn) => {
 ].forEach((id) => {
   $(id)?.addEventListener('input', () => {
     if (id === 'customColorToggle' && $('accentColor')) $('accentColor').disabled = !$('customColorToggle').checked;
-    syncOverlay(id.startsWith('gfx'), false); markDirtyAfterRender();
+    syncOverlay(id.startsWith('gfx'), false);
+    if (id.startsWith('gfx') && typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
+    markDirtyAfterRender();
   });
-  $(id)?.addEventListener('change', () => { syncOverlay(id.startsWith('gfx'), false); markDirtyAfterRender(); });
+  $(id)?.addEventListener('change', () => {
+    syncOverlay(id.startsWith('gfx'), false);
+    if (id.startsWith('gfx') && typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
+    markDirtyAfterRender();
+  });
 });
 
 ['fontSelect', 'smallFontSelect', 'animInSelect', 'animOutSelect', 'animDur', 'animIntensity'].forEach((id) => {
@@ -420,7 +421,11 @@ $('linesGrid')?.querySelectorAll('.res-pill').forEach((btn) => {
   $(id)?.addEventListener('input', () => { syncOverlay(true); markDirtyAfterRender(); });
 });
 
-$('gfxReplayBtn')?.addEventListener('click', () => { isDraftFxPreviewing = true; syncOverlay(true, false); });
+$('gfxReplayBtn')?.addEventListener('click', () => {
+  isDraftFxPreviewing = true;
+  syncOverlay(true, false);
+  if (typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
+});
 $('animReplayBtn')?.addEventListener('click', () => syncOverlay(true, true));
 $('cineReplayBtn')?.addEventListener('click', () => syncOverlay(false, false, true));
 
@@ -1416,40 +1421,19 @@ function renderSyncTimeline() {
   });
   tracks.append(rCap);
 
-  // Faixa 2: Efeitos Gráficos e Holofote
-  const fxCaps = currentCaptions.map((c, idx) => ({ c, idx })).filter(({ c }) => (c.effects && c.effects.length) || (c.graphic_fx && c.graphic_fx !== 'none') || (c.cine_indices && c.cine_indices.length) || c.cine_block);
+  // Faixa 2: Efeitos Gráficos
+  const fxCaps = currentCaptions.map((c, idx) => ({ c, idx })).filter(({ c }) => (c.effects && c.effects.length) || (c.graphic_fx && c.graphic_fx !== 'none'));
   if (fxCaps.length) {
     const rFx = document.createElement('div'); rFx.className = 'stl-row';
     fxCaps.forEach(({ c, idx }) => {
       const b = document.createElement('div'); b.className = 'stl-block is-fx';
       const left = pct(c.s), width = Math.max(3, pct(c.e) - left);
       b.style.left = left.toFixed(2) + '%'; b.style.width = width.toFixed(2) + '%';
-      b.textContent = (c.cine_indices?.length || c.cine_block ? '🎬 ' : '') + (c.graphic_fx && c.graphic_fx !== 'none' ? c.graphic_fx : 'Holofote');
+      b.textContent = (c.effects && c.effects.length) ? c.effects.map((e) => e.fx).join(', ') : c.graphic_fx;
       b.addEventListener('click', () => focusCaptionCard(idx, true));
       rFx.append(b);
     });
     tracks.append(rFx);
-  }
-
-  // Faixa 3: B-rolls associados
-  const activeBrolls = selectedBrolls.filter((b) => b.confirmed || b.start !== '');
-  if (activeBrolls.length) {
-    const rBr = document.createElement('div'); rBr.className = 'stl-row';
-    activeBrolls.forEach((br) => {
-      const bs = parseFloat(br.start); if (isNaN(bs)) return;
-      const be = isNaN(parseFloat(br.end)) ? bs + 3.0 : parseFloat(br.end);
-      const b = document.createElement('div'); b.className = 'stl-block is-broll';
-      const left = pct(bs), width = Math.max(3, pct(be) - left);
-      b.style.left = left.toFixed(2) + '%'; b.style.width = width.toFixed(2) + '%';
-      b.textContent = `🎞️ ${br.name || 'B-roll'}`;
-      b.addEventListener('click', () => {
-        const vid = $('previewVideo');
-        if (vid) { vid.currentTime = bs; }
-        if (br.cardIdx != null) focusCaptionCard(br.cardIdx, false);
-      });
-      rBr.append(b);
-    });
-    tracks.append(rBr);
   }
 }
 
@@ -1607,17 +1591,9 @@ function buildRenderPayload() {
     main_font: $('fontSelect')?.value || '', small_font: $('smallFontSelect')?.value || '',
     caption_lines: selectedLines, zoom: false, studio_audio: $('studioAudioToggle').checked,
     color_grade: !!$('colorGradeToggle')?.checked,
-    compositions: selectedCompositions.filter((c) => c.confirmed || c.type === 'split-composition').map((c) => ({ ...c, media: (c.media || []).map((m) => ({ id: m.id })) })),
-    brolls: selectedBrolls.filter((b) => b.confirmed).map((b) => ({
-      id: b.id, layout: b.layout, start: b.start, end: b.end,
-      x: b.x, y: b.y, scale: b.scale, aspect: b.aspect, rotation: b.rotation, margin: b.margin, radius: b.radius,
-      fit_mode: b.fit_mode || 'cover', crop_zoom: b.crop_zoom ?? 1.0, crop_x: b.crop_x ?? 50, crop_y: b.crop_y ?? 50,
-      src_start: b.src_start ?? 0, src_end: b.src_end ?? '',
-    })),
-    cards: selectedCards.filter((c) => c.confirmed).map((c) => ({
-      id: c.id, anim: c.anim, start: c.start, end: c.end,
-      x: c.x, y: c.y, scale: c.scale, rotation: c.rotation, margin: c.margin,
-    })),
+    compositions: [],
+    brolls: [],
+    cards: [],
     resolution: selectedResolution,
   };
 }
@@ -1775,12 +1751,66 @@ function getFxSelection() {
   return getActiveSelection();
 }
 
+let _fxMiniLoopTimer = null;
+function stopFxMiniLoop() {
+  if (_fxMiniLoopTimer) { clearInterval(_fxMiniLoopTimer); _fxMiniLoopTimer = null; }
+}
+function renderFxMiniPreview() {
+  const mini = $('fxMiniOverlay');
+  if (!mini || $('fxViewEditor')?.hidden) return;
+  const fxSel = getFxSelection();
+  const cap = (fxSel && currentCaptions[fxSel.cardIdx]) ? currentCaptions[fxSel.cardIdx] : null;
+  const upper = PV.STYLE_DEFAULTS[selectedStyle]?.upper ?? true;
+  mini.className = 'live-overlay style-' + selectedStyle + ' fx-mini-overlay';
+  if ($('customColorToggle')?.checked) mini.style.setProperty('--accent', $('accentColor').value);
+  else mini.style.removeProperty('--accent');
+  mini.style.setProperty('--text-col', $('textColor')?.value || '#FFFFFF');
+  if (cap) {
+    mini.innerHTML = PV.buildCaptionHtmlFromData(cap, selectedStyle, upper, selectedLines);
+  } else {
+    mini.innerHTML = PV.EXAMPLES[selectedStyle] || PV.EXAMPLES.classic;
+  }
+  const gfxCfg = readGfxConfig();
+  const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
+  const w0 = fxSel?.wordIndices?.[0];
+  const targetNode = (w0 != null ? mini.querySelector(`[data-widx="${w0}"]`) : null) || mini.querySelector('strong') || mini.querySelector('small');
+  if (targetNode && draftFx && draftFx !== 'none') {
+    PV.injectGraphicEffect(targetNode, draftFx, gfxCfg, gfxCfg.color || accentCol);
+  }
+}
+function startFxMiniLoop() {
+  stopFxMiniLoop();
+  renderFxMiniPreview();
+  const durMs = Math.max(240, Math.round(Number($('gfxDur')?.value || 0.58) * 1000));
+  _fxMiniLoopTimer = setInterval(() => {
+    if ($('fxViewEditor')?.hidden || currentStep !== 4) { stopFxMiniLoop(); return; }
+    renderFxMiniPreview();
+  }, durMs + 1150);
+}
+function openFxWordEditor(cIdx, wIdx) {
+  fxPickedTarget = { cardIdx: cIdx, wordIndices: [wIdx] };
+  isDraftFxPreviewing = true;
+  if ($('fxViewTranscript')) $('fxViewTranscript').hidden = true;
+  if ($('fxViewEditor')) $('fxViewEditor').hidden = false;
+  focusCaptionCard(cIdx, false);
+  syncSelectionUI();
+  startFxMiniLoop();
+  $('fxViewEditor')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function closeFxWordEditor() {
+  stopFxMiniLoop();
+  isDraftFxPreviewing = false;
+  if ($('fxViewEditor')) $('fxViewEditor').hidden = true;
+  if ($('fxViewTranscript')) $('fxViewTranscript').hidden = false;
+}
+$('fxBackToTxBtn')?.addEventListener('click', () => { closeFxWordEditor(); syncOverlay(false); });
+
 function renderTranscriptPicker(containerId, mode) {
   const box = $(containerId); if (!box) return;
   if (!currentCaptions.length) { box.hidden = true; box.replaceChildren(); return; }
   box.hidden = false;
   box.replaceChildren();
-  const targetObj = mode === 'fx' ? fxPickedTarget : brollPickedMoment;
+  const targetObj = fxPickedTarget;
   currentCaptions.forEach((cap, cIdx) => {
     if (cap.cut) return;
     const card = document.createElement('div');
@@ -1800,33 +1830,7 @@ function renderTranscriptPicker(containerId, mode) {
       const btn = document.createElement('button'); btn.type = 'button';
       btn.className = 'tx-word-btn' + (hlSet.has(wIdx) ? ' is-hl' : '') + (hasFxSet.has(wIdx) ? ' is-has-fx' : '') + (pickedSet.has(wIdx) ? ' is-picked' : '');
       btn.textContent = tok;
-      btn.addEventListener('click', () => {
-        if (mode === 'fx') {
-          if (!fxPickedTarget || fxPickedTarget.cardIdx !== cIdx) fxPickedTarget = { cardIdx: cIdx, wordIndices: [wIdx] };
-          else {
-            const s = new Set(fxPickedTarget.wordIndices);
-            if (s.has(wIdx) && s.size > 1) s.delete(wIdx); else s.add(wIdx);
-            fxPickedTarget.wordIndices = [...s].sort((a, b) => a - b);
-          }
-          isDraftFxPreviewing = false;
-          focusCaptionCard(cIdx, false);
-          syncSelectionUI();
-        } else {
-          const words = cap.words || [];
-          let idxs = [wIdx];
-          if (brollPickedMoment && brollPickedMoment.cardIdx === cIdx) {
-            const s = new Set(brollPickedMoment.wordIndices);
-            if (s.has(wIdx) && s.size > 1) s.delete(wIdx); else s.add(wIdx);
-            idxs = [...s].sort((a, b) => a - b);
-          }
-          const i0 = idxs[0], i1 = idxs[idxs.length - 1];
-          const bs = words[i0]?.s != null ? Number(words[i0].s) : Number(cap.s || 0);
-          const be = words[i1]?.e != null ? Number(words[i1].e) : Number(cap.e || bs + 2.5);
-          brollPickedMoment = { cardIdx: cIdx, wordIndices: idxs, start: bs, end: be, text: idxs.map((i) => toks[i]).join(' ') };
-          focusCaptionCard(cIdx, false);
-          syncBrollMomentUI();
-        }
-      });
+      btn.addEventListener('click', () => openFxWordEditor(cIdx, wIdx));
       wRow.append(btn);
     });
     card.append(head, wRow);
@@ -1848,12 +1852,13 @@ function syncSelectionUI() {
   const fxSel = getFxSelection();
   if (!fxSel) {
     fxTm.textContent = 'Sem transcrição';
-    fxTxt.textContent = 'Transcreva o vídeo na Etapa 2 para escolher palavras específicas.';
+    fxTxt.textContent = 'Transcreva o vídeo na Etapa 2';
     if ($('fxTranscriptList')) $('fxTranscriptList').hidden = true;
     return;
   }
-  fxTm.textContent = `${fxSel.start.toFixed(1)}s – ${fxSel.end.toFixed(1)}s (Fala ${fxSel.cardIdx + 1})`;
-  fxTxt.textContent = `Selecionado: "${fxSel.text}"`;
+  fxTm.textContent = `Toque na palavra (${currentCaptions.length} falas)`;
+  if ($('fxEditorWordBadge')) $('fxEditorWordBadge').textContent = `${fxSel.start.toFixed(1)}s – ${fxSel.end.toFixed(1)}s · Fala ${fxSel.cardIdx + 1}`;
+  fxTxt.textContent = `Palavra: "${fxSel.text}"`;
   const targetCap = currentCaptions[fxSel.cardIdx];
   const selWordHasFx = !!(targetCap?.effects || []).some((ef) => (ef.fx_indices || []).some((wi) => fxSel.wordIndices.includes(wi)));
   if ($('removeCardFxBtn')) $('removeCardFxBtn').disabled = !selWordHasFx;
@@ -1943,13 +1948,13 @@ $('applyCardFxBtn')?.addEventListener('click', () => {
     start: Number(sel.start.toFixed(2)),
     end: Number(sel.end.toFixed(2)),
   });
-  isDraftFxPreviewing = false;
+  closeFxWordEditor();
   renderAppliedEffectsList();
   syncSelectionUI();
   renderSyncTimeline();
   syncOverlay(false);
   markDirtyAfterRender();
-  flash(`Efeito "${fx}" colocado em "${sel.text}"!`);
+  flash(`Efeito "${fx}" salvo em "${sel.text}"!`);
 });
 
 $('removeCardFxBtn')?.addEventListener('click', () => {
@@ -1958,7 +1963,7 @@ $('removeCardFxBtn')?.addEventListener('click', () => {
   const cap = currentCaptions[sel.cardIdx];
   const selSet = new Set(sel.wordIndices);
   cap.effects = (cap.effects || []).filter((ef) => !(ef.fx_indices || []).some((wi) => selSet.has(wi)));
-  isDraftFxPreviewing = false;
+  closeFxWordEditor();
   renderAppliedEffectsList();
   syncSelectionUI();
   renderSyncTimeline();
@@ -1969,7 +1974,7 @@ $('removeCardFxBtn')?.addEventListener('click', () => {
 
 $('clearAllFxBtn')?.addEventListener('click', () => {
   currentCaptions.forEach((c) => { delete c.effects; delete c.graphic_fx; delete c.fx_indices; });
-  isDraftFxPreviewing = false;
+  closeFxWordEditor();
   renderAppliedEffectsList();
   syncSelectionUI();
   renderSyncTimeline();
@@ -1981,8 +1986,7 @@ $('clearAllFxBtn')?.addEventListener('click', () => {
 function updateProjectSummary() {
   const el = $('projectSummaryText'); if (!el) return;
   const fxCount = currentCaptions.reduce((acc, c) => acc + (c.effects?.length || (c.graphic_fx && c.graphic_fx !== 'none' ? 1 : 0)), 0);
-  const brCount = selectedBrolls.filter((b) => b.confirmed).length + selectedCards.filter((c) => c.confirmed).length + selectedCompositions.filter((c) => c.confirmed || c.type === 'split-composition').length;
-  el.innerHTML = `🎬 Vídeos: <b>${selectedFiles.length || (selectedFile ? 1 : 0)}</b> · 📝 Blocos de legenda: <b>${currentCaptions.length || 'Automático'}</b> · ✨ Efeitos aplicados: <b>${fxCount}</b> · 🖼️ B-rolls/Cards confirmados: <b>${brCount}</b>`;
+  el.innerHTML = `🎬 Vídeos: <b>${selectedFiles.length || (selectedFile ? 1 : 0)}</b> · 📝 Blocos de legenda: <b>${currentCaptions.length || 'Automático'}</b> · ✨ Efeitos aplicados: <b>${fxCount}</b>`;
 }
 
 $('generateBtn').addEventListener('click', async () => {

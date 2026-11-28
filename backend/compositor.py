@@ -253,15 +253,15 @@ def emit_ass_graphic_fx(
     cfg = gfx_cfg or {}
     raw_col = (cfg.get("color") or "").strip()
     fx_color = _hex_to_ass_bgr(raw_col) if raw_col else default_accent_ass
-    thick_px = float(cfg.get("thickness") or 4.5) * scale_f
+    thick_px = max(1.2, float(cfg.get("thickness") or 2.2)) * scale_f
     len_mult = max(0.55, min(1.40, float(cfg.get("length_pct") or cfg.get("size_pct") or 100) / 100.0))
-    draw_ms = max(160, min(900, int(float(cfg.get("dur") or 0.38) * 1000)))
+    draw_ms = max(220, min(1100, int(float(cfg.get("dur") or 0.58) * 1000)))
     anim_out = (cfg.get("anim_out") or "fade-out").lower()
     dy_off = int(float(cfg.get("pos_offset_y") or 0) * scale_f)
     cy_adj = cy + dy_off
-    exit_dur = min(140, max(70, int(dur_ms * 0.16)))
+    exit_dur = min(160, max(70, int(dur_ms * 0.16)))
     ex_s = max(draw_ms + 30, dur_ms - exit_dur)
-    ex_t = f"\\t({ex_s},{dur_ms},2.1,\\alpha&HFF&)" if (dur_ms > draw_ms + 80 and anim_out != "none") else ""
+    ex_t = f"\\t({ex_s},{dur_ms},0.55,\\alpha&HFF&)" if (dur_ms > draw_ms + 80 and anim_out != "none") else ""
 
     def _emit_line_clip(bw_v, lh_v, x0_v, y0_v, path_str, direction="ltr", rot_tag="", layer=3, pad_y=6):
         c0 = f"\\clip({x0_v + bw_v - 4},{y0_v - pad_y},{x0_v + bw_v + 6},{y0_v + lh_v + pad_y})" if direction == "rtl" else f"\\clip({x0_v - 6},{y0_v - pad_y},{x0_v + 4},{y0_v + lh_v + pad_y})"
@@ -270,8 +270,8 @@ def emit_ass_graphic_fx(
         px = cx if rot_tag else x0_v
         events.append(
             f"Dialogue: {layer},{t0s},{t1s},Main,,0,0,0,,"
-            f"{{\\an{an}\\pos({px},{y0_v}){rot_tag}\\p1\\1c{fx_color}\\1a&H00&\\3c&H65000000&\\bord1.0\\shad0\\blur0.8"
-            f"{c0}\\t(40,{draw_ms},0.35,{c1}){ex_t}}}{path_str}{{\\p0}}"
+            f"{{\\an{an}\\pos({px},{y0_v}){rot_tag}\\p1\\1c{fx_color}\\1a&H00&\\3c&H50000000&\\bord0.5\\shad0\\blur0.4"
+            f"{c0}\\t(20,{draw_ms},0.28,{c1}){ex_t}}}{path_str}{{\\p0}}"
         )
 
     if fx_kind in ("pill", "bar", "hand-mark"):
@@ -289,42 +289,131 @@ def emit_ass_graphic_fx(
         events.append(
             f"Dialogue: 0,{t0s},{t1s},Main,,0,0,0,,"
             f"{{\\an7\\pos({x0},{y0}){rot}\\p1\\1c{fx_color}\\1a{alpha}\\bord0\\shad0"
-            f"\\clip({x0},{y0},{x0 + 6},{y0 + bh})\\t(0,{draw_ms},0.32,\\clip({x0},{y0},{x0 + bw},{y0 + bh})){ex_t}}}{path}{{\\p0}}"
+            f"\\clip({x0},{y0},{x0 + 6},{y0 + bh})\\t(0,{draw_ms},0.28,\\clip({x0},{y0},{x0 + bw},{y0 + bh})){ex_t}}}{path}{{\\p0}}"
         )
         return
 
-    if fx_kind in ("underline", "underline-double", "top-bar-line", "hand-underline"):
-        bw = max(72, int((box_w + 24 * scale_f) * len_mult))
-        lh = max(3, int(thick_px * 1.12))
+    if fx_kind in ("underline", "underline-double", "top-bar-line", "hand-underline", "underline-wave"):
+        bw = max(72, int((box_w + 20 * scale_f) * len_mult))
+        lh = max(2, int(round(thick_px * 0.72)))
         x0 = int(cx - bw // 2)
         direction = (cfg.get("direction") or "ltr").lower()
         if fx_kind == "top-bar-line":
-            y0 = int(cy_adj - box_h * 0.56)
+            y0 = int(cy_adj - box_h * 0.62)
             _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", direction)
-        elif fx_kind == "hand-underline":
-            y0 = int(cy_adj + box_h * 0.42)
-            # Gentle organic pen wave across width
+        elif fx_kind in ("hand-underline", "underline-wave"):
+            y0 = int(cy_adj + box_h * 0.50)
             q1, q2, q3 = int(bw * 0.30), int(bw * 0.65), bw
-            w_path = (
-                f"m 0 {lh} b {int(q1*0.5)} 0 {q1} {int(lh*1.5)} {q2} {int(lh*0.4)} "
-                f"b {int(bw*0.82)} 0 {int(bw*0.94)} {int(lh*1.2)} {q3} {int(lh*0.5)} "
-                f"l {q3} {int(lh*1.9)} b {int(bw*0.82)} {int(lh*2.2)} {q2} {int(lh*1.5)} {q1} {int(lh*2.4)} "
-                f"l 0 {int(lh*2.0)}"
-            )
-            _emit_line_clip(bw, int(lh * 2.5), x0, y0, w_path, direction)
+            lh_w = max(2, int(lh * 1.15))
+            if fx_kind == "underline-wave":
+                amp = max(3, int(lh * 1.6))
+                segs = max(4, int(bw / max(18, int(22 * scale_f))))
+                step_x = bw / float(segs)
+                pts = [f"m 0 {amp}"]
+                for si in range(segs):
+                    x_prev = si * step_x
+                    sx1 = x_prev + step_x * 0.5
+                    sy1 = 0 if (si % 2 == 0) else amp * 2
+                    ex_p = (si + 1) * step_x
+                    cx1 = int(round(x_prev + (2.0 / 3.0) * (sx1 - x_prev)))
+                    cy1 = int(round(amp + (2.0 / 3.0) * (sy1 - amp)))
+                    cx2 = int(round(ex_p + (2.0 / 3.0) * (sx1 - ex_p)))
+                    cy2 = int(round(amp + (2.0 / 3.0) * (sy1 - amp)))
+                    pts.append(f"b {cx1} {cy1} {cx2} {cy2} {int(round(ex_p))} {amp}")
+                events.append(
+                    f"Dialogue: 3,{t0s},{t1s},Main,,0,0,0,,"
+                    f"{{\\an7\\pos({x0},{y0})\\p1\\1a&HFF&\\3c{fx_color}\\3a&H00&\\bord{max(1.5, thick_px * 0.6)}\\shad0\\blur0.4"
+                    f"\\clip({x0 - 4},{y0 - 6},{x0 + 4},{y0 + amp * 2 + 6})\\t(20,{draw_ms},0.28,\\clip({x0 - 4},{y0 - 6},{x0 + bw + 4},{y0 + amp * 2 + 6})){ex_t}}}"
+                    + " ".join(pts) + "{\\p0}"
+                )
+            else:
+                w_path = (
+                    f"m 0 {lh_w} b {int(q1*0.5)} 0 {q1} {int(lh_w*1.4)} {q2} {int(lh_w*0.4)} "
+                    f"b {int(bw*0.82)} 0 {int(bw*0.94)} {int(lh_w*1.1)} {q3} {int(lh_w*0.5)} "
+                    f"l {q3} {int(lh_w*1.6)} b {int(bw*0.82)} {int(lh_w*1.9)} {q2} {int(lh_w*1.3)} {q1} {int(lh_w*2.0)} "
+                    f"l 0 {int(lh_w*1.7)}"
+                )
+                _emit_line_clip(bw, int(lh_w * 2.2), x0, y0, w_path, direction)
         else:
-            y0 = int(cy_adj + box_h * 0.42)
+            y0 = int(cy_adj + box_h * 0.52)
             _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", direction)
             if fx_kind == "underline-double":
-                _emit_line_clip(int(bw * 0.84), max(2, lh - 1), int(cx - bw * 0.42), y0 + lh + max(4, int(5 * scale_f)), f"m 0 0 l {int(bw*0.84)} 0 l {int(bw*0.84)} {max(2, lh-1)} l 0 {max(2, lh-1)}", direction)
+                _emit_line_clip(int(bw * 0.86), max(2, lh), int(cx - bw * 0.43), y0 + lh + max(3, int(4 * scale_f)), f"m 0 0 l {int(bw*0.86)} 0 l {int(bw*0.86)} {max(2, lh)} l 0 {max(2, lh)}", direction)
         return
 
-    if fx_kind in ("strike", "strike-diag"):
-        bw = max(78, int((box_w + 26 * scale_f) * len_mult))
-        lh = max(3, int(thick_px * 1.15))
-        is_diag = (fx_kind == "strike-diag") or ((cfg.get("angle") or "horizontal").lower() == "diagonal")
-        x0, y0 = int(cx - bw // 2), int(cy_adj + (0 if is_diag else box_h * 0.04))
-        _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag=("\\frz-8" if is_diag else ""), pad_y=(28 if is_diag else 6))
+    if fx_kind in ("strike", "strike-diag", "cross-x", "slash-double"):
+        bw = max(78, int((box_w + 24 * scale_f) * len_mult))
+        lh = max(2, int(round(thick_px * 0.80)))
+        if fx_kind == "cross-x":
+            x0, y0 = int(cx - bw // 2), int(cy_adj)
+            _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag="\\frz-16", pad_y=36)
+            _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "rtl", rot_tag="\\frz16", pad_y=36)
+        elif fx_kind == "slash-double":
+            x0 = int(cx - bw // 2)
+            _emit_line_clip(bw, lh, x0, int(cy_adj - box_h * 0.10), f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag="\\frz-8", pad_y=28)
+            _emit_line_clip(bw, lh, x0, int(cy_adj + box_h * 0.14), f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag="\\frz-8", pad_y=28)
+        else:
+            is_diag = (fx_kind == "strike-diag") or ((cfg.get("angle") or "horizontal").lower() == "diagonal")
+            x0, y0 = int(cx - bw // 2), int(cy_adj + (0 if is_diag else box_h * 0.04))
+            _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag=("\\frz-8" if is_diag else ""), pad_y=(28 if is_diag else 6))
+        return
+
+    if fx_kind in ("box-draw", "brackets", "glow-neon"):
+        bw = max(86, int((box_w + 34 * scale_f) * len_mult))
+        bh = max(42, int(box_h * 1.18))
+        x0, y0 = int(cx - bw // 2), int(cy_adj - bh // 2)
+        stroke = round(max(1.8, thick_px * 0.85), 1)
+        pad = int(stroke + 8)
+        if fx_kind == "brackets":
+            bk = max(10, int(14 * scale_f))
+            bpath = f"m {bk} 0 l 0 0 l 0 {bh} l {bk} {bh} m {bw - bk} 0 l {bw} 0 l {bw} {bh} l {bw - bk} {bh}"
+            events.append(
+                f"Dialogue: 3,{t0s},{t1s},Main,,0,0,0,,"
+                f"{{\\an7\\pos({x0},{y0})\\p1\\1a&HFF&\\3c{fx_color}\\3a&H00&\\bord{stroke}\\shad0\\blur0.4"
+                f"\\fscx115\\fscy80\\t(20,{draw_ms},0.28,\\fscx100\\fscy100){ex_t}}}{bpath}{{\\p0}}"
+            )
+        else:
+            rx = max(6, int(10 * scale_f))
+            bpath = (
+                f"m {rx} 0 l {bw - rx} 0 b {bw} 0 {bw} {rx} {bw} {rx} "
+                f"l {bw} {bh - rx} b {bw} {bh} {bw - rx} {bh} {bw - rx} {bh} "
+                f"l {rx} {bh} b 0 {bh} 0 {bh - rx} 0 {bh - rx} l 0 {rx} b 0 0 {rx} 0 {rx} 0"
+            )
+            blur_v = 3.2 if fx_kind == "glow-neon" else 0.5
+            events.append(
+                f"Dialogue: 3,{t0s},{t1s},Main,,0,0,0,,"
+                f"{{\\an7\\pos({x0},{y0})\\p1\\1a&HFF&\\3c{fx_color}\\3a&H00&\\bord{stroke}\\shad0\\blur{blur_v}"
+                f"\\clip({x0 - pad},{y0 - pad},{x0 + 4},{y0 + bh + pad})\\t(20,{draw_ms},0.32,\\clip({x0 - pad},{y0 - pad},{x0 + bw + pad},{y0 + bh + pad})){ex_t}}}{bpath}{{\\p0}}"
+            )
+        return
+
+    if fx_kind in ("sparkles", "burst-lines"):
+        bw = max(84, int((box_w + 42 * scale_f) * len_mult))
+        bh = max(48, int(box_h * 1.32))
+        x0, y0 = int(cx - bw // 2), int(cy_adj - bh // 2)
+        if fx_kind == "sparkles":
+            st = max(8, int(12 * scale_f))
+            sx1, sy1 = int(bw - st * 1.1), 2
+            sx2, sy2 = 2, int(bh - st * 1.1)
+            spath = (
+                f"m {sx1} {sy1 - st} l {sx1 + st//3} {sy1 - st//3} l {sx1 + st} {sy1} l {sx1 + st//3} {sy1 + st//3} l {sx1} {sy1 + st} l {sx1 - st//3} {sy1 + st//3} l {sx1 - st} {sy1} l {sx1 - st//3} {sy1 - st//3} "
+                f"m {sx2} {sy2 - st//2} l {sx2 + st//4} {sy2 - st//4} l {sx2 + st//2} {sy2} l {sx2 + st//4} {sy2 + st//4} l {sx2} {sy2 + st//2} l {sx2 - st//4} {sy2 + st//4} l {sx2 - st//2} {sy2} l {sx2 - st//4} {sy2 - st//4}"
+            )
+            events.append(
+                f"Dialogue: 3,{t0s},{t1s},Main,,0,0,0,,"
+                f"{{\\an5\\pos({cx},{cy_adj})\\p1\\1c{fx_color}\\1a&H00&\\bord0\\shad0\\fscx20\\fscy20\\t(20,{draw_ms},0.25,\\fscx100\\fscy100){ex_t}}}{spath}{{\\p0}}"
+            )
+        else:
+            ln = max(12, int(16 * scale_f))
+            bpath = (
+                f"m {int(bw*0.18)} 8 l {int(bw*0.10)} {-ln} "
+                f"m {int(bw*0.50)} 4 l {int(bw*0.50)} {-ln - 4} "
+                f"m {int(bw*0.82)} 8 l {int(bw*0.90)} {-ln}"
+            )
+            events.append(
+                f"Dialogue: 3,{t0s},{t1s},Main,,0,0,0,,"
+                f"{{\\an7\\pos({x0},{y0})\\p1\\1a&HFF&\\3c{fx_color}\\3a&H00&\\bord{max(1.8, thick_px * 0.8)}\\shad0\\fscx50\\fscy50\\t(20,{draw_ms},0.25,\\fscx100\\fscy100){ex_t}}}{bpath}{{\\p0}}"
+            )
         return
 
     if fx_kind in ("circle", "circle-open", "circle-ring", "hand-circle"):

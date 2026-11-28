@@ -64,51 +64,76 @@
   function keyFramesForAnim(kind, dir, intensity) {
     const k = (kind || 'fade-in').toLowerCase();
     const s = Math.max(0.35, Math.min(1.6, Number(intensity) || 1.0));
-    const px = Math.round(28 * s);
+    const px = Math.round(24 * s);
     if (k === 'none') return [{ opacity: 1 }, { opacity: 1 }];
     if (dir === 'out') {
-      if (k === 'scale-in') return [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: `scale(${Math.max(0.6, 1 - 0.18 * s).toFixed(2)})` }];
-      if (k === 'slide-up') return [{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: `translateY(-${px}px)` }];
-      if (k === 'slide-down') return [{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: `translateY(${px}px)` }];
+      if (k === 'scale-in') return [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0.45, transform: 'scale(0.94)', offset: 0.45 }, { opacity: 0, transform: `scale(${Math.max(0.68, 1 - 0.16 * s).toFixed(2)})` }];
+      if (k === 'slide-up') return [{ opacity: 1, transform: 'translateY(0) scale(1)' }, { opacity: 0, transform: `translateY(-${px}px) scale(0.95)` }];
+      if (k === 'slide-down') return [{ opacity: 1, transform: 'translateY(0) scale(1)' }, { opacity: 0, transform: `translateY(${px}px) scale(0.95)` }];
       if (k === 'slide-left') return [{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: `translateX(-${px}px)` }];
       if (k === 'slide-right') return [{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: `translateX(${px}px)` }];
       if (k === 'reveal') return [{ clipPath: 'inset(0 0% 0 0)', opacity: 1 }, { clipPath: 'inset(0 0 0 100%)', opacity: 0 }];
-      return [{ opacity: 1 }, { opacity: 0 }];
+      return [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.96)' }];
     }
-    if (k === 'scale-in') return [{ opacity: 0, transform: `scale(${Math.max(0.55, 1 - 0.25 * s).toFixed(2)})` }, { opacity: 1, transform: 'scale(1)' }];
-    if (k === 'slide-up') return [{ opacity: 0, transform: `translateY(${px}px)` }, { opacity: 1, transform: 'translateY(0)' }];
-    if (k === 'slide-down') return [{ opacity: 0, transform: `translateY(-${px}px)` }, { opacity: 1, transform: 'translateY(0)' }];
-    if (k === 'slide-left') return [{ opacity: 0, transform: `translateX(${Math.round(px * 1.4)}px)` }, { opacity: 1, transform: 'translateX(0)' }];
-    if (k === 'slide-right') return [{ opacity: 0, transform: `translateX(-${Math.round(px * 1.4)}px)` }, { opacity: 1, transform: 'translateX(0)' }];
+    if (k === 'scale-in') return [
+      { opacity: 0, transform: `scale(${Math.max(0.62, 1 - 0.24 * s).toFixed(2)}) translateY(5px)` },
+      { opacity: 1, transform: `scale(${(1 + 0.03 * s).toFixed(2)}) translateY(0)`, offset: 0.68 },
+      { opacity: 1, transform: 'scale(1) translateY(0)' },
+    ];
+    if (k === 'slide-up') return [
+      { opacity: 0, transform: `translateY(${px}px) scale(0.94)` },
+      { opacity: 1, transform: 'translateY(-2px) scale(1.01)', offset: 0.72 },
+      { opacity: 1, transform: 'translateY(0) scale(1)' },
+    ];
+    if (k === 'slide-down') return [
+      { opacity: 0, transform: `translateY(-${px}px) scale(0.94)` },
+      { opacity: 1, transform: 'translateY(2px) scale(1.01)', offset: 0.72 },
+      { opacity: 1, transform: 'translateY(0) scale(1)' },
+    ];
+    if (k === 'slide-left') return [
+      { opacity: 0, transform: `translateX(${Math.round(px * 1.25)}px)` },
+      { opacity: 1, transform: 'translateX(-2px)', offset: 0.74 },
+      { opacity: 1, transform: 'translateX(0)' },
+    ];
+    if (k === 'slide-right') return [
+      { opacity: 0, transform: `translateX(-${Math.round(px * 1.25)}px)` },
+      { opacity: 1, transform: 'translateX(2px)', offset: 0.74 },
+      { opacity: 1, transform: 'translateX(0)' },
+    ];
     if (k === 'pop') return [
-      { opacity: 0, transform: `scale(${Math.max(0.5, 1 - 0.26 * s).toFixed(2)})` },
-      { opacity: 1, transform: `scale(${(1 + 0.06 * s).toFixed(2)})`, offset: 0.65 },
+      { opacity: 0, transform: `scale(${Math.max(0.58, 1 - 0.26 * s).toFixed(2)})` },
+      { opacity: 1, transform: `scale(${(1 + 0.07 * s).toFixed(2)})`, offset: 0.58 },
+      { opacity: 1, transform: 'scale(0.985)', offset: 0.82 },
       { opacity: 1, transform: 'scale(1)' },
     ];
-    if (k === 'reveal') return [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.4 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1 }];
-    if (k === 'draw') return [{ opacity: 0.2, filter: 'blur(3px)' }, { opacity: 1, filter: 'blur(0)' }];
-    if (k === 'stagger') return [{ opacity: 0, transform: `translateY(${Math.round(px * 0.6)}px)` }, { opacity: 1, transform: 'translateY(0)' }];
-    return [{ opacity: 0 }, { opacity: 1 }];
+    if (k === 'reveal') return [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.25, transform: 'translateX(-6px)' }, { clipPath: 'inset(0 0% 0 0)', opacity: 1, transform: 'translateX(0)' }];
+    if (k === 'draw') return [{ opacity: 0.15, filter: 'blur(3px)', transform: 'scale(0.96)' }, { opacity: 1, filter: 'blur(0)', transform: 'scale(1)' }];
+    if (k === 'stagger') return [
+      { opacity: 0, transform: `translateY(${Math.round(px * 0.55)}px) scale(0.92)` },
+      { opacity: 1, transform: 'translateY(-1px) scale(1.015)', offset: 0.7 },
+      { opacity: 1, transform: 'translateY(0) scale(1)' },
+    ];
+    return [{ opacity: 0, transform: 'scale(0.97)' }, { opacity: 1, transform: 'scale(1)' }];
   }
 
   function animateElementInOut(el, animIn, animOut, durSec, intensity, previewExit = false, delayMs = 0) {
     if (!el || typeof el.animate !== 'function') return;
     el.getAnimations?.().forEach((a) => a.cancel());
     if (!previewExit && (animIn === 'none' || !animIn)) return;
-    const dMs = Math.max(120, Math.min(500, Math.round((Number(durSec) || 0.24) * 1000)));
+    const dMs = Math.max(160, Math.min(680, Math.round((Number(durSec) || 0.34) * 1000)));
     const frames = keyFramesForAnim(animIn, 'in', intensity);
     // Keep opacity visible (>= 0.85) unless user explicitly clicked "Ver Animação" so highlights never look faded/washed out
     if (!previewExit && frames[0] && frames[0].opacity !== undefined) frames[0].opacity = Math.max(0.85, frames[0].opacity);
     const a1 = el.animate(frames, {
-      duration: dMs, delay: previewExit ? delayMs : 0, fill: 'both', easing: 'cubic-bezier(.16,1,.3,1)',
+      duration: dMs, delay: previewExit ? delayMs : 0, fill: 'both', easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
     });
     if (previewExit && animOut && animOut !== 'none') {
       a1.onfinish = () => {
         setTimeout(() => {
           el.animate(keyFramesForAnim(animOut, 'out', intensity), {
-            duration: Math.max(140, Math.round(dMs * 0.85)), fill: 'forwards', easing: 'ease-in',
+            duration: Math.max(180, Math.round(dMs * 0.85)), fill: 'forwards', easing: 'cubic-bezier(0.4, 0, 1, 1)',
           }).onfinish = () => {
-            setTimeout(() => animateElementInOut(el, animIn, animOut, durSec, intensity, false, 0), 160);
+            setTimeout(() => animateElementInOut(el, animIn, animOut, durSec, intensity, false, 0), 180);
           };
         }, 550);
       };
@@ -150,11 +175,20 @@
     if (!mainNode || !fxKind || fxKind === 'none') return;
     const cfg = gfxCfg || {};
     const col = cfg.color || fallbackAccent || '#FACC15';
-    const thick = Math.max(1.8, Math.min(8, Number(cfg.thickness) || 3.5));
+    const thick = Math.max(1.0, Math.min(6, Number(cfg.thickness) || 2.0));
     const lenPct = Math.max(55, Math.min(140, Number(cfg.length_pct || cfg.size_pct || 100)));
-    const durMs = Math.max(160, Math.min(900, Math.round((Number(cfg.dur) || 0.36) * 1000)));
+    const durMs = Math.max(220, Math.min(1200, Math.round((Number(cfg.dur) || 0.58) * 1000)));
     const dy = Math.round((Number(cfg.pos_offset_y) || 0) * 0.45);
     const svgNS = 'http://www.w3.org/2000/svg';
+    const mkPath = (d, sw, extraDur = 0) => {
+      const p = document.createElementNS(svgNS, 'path');
+      p.setAttribute('d', d);
+      p.setAttribute('pathLength', '100');
+      p.style.stroke = col;
+      p.style.strokeWidth = String(sw);
+      p.style.animationDuration = (durMs + extraDur) + 'ms';
+      return p;
+    };
 
     if (fxKind === 'pill' || fxKind === 'bar' || fxKind === 'hand-mark') {
       const bg = document.createElement('span');
@@ -166,87 +200,110 @@
       return;
     }
 
-    if (fxKind === 'underline' || fxKind === 'underline-double' || fxKind === 'top-bar-line' || fxKind === 'hand-underline') {
-      if (fxKind === 'hand-underline') {
+    if (fxKind === 'underline' || fxKind === 'underline-double' || fxKind === 'top-bar-line' || fxKind === 'hand-underline' || fxKind === 'underline-wave') {
+      if (fxKind === 'hand-underline' || fxKind === 'underline-wave') {
         const svg = document.createElementNS(svgNS, 'svg');
         svg.setAttribute('class', 'hl-svg-underline');
         svg.setAttribute('viewBox', '0 0 120 14');
         svg.setAttribute('preserveAspectRatio', 'none');
         svg.style.width = lenPct + '%';
         svg.style.left = ((100 - lenPct) / 2) + '%';
-        svg.style.bottom = (-4 - dy) + 'px';
-        const p = document.createElementNS(svgNS, 'path');
-        p.setAttribute('d', 'M 2 9 C 35 2, 70 12, 118 5');
-        p.style.stroke = col; p.style.strokeWidth = String(Math.max(2, thick * 0.85));
-        p.style.animationDuration = durMs + 'ms';
-        svg.appendChild(p); mainNode.appendChild(svg);
+        svg.style.bottom = (-6 - dy) + 'px';
+        const d = fxKind === 'underline-wave'
+          ? 'M 2 7 Q 17 1, 32 7 T 62 7 T 92 7 T 118 7'
+          : 'M 2 9 C 35 2, 70 12, 118 5';
+        svg.appendChild(mkPath(d, Math.max(1.5, thick * 0.62)));
+        mainNode.appendChild(svg);
         return;
       }
+      const lineH = Math.max(1.5, Math.min(3.8, Number((thick * 0.55).toFixed(1))));
       const mkLine = (extraBottom) => {
         const ln = document.createElement('span');
         ln.className = 'hl-underline-line';
-        ln.style.height = Math.max(2, Math.round(thick * 0.75)) + 'px';
+        ln.style.height = lineH + 'px';
         ln.style.width = lenPct + '%';
         ln.style.left = ((100 - lenPct) / 2) + '%';
-        if (fxKind === 'top-bar-line') ln.style.top = (-3 + dy) + 'px', ln.style.bottom = 'auto';
+        if (fxKind === 'top-bar-line') ln.style.top = (-4 + dy) + 'px', ln.style.bottom = 'auto';
         else ln.style.bottom = (extraBottom - dy) + 'px';
         ln.style.background = col;
-        ln.style.boxShadow = `0 0 8px ${col}`;
         ln.style.transformOrigin = (cfg.direction === 'rtl' ? 'right center' : 'left center');
         ln.style.animationDuration = durMs + 'ms';
         mainNode.appendChild(ln);
       };
-      mkLine(-2);
-      if (fxKind === 'underline-double') mkLine(-7);
+      mkLine(-5);
+      if (fxKind === 'underline-double') mkLine(-9);
       return;
     }
 
-    if (fxKind === 'strike' || fxKind === 'strike-diag') {
-      const ln = document.createElement('span');
-      ln.className = 'hl-strike-line' + (fxKind === 'strike-diag' ? ' is-diagonal' : '');
-      ln.style.height = Math.max(2, Math.round(thick * 0.8)) + 'px';
-      ln.style.width = lenPct + '%';
-      ln.style.left = ((100 - lenPct) / 2) + '%';
-      ln.style.marginTop = dy + 'px';
-      ln.style.background = col;
-      ln.style.boxShadow = `0 0 8px ${col}`;
-      ln.style.animationDuration = durMs + 'ms';
-      mainNode.appendChild(ln);
+    if (fxKind === 'strike' || fxKind === 'strike-diag' || fxKind === 'cross-x' || fxKind === 'slash-double') {
+      const lineH = Math.max(1.5, Math.min(4.0, Number((thick * 0.65).toFixed(1))));
+      const addStrike = (clsExtra, topOff = 0, delay = 0) => {
+        const ln = document.createElement('span');
+        ln.className = 'hl-strike-line' + clsExtra;
+        ln.style.height = lineH + 'px';
+        ln.style.width = lenPct + '%';
+        ln.style.left = ((100 - lenPct) / 2) + '%';
+        ln.style.marginTop = (dy + topOff) + 'px';
+        ln.style.background = col;
+        ln.style.animationDuration = durMs + 'ms';
+        if (delay) ln.style.animationDelay = delay + 'ms';
+        mainNode.appendChild(ln);
+      };
+      if (fxKind === 'cross-x') {
+        addStrike(' is-cross-a', 0, 0);
+        addStrike(' is-cross-b', 0, Math.round(durMs * 0.25));
+      } else if (fxKind === 'slash-double') {
+        addStrike(' is-diagonal', -3, 0);
+        addStrike(' is-diagonal', 3, Math.round(durMs * 0.2));
+      } else {
+        addStrike(fxKind === 'strike-diag' ? ' is-diagonal' : '', 0, 0);
+      }
       return;
     }
 
-    if (fxKind === 'circle' || fxKind === 'circle-open' || fxKind === 'circle-ring' || fxKind === 'hand-circle') {
+    if (fxKind === 'circle' || fxKind === 'circle-open' || fxKind === 'circle-ring' || fxKind === 'hand-circle' || fxKind === 'box-draw' || fxKind === 'brackets' || fxKind === 'glow-neon' || fxKind === 'sparkles' || fxKind === 'burst-lines') {
       const svg = document.createElementNS(svgNS, 'svg');
-      svg.setAttribute('class', 'hl-svg-circle');
+      svg.setAttribute('class', 'hl-svg-circle' + (fxKind === 'glow-neon' ? ' is-neon' : ''));
       svg.style.transform = `translateY(${dy}px) scale(${(lenPct / 100).toFixed(2)})`;
       svg.setAttribute('viewBox', '0 0 120 56');
       svg.setAttribute('preserveAspectRatio', 'none');
+      const sw = Math.max(1.6, thick * 0.68);
       if (fxKind === 'circle-open') {
-        const path = document.createElementNS(svgNS, 'path');
-        path.setAttribute('d', 'M 18 48 C 2 38, 2 10, 60 5 C 110 3, 118 28, 108 44 C 98 54, 72 54, 52 52');
-        path.style.stroke = col; path.style.strokeWidth = String(Math.max(1.8, thick * 0.72));
-        path.style.animationDuration = durMs + 'ms';
-        svg.appendChild(path);
+        svg.appendChild(mkPath('M 18 48 C 2 38, 2 10, 60 5 C 110 3, 118 28, 108 44 C 98 54, 72 54, 52 52', sw));
       } else if (fxKind === 'hand-circle') {
-        const path = document.createElementNS(svgNS, 'path');
-        path.setAttribute('d', 'M 26 6 C 72 1, 118 8, 116 29 C 114 49, 76 54, 48 52 C 12 50, 2 41, 4 27 C 6 12, 34 3, 68 9');
-        path.style.stroke = col; path.style.strokeWidth = String(Math.max(1.8, thick * 0.75));
-        path.style.animationDuration = durMs + 'ms';
-        svg.appendChild(path);
+        svg.appendChild(mkPath('M 26 6 C 72 1, 118 8, 116 29 C 114 49, 76 54, 48 52 C 12 50, 2 41, 4 27 C 6 12, 34 3, 68 9', sw));
+      } else if (fxKind === 'box-draw' || fxKind === 'glow-neon') {
+        const r = document.createElementNS(svgNS, 'rect');
+        r.setAttribute('x', '4'); r.setAttribute('y', '4'); r.setAttribute('width', '112'); r.setAttribute('height', '48');
+        r.setAttribute('rx', '9'); r.setAttribute('pathLength', '100');
+        r.style.stroke = col; r.style.strokeWidth = String(sw);
+        if (fxKind === 'glow-neon') r.style.filter = `drop-shadow(0 0 5px ${col})`;
+        r.style.animationDuration = durMs + 'ms';
+        svg.appendChild(r);
+      } else if (fxKind === 'brackets') {
+        svg.appendChild(mkPath('M 18 5 L 4 5 L 4 51 L 18 51', sw));
+        svg.appendChild(mkPath('M 102 5 L 116 5 L 116 51 L 102 51', sw, 60));
+      } else if (fxKind === 'sparkles') {
+        svg.appendChild(mkPath('M 105 2 L 107 9 L 114 11 L 107 13 L 105 20 L 103 13 L 96 11 L 103 9 Z', 1.6));
+        svg.appendChild(mkPath('M 12 36 L 13.5 41 L 18 42.5 L 13.5 44 L 12 49 L 10.5 44 L 6 42.5 L 10.5 41 Z', 1.5, 90));
+      } else if (fxKind === 'burst-lines') {
+        svg.appendChild(mkPath('M 22 8 L 12 -4 M 60 4 L 60 -7 M 98 8 L 108 -4', sw));
       } else {
         const el = document.createElementNS(svgNS, 'ellipse');
         el.setAttribute('cx', '60'); el.setAttribute('cy', '28');
         el.setAttribute('rx', '56'); el.setAttribute('ry', '24');
-        el.style.stroke = col; el.style.strokeWidth = String(Math.max(1.8, thick * 0.72));
+        el.setAttribute('pathLength', '100');
+        el.style.stroke = col; el.style.strokeWidth = String(sw);
         el.style.animationDuration = durMs + 'ms';
         svg.appendChild(el);
         if (fxKind === 'circle-ring') {
           const el2 = document.createElementNS(svgNS, 'ellipse');
           el2.setAttribute('cx', '60'); el2.setAttribute('cy', '28');
           el2.setAttribute('rx', '62'); el2.setAttribute('ry', '28');
+          el2.setAttribute('pathLength', '100');
           el2.style.stroke = col; el2.style.opacity = '0.55';
-          el2.style.strokeWidth = String(Math.max(1.2, thick * 0.45));
-          el2.style.animationDuration = (durMs + 90) + 'ms';
+          el2.style.strokeWidth = String(Math.max(1.2, sw * 0.65));
+          el2.style.animationDuration = (durMs + 140) + 'ms';
           svg.appendChild(el2);
         }
       }
@@ -261,14 +318,10 @@
       svg.setAttribute('viewBox', '0 0 60 40');
       svg.style.marginTop = dy + 'px';
       svg.style.transform = (dir === 'right' ? 'scaleX(-1) ' : '') + `scale(${(lenPct / 100).toFixed(2)})`;
-      const p = document.createElementNS(svgNS, 'path');
       let d = 'M 3 4 C 12 30, 32 30, 54 29 L 44 22 M 54 29 L 44 36';
       if (fxKind === 'arrow-straight') d = 'M 3 20 L 54 20 L 43 12 M 54 20 L 43 28';
       else if (fxKind === 'arrow-angled') d = 'M 3 4 L 28 28 L 54 28 L 43 20 M 54 28 L 43 36';
-      p.setAttribute('d', d);
-      p.style.stroke = col; p.style.strokeWidth = String(Math.max(2, thick * 0.75));
-      p.style.animationDuration = durMs + 'ms';
-      svg.appendChild(p);
+      svg.appendChild(mkPath(d, Math.max(1.8, thick * 0.72)));
       mainNode.appendChild(svg);
     }
   }

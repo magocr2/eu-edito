@@ -31,18 +31,17 @@
       <button type="button" id="closeIosHint" aria-label="Fechar">✕</button>
     </div>
 
-    <!-- STEPPER GAMIFICADO — 6 passos fáceis -->
+    <!-- STEPPER GAMIFICADO — 5 passos fáceis -->
     <nav id="wizardStepper" class="wizard-stepper" aria-label="Etapas de edição">
       <button type="button" class="ws-pill is-active" data-step="1"><span>1</span>Vídeos</button>
       <button type="button" class="ws-pill" data-step="2" disabled><span>2</span>Texto</button>
       <button type="button" class="ws-pill" data-step="3" disabled><span>3</span>Legenda</button>
       <button type="button" class="ws-pill" data-step="4" disabled><span>4</span>Efeitos</button>
-      <button type="button" class="ws-pill" data-step="5" disabled><span>5</span>B-rolls</button>
-      <button type="button" class="ws-pill" data-step="6" disabled><span>6</span>Baixar</button>
+      <button type="button" class="ws-pill" data-step="5" disabled><span>5</span>Baixar</button>
     </nav>
     <div class="wizard-xp-bar" id="wizardXpBar">
-      <div class="wxp-top"><span id="wxpLabel">Passo 1 de 6 · Escolha seu vídeo</span><b id="wxpPct">16%</b></div>
-      <div class="wxp-track"><div id="wxpFill" class="wxp-fill" style="width:16%"></div></div>
+      <div class="wxp-top"><span id="wxpLabel">Pergunta 1 de 5 · Escolha seu vídeo</span><b id="wxpPct">20%</b></div>
+      <div class="wxp-track"><div id="wxpFill" class="wxp-fill" style="width:20%"></div></div>
     </div>
 
     <main class="feed">
@@ -58,24 +57,6 @@
           <video id="previewVideo" playsinline webkit-playsinline preload="auto" controls hidden></video>
           <div id="emptyStage" class="empty-stage"><span>Prévia do vídeo</span></div>
           <div id="pvFullscreenBg" class="pv-fullscreen-bg" hidden></div>
-
-          <div id="pvSplitStage" class="pv-split-stage" data-orient="vertical" hidden>
-            <div class="pv-split-pane pv-split-a"></div>
-            <div class="pv-split-pane pv-split-b"></div>
-          </div>
-
-          <div id="pvBrollLayer" class="pv-broll-layer" hidden>
-            <img id="pvBrollImg" alt="" hidden>
-            <video id="pvBrollVid" playsinline webkit-playsinline muted loop hidden></video>
-            <button type="button" class="pv-resize-handle" data-resize="broll" hidden aria-label="Redimensionar B-roll">⤡</button>
-          </div>
-
-          <div id="pvFaceBox" class="pv-guide-box pv-guide-face" hidden><span>👤 Rosto</span></div>
-          <div id="pvCapBox" class="pv-guide-box pv-guide-cap" hidden><span>💬 Legenda</span></div>
-
-          <div id="pvCardStage" class="pv-card-stage" hidden>
-            <img id="pvCardImg" alt="Card visual">
-          </div>
 
           <div id="safeZones" class="safe-zones" data-platform="reels" hidden>
             <div class="sz-top">Área topo</div>
@@ -120,7 +101,7 @@
         <div class="quiz-q-head">
           <div class="quiz-q-icon">🎬</div>
           <div>
-            <span class="quiz-q-tag">Pergunta 1 de 6</span>
+            <span class="quiz-q-tag">Pergunta 1 de 5</span>
             <h2>Quais vídeos vamos editar hoje?</h2>
             <small class="step-sub">Envie 1 vídeo ou vários takes seguidos. Depois escolha como quer editar.</small>
           </div>
@@ -170,7 +151,7 @@
         <div class="quiz-q-head">
           <div class="quiz-q-icon">✂️</div>
           <div>
-            <span class="quiz-q-tag">Pergunta 2 de 6</span>
+            <span class="quiz-q-tag">Pergunta 2 de 5</span>
             <h2>Quer cortar os silêncios e gerar o texto?</h2>
             <small class="step-sub">Eu tiro as pausas vazias e escrevo tudo o que você falou.</small>
           </div>
@@ -222,7 +203,7 @@
         <div class="quiz-q-head">
           <div class="quiz-q-icon">💬</div>
           <div>
-            <span class="quiz-q-tag">Pergunta 3 de 6</span>
+            <span class="quiz-q-tag">Pergunta 3 de 5</span>
             <h2>Qual estilo de legenda combina com seu vídeo?</h2>
             <small class="step-sub">Toque em um modelo e veja ao vivo no vídeo ao lado.</small>
           </div>
@@ -395,13 +376,13 @@
               </label>
             </div>
             <div class="row-2" style="margin-top:8px">
-              <label class="field"><span>Duração (<b id="animDurVal">0.28s</b>)</span><input type="range" id="animDur" min="0.14" max="0.75" step="0.02" value="0.28"></label>
+              <label class="field"><span>Duração (<b id="animDurVal">0.34s</b>)</span><input type="range" id="animDur" min="0.16" max="0.90" step="0.02" value="0.34"></label>
               <label class="field"><span>Intensidade (<b id="animIntVal">1.0x</b>)</span><input type="range" id="animIntensity" min="0.4" max="1.5" step="0.1" value="1.0"></label>
             </div>
             <button type="button" id="animReplayBtn" class="media-preview-btn" style="margin-top:8px;width:100%;padding:9px">▶ Ver Animação na Prévia</button>
             <div class="row-2" style="margin-top:8px">
-              <label class="field"><span>Entrelinha (<b id="lineSpVal">1.0x</b>)</span><input type="range" id="lineSpacing" min="0.75" max="1.45" step="0.05" value="1.0"></label>
-              <label class="field"><span>Espaço palavras (<b id="wordSpVal">1.0x</b>)</span><input type="range" id="wordSpacing" min="0.7" max="1.8" step="0.1" value="1.0"></label>
+              <label class="field"><span>Entrelinha (<b id="lineSpVal">1.0x</b>)</span><input type="range" id="lineSpacing" min="0.30" max="1.60" step="0.05" value="1.0"></label>
+              <label class="field"><span>Espaço palavras (<b id="wordSpVal">1.0x</b>)</span><input type="range" id="wordSpacing" min="0.30" max="2.00" step="0.05" value="1.0"></label>
             </div>
             <div class="row-2" style="margin-top:8px">
               <label class="field"><span>Espaço letras (<b id="letterSpVal">0</b>)</span><input type="range" id="letterSpacing" min="-2" max="14" step="1" value="0"></label>
@@ -416,306 +397,150 @@
         </div>
       </section>
 
-      <!-- ETAPA 4: Efeitos em Palavras Específicas (Completamente isolado do modelo global) -->
+      <!-- ETAPA 4: Efeitos em Palavras Específicas (Fluxo simples: Transcrição -> Clicou na palavra -> Preview animado + Efeitos -> OK volta) -->
       <section class="card wizard-step" data-step="4" hidden>
         <div class="quiz-q-head">
           <div class="quiz-q-icon">✨</div>
           <div>
-            <span class="quiz-q-tag">Pergunta 4 de 6 · Opcional</span>
-            <h2>Quer colocar um efeito em alguma palavra?</h2>
-            <small class="step-sub">Toque na palavra, escolha o efeito ou remova quando quiser. O resto do vídeo não muda.</small>
+            <span class="quiz-q-tag">Pergunta 4 de 5 · Opcional</span>
+            <h2>Quer destacar alguma palavra com efeito?</h2>
+            <small class="step-sub">Toque em qualquer palavra da transcrição para abrir o preview animado e escolher o efeito.</small>
           </div>
         </div>
 
-        <!-- Passo 4A: Transcrição completa como texto corrido clicável -->
-        <div class="guide-box">
-          <div class="guide-label-row">
-            <strong>1️⃣ Toque na(s) palavra(s) que quer destacar:</strong>
-            <span id="fxSelectionTime" class="pill-time-tag">Aguardando</span>
+        <!-- VISTA A: Somente a Transcrição + Lista de Efeitos Aplicados -->
+        <div id="fxViewTranscript">
+          <div class="guide-box">
+            <div class="guide-label-row">
+              <strong>📝 Toque na palavra que deseja destacar:</strong>
+              <span id="fxSelectionTime" class="pill-time-tag">Toque abaixo</span>
+            </div>
+            <div id="fxTranscriptList" class="script-flow" hidden></div>
           </div>
-          <div id="fxSelectionText" class="picked-readout">Toque em qualquer palavra da transcrição abaixo</div>
-          <div id="fxTranscriptList" class="script-flow" hidden></div>
+
+          <div id="appliedEffectsBox" class="guide-box" style="margin-top:12px">
+            <div class="guide-label-row">
+              <strong>✨ Efeitos colocados (<span id="appliedEffectsCount">0</span>)</strong>
+              <button type="button" id="clearAllFxBtn" class="fx-del-btn" hidden>Limpar todos</button>
+            </div>
+            <div id="appliedEffectsList" class="media-queue"></div>
+          </div>
         </div>
 
-        <!-- Passo 4B: Biblioteca de Efeitos -->
-        <div class="guide-box" style="margin-top:12px">
-          <strong style="display:block;font-size:12.5px;color:var(--green-bright);margin-bottom:8px">2️⃣ Escolha o efeito visual (aplica só na seleção):</strong>
-          <div class="cat-tabs cat-tabs-4" id="gfxCatTabs">
-            <button type="button" class="cat-tab is-active" data-gcat="lines">➖ Linhas</button>
-            <button type="button" class="cat-tab" data-gcat="circles">⭕ Círculos</button>
-            <button type="button" class="cat-tab" data-gcat="handdrawn">✏️ À Mão</button>
-            <button type="button" class="cat-tab" data-gcat="arrows">➡️ Setas</button>
-          </div>
-          <div class="style-grid" id="highlightFxGrid">
-            <button type="button" class="style-pill is-active" data-gcat="lines" data-fx="underline"><span class="mini-sample"><b class="ms-ul">Sublinhado</b></span><strong>Sublinhado</strong></button>
-            <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-double"><span class="mini-sample"><b class="ms-ul2">Duplo</b></span><strong>Sublinhado Duplo</strong></button>
-            <button type="button" class="style-pill" data-gcat="lines" data-fx="strike"><span class="mini-sample"><b class="ms-strike">Riscado</b></span><strong>Strike Horizontal</strong></button>
-            <button type="button" class="style-pill" data-gcat="lines" data-fx="strike-diag"><span class="mini-sample"><b class="ms-strike-d">Diagonal</b></span><strong>Strike Diagonal</strong></button>
-            <button type="button" class="style-pill" data-gcat="lines" data-fx="top-bar-line"><span class="mini-sample"><b class="ms-top">Topo</b></span><strong>Linha Superior</strong></button>
-            <button type="button" class="style-pill" data-gcat="lines" data-fx="pill"><span class="mini-sample"><b class="ms-bar">Faixa</b></span><strong>Faixa Colorida</strong></button>
-            <button type="button" class="style-pill" data-gcat="circles" data-fx="circle" hidden><span class="mini-sample"><b class="ms-circle">360°</b></span><strong>Círculo Completo</strong></button>
-            <button type="button" class="style-pill" data-gcat="circles" data-fx="circle-open" hidden><span class="mini-sample"><b class="ms-circle-open">Aberto</b></span><strong>Círculo Aberto</strong></button>
-            <button type="button" class="style-pill" data-gcat="circles" data-fx="circle-ring" hidden><span class="mini-sample"><b class="ms-ring">Anel</b></span><strong>Anel Duplo</strong></button>
-            <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-circle" hidden><span class="mini-sample"><b class="ms-hand-c">À mão</b></span><strong>Círculo à Mão</strong></button>
-            <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-underline" hidden><span class="mini-sample"><b class="ms-hand-u">Caneta</b></span><strong>Traço Caneta</strong></button>
-            <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-mark" hidden><span class="mini-sample"><b class="ms-hand-m">Grifo</b></span><strong>Marca-Texto</strong></button>
-            <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-curved" hidden><span class="mini-sample"><span style="color:#f472b6">↪</span> <b>Curva</b></span><strong>Seta Curva</strong></button>
-            <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-straight" hidden><span class="mini-sample"><span style="color:#38bdf8">→</span> <b>Reta</b></span><strong>Seta Reta</strong></button>
-            <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-angled" hidden><span class="mini-sample"><span style="color:#facc15">↳</span> <b>Angular</b></span><strong>Seta Angular</strong></button>
+        <!-- VISTA B: Editor Focado da Palavra Selecionada + Mini-Preview em Loop -->
+        <div id="fxViewEditor" hidden>
+          <div class="fx-editor-top">
+            <div>
+              <span class="pill-time-tag" id="fxEditorWordBadge">Palavra selecionada</span>
+              <div id="fxSelectionText" class="fx-editor-word-title">Editando palavra</div>
+            </div>
+            <button type="button" id="fxBackToTxBtn" class="mini-pill-btn">← Voltar para transcrição</button>
           </div>
 
-          <div id="gfxPropsBox" class="props-panel">
-            <div class="row-2">
-              <div class="field">
-                <span>Cor do efeito</span>
-                <div class="color-swatches" id="gfxSwatches">
-                  <button type="button" class="swatch-btn is-active" data-col="#FACC15" style="background:#FACC15" title="Amarelo"></button>
-                  <button type="button" class="swatch-btn" data-col="#22C55E" style="background:#22C55E" title="Verde"></button>
-                  <button type="button" class="swatch-btn" data-col="#38BDF8" style="background:#38BDF8" title="Azul"></button>
-                  <button type="button" class="swatch-btn" data-col="#F472B6" style="background:#F472B6" title="Rosa"></button>
-                  <button type="button" class="swatch-btn" data-col="#EF4444" style="background:#EF4444" title="Vermelho"></button>
-                  <input type="color" id="gfxColor" value="#FACC15" style="width:28px;height:28px;border-radius:50%;padding:0" title="Outra cor">
+          <!-- Mini-Preview animado bem ao lado dos botões para nunca precisar rolar a tela -->
+          <div id="fxWordMiniPreview" class="fx-mini-stage">
+            <div id="fxMiniOverlay" class="live-overlay style-classic fx-mini-overlay"></div>
+            <button type="button" id="gfxReplayBtn" class="mini-pill-btn fx-mini-replay">↻ Repetir animação</button>
+          </div>
+
+          <div class="guide-box" style="margin-top:10px">
+            <strong style="display:block;font-size:12.5px;color:var(--green-bright);margin-bottom:6px">Escolha o efeito animado:</strong>
+            <div class="cat-tabs cat-tabs-4" id="gfxCatTabs" style="grid-template-columns:repeat(5,1fr)">
+              <button type="button" class="cat-tab is-active" data-gcat="lines">➖ Linhas</button>
+              <button type="button" class="cat-tab" data-gcat="strikes">✂️ Riscos</button>
+              <button type="button" class="cat-tab" data-gcat="circles">⭕ Caixas</button>
+              <button type="button" class="cat-tab" data-gcat="handdrawn">✨ Brilhos</button>
+              <button type="button" class="cat-tab" data-gcat="arrows">➡️ Setas</button>
+            </div>
+            <div class="style-grid" id="highlightFxGrid">
+              <!-- Linhas (Sublinhado Fino & Topo) -->
+              <button type="button" class="style-pill is-active" data-gcat="lines" data-fx="underline"><span class="mini-sample"><b class="ms-ul">Sublinhado</b></span><strong>Sublinhado Fino</strong></button>
+              <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-double"><span class="mini-sample"><b class="ms-ul2">Duplo</b></span><strong>Duplo Fino</strong></button>
+              <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-wave"><span class="mini-sample"><b class="ms-hand-u">Ondulado</b></span><strong>Onda Animada</strong></button>
+              <button type="button" class="style-pill" data-gcat="lines" data-fx="top-bar-line"><span class="mini-sample"><b class="ms-top">Topo</b></span><strong>Linha Superior</strong></button>
+              <button type="button" class="style-pill" data-gcat="lines" data-fx="pill"><span class="mini-sample"><b class="ms-bar">Faixa</b></span><strong>Faixa Colorida</strong></button>
+
+              <!-- Riscos -->
+              <button type="button" class="style-pill" data-gcat="strikes" data-fx="strike" hidden><span class="mini-sample"><b class="ms-strike">Riscado</b></span><strong>Strike Fino</strong></button>
+              <button type="button" class="style-pill" data-gcat="strikes" data-fx="strike-diag" hidden><span class="mini-sample"><b class="ms-strike-d">Diagonal</b></span><strong>Diagonal</strong></button>
+              <button type="button" class="style-pill" data-gcat="strikes" data-fx="cross-x" hidden><span class="mini-sample"><b style="color:#ef4444">✕ Riscar</b></span><strong>X Animado</strong></button>
+              <button type="button" class="style-pill" data-gcat="strikes" data-fx="slash-double" hidden><span class="mini-sample"><b style="color:#f472b6">⫽ Duplo</b></span><strong>Duplo Risco</strong></button>
+
+              <!-- Círculos & Molduras -->
+              <button type="button" class="style-pill" data-gcat="circles" data-fx="circle" hidden><span class="mini-sample"><b class="ms-circle">360°</b></span><strong>Círculo Animado</strong></button>
+              <button type="button" class="style-pill" data-gcat="circles" data-fx="circle-open" hidden><span class="mini-sample"><b class="ms-circle-open">Aberto</b></span><strong>Círculo Aberto</strong></button>
+              <button type="button" class="style-pill" data-gcat="circles" data-fx="circle-ring" hidden><span class="mini-sample"><b class="ms-ring">Anel</b></span><strong>Anel Duplo</strong></button>
+              <button type="button" class="style-pill" data-gcat="circles" data-fx="box-draw" hidden><span class="mini-sample"><b style="border:1.5px solid #4ade80;padding:1px 6px;border-radius:4px">Caixa</b></span><strong>Moldura</strong></button>
+              <button type="button" class="style-pill" data-gcat="circles" data-fx="brackets" hidden><span class="mini-sample"><b style="color:#38bdf8">[ texto ]</b></span><strong>Colchetes</strong></button>
+
+              <!-- À Mão & Brilhos -->
+              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-circle" hidden><span class="mini-sample"><b class="ms-hand-c">À mão</b></span><strong>Círculo à Mão</strong></button>
+              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-underline" hidden><span class="mini-sample"><b class="ms-hand-u">Caneta</b></span><strong>Caneta Fina</strong></button>
+              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-mark" hidden><span class="mini-sample"><b class="ms-hand-m">Grifo</b></span><strong>Marca-Texto</strong></button>
+              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="sparkles" hidden><span class="mini-sample"><b style="color:#fde047">✦ Brilho</b></span><strong>Estrelinhas</strong></button>
+              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="burst-lines" hidden><span class="mini-sample"><b style="color:#fb923c">💥 Raios</b></span><strong>Raios Impacto</strong></button>
+              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="glow-neon" hidden><span class="mini-sample"><b style="color:#38bdf8;text-shadow:0 0 6px #38bdf8">Neon</b></span><strong>Moldura Neon</strong></button>
+
+              <!-- Setas -->
+              <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-curved" hidden><span class="mini-sample"><span style="color:#f472b6">↪</span> <b>Curva</b></span><strong>Seta Curva</strong></button>
+              <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-straight" hidden><span class="mini-sample"><span style="color:#38bdf8">→</span> <b>Reta</b></span><strong>Seta Reta</strong></button>
+              <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-angled" hidden><span class="mini-sample"><span style="color:#facc15">↳</span> <b>Angular</b></span><strong>Seta Angular</strong></button>
+            </div>
+
+            <div id="gfxPropsBox" class="props-panel">
+              <div class="row-2">
+                <div class="field">
+                  <span>Cor do efeito</span>
+                  <div class="color-swatches" id="gfxSwatches">
+                    <button type="button" class="swatch-btn is-active" data-col="#FACC15" style="background:#FACC15" title="Amarelo"></button>
+                    <button type="button" class="swatch-btn" data-col="#22C55E" style="background:#22C55E" title="Verde"></button>
+                    <button type="button" class="swatch-btn" data-col="#38BDF8" style="background:#38BDF8" title="Azul"></button>
+                    <button type="button" class="swatch-btn" data-col="#F472B6" style="background:#F472B6" title="Rosa"></button>
+                    <button type="button" class="swatch-btn" data-col="#EF4444" style="background:#EF4444" title="Vermelho"></button>
+                    <input type="color" id="gfxColor" value="#FACC15" style="width:28px;height:28px;border-radius:50%;padding:0" title="Outra cor">
+                  </div>
                 </div>
+                <label class="field"><span>Grossura fina (<b id="gfxThickVal">2.0</b>)</span><input type="range" id="gfxThickness" min="1" max="5" step="0.5" value="2.0"></label>
               </div>
-              <label class="field"><span>Grossura (<b id="gfxThickVal">4.5</b>)</span><input type="range" id="gfxThickness" min="2" max="10" step="0.5" value="4.5"></label>
-            </div>
-            <div class="row-2" style="margin-top:8px" id="gfxDirRow">
-              <label class="field" id="gfxDirField" hidden><span>Direção da seta</span>
-                <select id="gfxDirection">
-                  <option value="left">Esquerda</option><option value="right">Direita</option>
-                  <option value="up">Cima</option><option value="down">Baixo</option>
-                </select>
-              </label>
-              <label class="field"><span>Velocidade (<b id="gfxDurVal">0.38s</b>)</span><input type="range" id="gfxDur" min="0.18" max="0.85" step="0.04" value="0.38"></label>
-            </div>
-            <details class="adv-details" style="margin-top:8px">
-              <summary class="adv-summary">⚙️ Tamanho e altura do traço</summary>
-              <div class="props-panel">
-                <div class="row-2">
-                  <label class="field"><span>Comprimento (<b id="gfxLenVal">100%</b>)</span><input type="range" id="gfxLength" min="60" max="135" step="5" value="100"></label>
-                  <label class="field"><span>Altura (<b id="gfxPosYVal">0px</b>)</span><input type="range" id="gfxPosY" min="-20" max="20" step="2" value="0"></label>
+              <div class="row-2" style="margin-top:8px" id="gfxDirRow">
+                <label class="field" id="gfxDirField" hidden><span>Direção da seta</span>
+                  <select id="gfxDirection">
+                    <option value="left">Esquerda</option><option value="right">Direita</option>
+                    <option value="up">Cima</option><option value="down">Baixo</option>
+                  </select>
+                </label>
+                <label class="field"><span>Velocidade do desenho (<b id="gfxDurVal">0.58s</b>)</span><input type="range" id="gfxDur" min="0.24" max="1.20" step="0.04" value="0.58"></label>
+              </div>
+              <details class="adv-details" style="margin-top:8px">
+                <summary class="adv-summary">⚙️ Tamanho e altura do traço</summary>
+                <div class="props-panel">
+                  <div class="row-2">
+                    <label class="field"><span>Comprimento (<b id="gfxLenVal">100%</b>)</span><input type="range" id="gfxLength" min="60" max="135" step="5" value="100"></label>
+                    <label class="field"><span>Altura (<b id="gfxPosYVal">0px</b>)</span><input type="range" id="gfxPosY" min="-20" max="20" step="2" value="0"></label>
+                  </div>
+                  <label class="field" style="margin-top:6px"><span>Saída</span><select id="gfxAnimOut"><option value="fade-out">Fade Out suave</option><option value="none">Corte direto</option></select></label>
                 </div>
-                <label class="field" style="margin-top:6px"><span>Saída</span><select id="gfxAnimOut"><option value="fade-out">Fade Out suave</option><option value="none">Corte direto</option></select></label>
+              </details>
+              <div class="row-2" style="margin-top:10px">
+                <button type="button" id="applyCardFxBtn" class="primary-btn" style="padding:13px;font-size:13.5px">✓ OK, Salvar Efeito</button>
+                <button type="button" id="removeCardFxBtn" class="danger-pill-btn" disabled>🗑️ Tirar efeito</button>
               </div>
-            </details>
-            <div class="row-2" style="margin-top:10px">
-              <button type="button" id="applyCardFxBtn" class="primary-btn" style="padding:12px;font-size:13px">✓ Colocar na palavra</button>
-              <button type="button" id="removeCardFxBtn" class="danger-pill-btn" disabled>🗑️ Tirar efeito dela</button>
             </div>
-            <button type="button" id="gfxReplayBtn" class="secondary-btn" style="margin-top:7px;padding:9px;font-size:12px">▶ Ver animação do efeito</button>
           </div>
-        </div>
-
-        <!-- Lista de Efeitos Aplicados -->
-        <div id="appliedEffectsBox" class="guide-box" style="margin-top:12px">
-          <div class="guide-label-row">
-            <strong>✨ Efeitos colocados (<span id="appliedEffectsCount">0</span>)</strong>
-            <button type="button" id="clearAllFxBtn" class="fx-del-btn" hidden>Limpar todos</button>
-          </div>
-          <div id="appliedEffectsList" class="media-queue"></div>
         </div>
 
         <div class="step-nav">
           <button type="button" class="secondary-btn" data-prev="3">← Legenda</button>
-          <button type="button" class="primary-btn" data-next="5">Próximo: B-rolls →</button>
+          <button type="button" class="primary-btn" data-next="5">Próximo: Revisar e Baixar →</button>
         </div>
       </section>
 
-      <!-- ETAPA 5: B-rolls e Imagens de Apoio -->
+      <!-- ETAPA 5: Revisão Final e Exportação -->
       <section class="card wizard-step" data-step="5" hidden>
-        <div class="quiz-q-head">
-          <div class="quiz-q-icon">🖼️</div>
-          <div>
-            <span class="quiz-q-tag">Pergunta 5 de 6 · Opcional</span>
-            <h2>Quer colocar foto ou vídeo por cima?</h2>
-            <small class="step-sub">Toque na fala onde vai entrar, escolha o formato, enquadre e confirme.</small>
-          </div>
-        </div>
-
-        <!-- Passo 5A: Escolher momento na transcrição -->
-        <div id="brollMomentBox" class="guide-box">
-          <div class="guide-label-row">
-            <strong>1️⃣ Em qual fala o B-roll vai aparecer?</strong>
-            <span id="brollMomentTime" class="pill-time-tag">Toque abaixo</span>
-          </div>
-          <div id="brollMomentText" class="picked-readout">Toque em qualquer trecho da transcrição para marcar o momento</div>
-          <div id="brollTranscriptList" class="script-flow" hidden></div>
-        </div>
-
-        <!-- Passo 5B: Escolher modelo do B-roll -->
-        <div id="brollSection" class="guide-box" style="margin-top:12px">
-          <strong style="display:block;font-size:12.5px;color:var(--green-bright);margin-bottom:8px">2️⃣ Escolha o tipo de B-roll para esse momento:</strong>
-          <div class="cat-tabs cat-tabs-4" id="compCatTabs">
-            <button type="button" class="cat-tab is-active" data-ccat="floating">🖼️ Flutuante</button>
-            <button type="button" class="cat-tab" data-ccat="cards">🪪 Cards</button>
-            <button type="button" class="cat-tab" data-ccat="stacked">🗂️ Empilhado</button>
-            <button type="button" class="cat-tab" data-ccat="compositions">🎨 Divisão</button>
-          </div>
-
-          <div class="style-grid" id="compAddGrid">
-            <button type="button" class="style-pill" data-ccat="floating" data-broll-quick="1">
-              <span class="mini-sample"><span class="th-float">🖼️ Foto / Vídeo</span></span>
-              <strong>＋ Enviar B-roll</strong><small class="pill-sub">Posição e enquadramento livre</small>
-            </button>
-            <button type="button" class="style-pill" data-ccat="floating" data-comp="floating-media">
-              <span class="mini-sample"><span class="th-float">◻ Janela Pro</span></span>
-              <strong>＋ Mídia Flutuante</strong><small class="pill-sub">Com sombra e animação</small>
-            </button>
-            <button type="button" class="style-pill" data-ccat="cards" data-comp="editorial-card" hidden>
-              <span class="mini-sample"><span class="th-card"><b>TAG</b> · Título</span></span>
-              <strong>＋ Card Editorial</strong><small class="pill-sub">Card bonito com texto</small>
-            </button>
-            <button type="button" class="style-pill" data-ccat="cards" data-card-quick="1" hidden>
-              <span class="mini-sample"><span class="th-card">🖼️ Produto/PNG</span></span>
-              <strong>＋ Card Recortado</strong><small class="pill-sub">Remove fundo sólido</small>
-            </button>
-            <button type="button" class="style-pill" data-ccat="stacked" data-comp="stacked-cards" hidden>
-              <span class="mini-sample"><span class="th-stack">▤ 2–4 Fotos</span></span>
-              <strong>＋ Fotos Empilhadas</strong><small class="pill-sub">Várias imagens em sequência</small>
-            </button>
-            <button type="button" class="style-pill" data-ccat="compositions" data-comp="visual-storytelling" hidden>
-              <span class="mini-sample"><span class="th-story">◫ Infográfico</span></span>
-              <strong>＋ Visual Storytelling</strong><small class="pill-sub">Principal + apoios</small>
-            </button>
-            <button type="button" class="style-pill" data-ccat="compositions" data-comp="split-composition" hidden>
-              <span class="mini-sample"><span class="th-split">⊟ Tela Dividida</span></span>
-              <strong>＋ Split Livre</strong><small class="pill-sub">Proporções livres</small>
-            </button>
-          </div>
-
-          <input type="file" id="compMediaInput" accept="video/*,image/*" multiple hidden>
-          <input type="file" id="brollFile" accept="video/*,image/*" multiple hidden>
-          <input type="file" id="cardFile" accept="image/*" multiple hidden>
-
-          <section id="brollPosStudio" class="pos-studio" hidden>
-            <div class="pos-studio-head">
-              <strong id="posStudioLabel">🎞️ Ajustar B-roll</strong>
-              <span id="posStatusBadge" class="pos-badge">Rascunho</span>
-              <button type="button" id="posDetectFaceBtn" class="mini-pill-btn">👤 Rosto</button>
-            </div>
-            <label class="field">
-              <span>Nome deste B-roll (só para você identificar na lista)</span>
-              <input type="text" id="brollInternalDesc" placeholder="Ex: Pessoa trabalhando no notebook">
-            </label>
-            <div id="brollOverlapAlert" class="overlap-alert" hidden>
-              <span id="brollOverlapText"></span>
-              <button type="button" id="brollIgnoreWarnBtn" class="mini-warn-btn">Ignorar</button>
-            </div>
-            <div class="pos-studio-body">
-              <div class="align-grid9" id="posGrid9" aria-label="Onde colocar na tela">
-                <button type="button" data-ax="0" data-ay="0" title="Topo Esquerda">↖</button>
-                <button type="button" data-ax="50" data-ay="0" title="Topo Centro">↑</button>
-                <button type="button" data-ax="100" data-ay="0" title="Topo Direita">↗</button>
-                <button type="button" data-ax="0" data-ay="50" title="Meio Esquerda">←</button>
-                <button type="button" data-ax="50" data-ay="50" title="Centro">✦</button>
-                <button type="button" data-ax="100" data-ay="50" title="Meio Direita">→</button>
-                <button type="button" data-ax="0" data-ay="100" title="Base Esquerda">↙</button>
-                <button type="button" data-ax="50" data-ay="100" title="Base Centro">↓</button>
-                <button type="button" data-ax="100" data-ay="100" title="Base Direita">↘</button>
-              </div>
-              <div class="pos-sliders">
-                <div class="row-2" id="posAspectRow">
-                  <label class="field"><span>Formato</span>
-                    <select id="posAspectSel">
-                      <option value="original">Original</option>
-                      <option value="16/9">Horizontal (16:9)</option>
-                      <option value="4/3">Retrato (4:3)</option>
-                      <option value="1/1">Quadrado (1:1)</option>
-                      <option value="4/5">Feed (4:5)</option>
-                      <option value="9/16">Vertical (9:16)</option>
-                    </select>
-                  </label>
-                  <label class="field"><span>Tamanho (<em id="posScaleVal">42%</em>)</span>
-                    <input type="range" id="posScaleRange" min="18" max="88" step="2" value="42">
-                  </label>
-                </div>
-                <div class="row-2">
-                  <label class="field"><span>Esquerda/Dir (<em id="posXVal">8%</em>)</span>
-                    <input type="range" id="posXRange" min="0" max="100" step="1" value="8">
-                  </label>
-                  <label class="field"><span>Topo/Base (<em id="posYVal2">10%</em>)</span>
-                    <input type="range" id="posYRange" min="0" max="100" step="1" value="10">
-                  </label>
-                </div>
-                <details class="adv-details">
-                  <summary class="adv-summary">⚙️ Margem, cantos e rotação</summary>
-                  <div class="props-panel">
-                    <div class="row-2">
-                      <label class="field"><span>Margem (<em id="posMarginVal">4%</em>)</span><input type="range" id="posMarginRange" min="0" max="14" step="1" value="4"></label>
-                      <label class="field"><span>Rotação (<em id="posRotVal">0°</em>)</span><input type="range" id="posRotRange" min="-25" max="25" step="1" value="0"></label>
-                    </div>
-                    <div class="row-2" id="posRadiusRow" style="margin-top:6px">
-                      <label class="field"><span>Cantos (<em id="posRadiusVal">22px</em>)</span><input type="range" id="posRadiusRange" min="0" max="40" step="2" value="22"></label>
-                      <label class="field"><span>Zerar</span><button type="button" id="posRotResetBtn" class="mini-pill-btn">↺ 0°</button></label>
-                    </div>
-                  </div>
-                </details>
-              </div>
-            </div>
-
-            <!-- Enquadramento Interno -->
-            <div id="brollCropBox" class="props-panel" style="border-color:rgba(56,189,248,0.35)">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap">
-                <strong style="font-size:11.5px;color:#7dd3fc">🔍 Enquadrar o que aparece dentro do quadro</strong>
-                <div style="display:flex;gap:4px">
-                  <button type="button" id="dragModeWindowBtn" class="mini-pill-btn is-active" style="font-size:10px">✋ Mover janela</button>
-                  <button type="button" id="dragModeCropBtn" class="mini-pill-btn" style="font-size:10px">🖼️ Mover foto/vídeo</button>
-                </div>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px">
-                <button type="button" class="mini-pill-btn" data-crop-preset="cover">Preencher</button>
-                <button type="button" class="mini-pill-btn" data-crop-preset="contain">Mostrar inteira</button>
-                <button type="button" class="mini-pill-btn" data-crop-preset="center">Centralizar</button>
-                <button type="button" class="mini-pill-btn" data-crop-preset="reset">↺ Restaurar</button>
-              </div>
-              <div class="row-2">
-                <label class="field"><span>Zoom (<em id="cropZoomVal">1.0x</em>)</span><input type="range" id="cropZoomRange" min="1.0" max="3.0" step="0.05" value="1.0"></label>
-                <label class="field"><span>Ajuste</span>
-                  <select id="cropFitSel">
-                    <option value="cover">Preencher quadro</option>
-                    <option value="contain">Mostrar inteira</option>
-                  </select>
-                </label>
-              </div>
-              <div class="row-2" style="margin-top:6px">
-                <label class="field"><span>Enquadrar X (<em id="cropXVal">50%</em>)</span><input type="range" id="cropXRange" min="0" max="100" step="1" value="50"></label>
-                <label class="field"><span>Enquadrar Y (<em id="cropYVal">50%</em>)</span><input type="range" id="cropYRange" min="0" max="100" step="1" value="50"></label>
-              </div>
-              <div id="brollVideoTrimRow" class="row-2" style="margin-top:6px" hidden>
-                <label class="field"><span>Início no vídeo orig. (s)</span><input type="number" id="brollSrcStart" min="0" step="0.5" value="0"></label>
-                <label class="field"><span>Fim no vídeo orig. (s)</span><input type="number" id="brollSrcEnd" min="0" step="0.5" placeholder="Auto"></label>
-              </div>
-            </div>
-
-            <div class="pos-studio-foot">
-              <button type="button" id="posSmartSafeBtn" class="secondary-btn">✨ Lugar seguro</button>
-              <button type="button" id="confirmBrollPosBtn" class="primary-btn pos-confirm-btn">✓ CONFIRMAR B-ROLL</button>
-            </div>
-            <button type="button" id="cancelBrollDraftBtn" class="secondary-btn" style="padding:8px;font-size:12px">✕ Descartar rascunho</button>
-          </section>
-
-          <div id="compList" class="media-queue"></div>
-          <div id="brollList" class="media-queue"></div>
-          <div id="cardList" class="media-queue"></div>
-          <small class="broll-hint" id="brollHint" hidden></small>
-          <small class="broll-hint" id="cardHint" hidden></small>
-          <div style="margin-top:8px">
-            <button type="button" id="clearPreviewMediaBtn" class="secondary-btn" hidden>Limpar prévia</button>
-          </div>
-        </div>
-
-        <div class="step-nav">
-          <button type="button" class="secondary-btn" data-prev="4">← Efeitos</button>
-          <button type="button" class="primary-btn" data-next="6">Revisão Final e Baixar →</button>
-        </div>
-      </section>
-
-      <!-- ETAPA 6: Revisão e Exportação -->
-      <section class="card wizard-step" data-step="6" hidden>
         <div class="quiz-q-head">
           <div class="quiz-q-icon">🎉</div>
           <div>
-            <span class="quiz-q-tag">Passo Final (6 de 6)</span>
+            <span class="quiz-q-tag">Passo Final (5 de 5)</span>
             <h2>Tudo pronto! Como quer baixar?</h2>
             <small class="step-sub">Confira o resumo e toque no botão verde abaixo para gerar.</small>
           </div>
@@ -746,7 +571,7 @@
         </div>
 
         <div class="step-nav">
-          <button type="button" class="secondary-btn" data-prev="5">← B-rolls</button>
+          <button type="button" class="secondary-btn" data-prev="4">← Efeitos</button>
         </div>
       </section>
 
