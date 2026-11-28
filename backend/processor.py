@@ -1702,7 +1702,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             m_indices = [int(i) for i in c["main_indices"] if 0 <= int(i) < len(words)]
         elif c.get("main_idx") is not None and 0 <= int(c["main_idx"]) < len(words):
             m_indices = [int(c["main_idx"])]
-        elif len(words) == 2 and len(" ".join(w["w"] for w in words)) <= 14 and not words[0]["w"].endswith((".", "!", "?", ",", ";")):
+        elif len(words) == 2 and len(" ".join(w["w"] for w in words)) <= 16 and not words[0]["w"].endswith((".", "!", "?", ",", ";")):
             m_indices = [0, 1]
         else:
             m_indices = [max(range(len(words)), key=lambda i: _word_score(words[i]))]

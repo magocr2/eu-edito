@@ -342,8 +342,8 @@ body {
 }
 @keyframes hlCircleDraw { to { stroke-dashoffset: 0; } }
 .hl-underline-line {
-  position: absolute; bottom: -5px; border-radius: 99px;
-  transform: scaleX(0); animation: hlSwipeX .50s cubic-bezier(.22,1,.36,1) forwards;
+  display: block; position: absolute; bottom: -5px; border-radius: 99px;
+  transform: scaleX(0.04); animation: hlSwipeX .50s cubic-bezier(.22,1,.36,1) forwards;
 }
 .hl-strike-line {
   position: absolute; left: -4%; right: -4%; top: 50%; border-radius: 99px;
