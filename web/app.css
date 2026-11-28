@@ -238,7 +238,16 @@ body {
 .live-overlay.style-clean-dynamic small { font-family: 'DMSans', sans-serif; font-size: 12px; }
 .live-overlay.style-clean-dynamic strong { font-family: 'DMSans', sans-serif; font-weight: 800; font-size: 17px; color: var(--accent, #22c55e); }
 .live-overlay.style-highlight-words small { font-family: 'CreatoDisplay', sans-serif; }
-.live-overlay.style-highlight-words strong { font-family: 'CreatoExtraBold', sans-serif; font-size: 20px; text-transform: uppercase; color: var(--accent, #facc15); }
+.live-overlay.style-highlight-words strong { font-family: 'CreatoExtraBold', sans-serif; font-size: 21px; text-transform: uppercase; color: var(--accent, #facc15); }
+.live-overlay.has-color-accent strong,
+.live-overlay.style-highlight-words strong,
+.live-overlay.style-model-07 strong,
+.live-overlay.style-clean-14 strong,
+.live-overlay.style-big-word strong,
+.live-overlay.style-layered-type strong,
+.live-overlay.style-clean-dynamic strong {
+  text-shadow: 0 0 14px var(--accent, #facc15), 0 2px 6px rgba(0,0,0,0.62);
+}
 .live-overlay.has-fx-pill strong, .live-overlay.has-fx-bar strong, .live-overlay.has-fx-hand-mark strong { color: #fff !important; text-shadow: 0 2px 6px rgba(0,0,0,0.45) !important; z-index: 2; padding: 3px 11px; }
 .hl-bar-bg.is-hand { border-radius: 4px 10px 6px 9px; transform: rotate(-1.5deg); opacity: 0.88; }
 .hl-svg-underline { position: absolute; height: 9px; pointer-events: none; overflow: visible; }

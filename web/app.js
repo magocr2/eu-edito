@@ -206,7 +206,9 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   const modelDefFx = PV.STYLE_DEFAULTS[selectedStyle]?.fx || 'none';
   const activeFx = (currentStep === 4 && draftFx) ? draftFx : modelDefFx;
   const fxCls = modelDefFx !== 'none' ? ` has-fx-${modelDefFx}` : '';
-  const modeCls = (lineMode === 1 ? ' is-one-line' : (lineMode === 2 ? ' is-two-line' : '')) + (isBold ? ' is-bold' : '') + fxCls + ` align-${selectedAlign}`;
+  const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
+  const hasColorAcc = (accentCol || '#FFFFFF').toUpperCase() !== '#FFFFFF';
+  const modeCls = (lineMode === 1 ? ' is-one-line' : (lineMode === 2 ? ' is-two-line' : '')) + (isBold ? ' is-bold' : '') + (hasColorAcc ? ' has-color-accent' : '') + fxCls + ` align-${selectedAlign}`;
   ov.className = 'live-overlay style-' + selectedStyle + modeCls;
 
   const upper = PV.STYLE_DEFAULTS[selectedStyle]?.upper ?? true;
@@ -217,7 +219,6 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   }
 
   const gfxCfg = readGfxConfig();
-  const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
 
   // 1) Aplica efeitos individuais salvos APENAS nas palavras-alvo deste card
   const capEffects = activeCap?.effects || [];
@@ -1842,7 +1843,6 @@ function renderFxMiniPreview() {
     mini.innerHTML = PV.EXAMPLES[selectedStyle] || PV.EXAMPLES.classic;
   }
   const gfxCfg = readGfxConfig();
-  const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
   const w0 = fxSel?.wordIndices?.[0];
   const targetNode = (w0 != null ? mini.querySelector(`[data-widx="${w0}"]`) : null) || mini.querySelector('strong') || mini.querySelector('small');
   if (targetNode && draftFx && draftFx !== 'none') {

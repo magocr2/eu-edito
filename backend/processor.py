@@ -1214,10 +1214,11 @@ def generate_ass(
     text_ass = _hex_to_ass_bgr((text_color or "").strip() or cfg.get("default_color", "#FFFFFF"))
     chosen_hex = (accent_hex or "").strip() or cfg["default_accent"]
     accent_ass = _hex_to_ass_bgr(chosen_hex)
-    glow_blur = round(max(8.0, 16.0 * scale_f), 1)
-    glow_bord = round(max(3.0, 5.5 * scale_f), 1)
+    glow_blur = round(max(12.0, 22.0 * scale_f), 1)
+    glow_bord = 0
     has_color_accent = chosen_hex.upper() not in ("#FFFFFF", "FFFFFF")
-    glow_alpha = "&H5E&" if has_color_accent else "&H7C&"
+    use_soft_glow = has_color_accent or cfg["id"] in ("highlight-words", "model-07", "clean-14", "big-word", "layered-type", "clean-dynamic")
+    glow_alpha = "&H8A&" if has_color_accent else "&HA2&"
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -1335,7 +1336,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         exit_tag = f"\\t({exit_s},{dur_ms},0.55,\\alpha&HFF&)" if (out_anim != "none" and dur_ms > (t0 + fade_ms + 80)) else ""
         start_alpha = "\\alpha&H00&" if in_anim == "none" else "\\alpha&HFF&"
         if is_glow:
-            return f"\\1a{glow_alpha}\\3a&H82&\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a{glow_alpha}\\3a&H82&\\4a&HFF&){exit_tag}"
+            return f"\\1a{glow_alpha}\\3a&HFF&\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a{glow_alpha}\\3a&HFF&\\4a&HFF&){exit_tag}"
         if is_main_tok:
             return f"\\1a&H00&\\3a&HF4&\\4a&HC8&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HF4&\\4a&HC8&){exit_tag}"
         return f"\\1a&H00&\\3a&HE4&\\4a&H9E&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HE4&\\4a&H9E&){exit_tag}"
@@ -1487,8 +1488,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 return f"{join_sp}{{{space_sep_tag}}}{join_sp}{{{rst}\\fsp{fsp_base}}}".join(ch_list)
             return f"{join_sp}{{{rst}}}".join(ch_list)
 
-        # Background glow/reflection copy disabled so highlighted words render crisp without mirror ghosting
-        if False and has_main:
+        # Soft luminous aura behind colored/highlight words (bord0 + wide blur = clean glow without mirror ghosting)
+        if has_main and use_soft_glow:
             solo_main_glow = (len(tokens) == 1)
             glow_motion = _entry_motion(safe_x, y_row, dur_ms, is_main=solo_main_glow, target_scale=fit_pct, est_w_px=est_w, row_h_px=inline_m_sz)
             g_chunks = []
