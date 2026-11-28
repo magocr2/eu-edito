@@ -1128,13 +1128,15 @@ def generate_ass(
     cine_color="",
     cine_bold=True,
     cine_glow=True,
+    highlight_finish="balanced",
+    smart_harmony=True,
 ):
     """
     Generate CapCut/editorial-grade ASS subtitles backed by library_catalog.py & compositor.py:
-    - All 11 recovered classic models + all 6 new dynamic/editorial/highlight models
+    - 27 classic, modern, highlight, thin & cursive models + smart font harmony matching
+    - Luminance-aware controlled luminous glow + crisp 3D depth separation + glass-pill aura option
     - Pillow real font-metrics proportional vertical stacking (1/2/3 lines without collisions)
-    - Independent temporary Cinematic Word Highlight dimming on background video synced to spoken word
-    - Categorized progressive vector FX + all 11 reusable entry/exit animations
+    - Word-by-word synchronized reveal + categorized progressive vector FX
     """
     cfg = resolve_caption_model(style_id)
     font_overrides = {
@@ -1150,6 +1152,21 @@ def generate_ass(
         "lavish": ("Lavish", "lavish.otf", -1, 0),
         "geist": ("Geist", "Geist.ttf", -1, 0),
         "dm-sans": ("DM Sans 9pt", "DMSans.ttf", -1, 0),
+        "montserrat-extrabold": ("Montserrat ExtraBold", "Montserrat-ExtraBold.ttf", -1, 0),
+        "poppins-extrabold": ("Poppins ExtraBold", "Poppins-ExtraBold.ttf", -1, 0),
+        "outfit-extrabold": ("Outfit", "Outfit-ExtraBold.ttf", -1, 0),
+        "jakarta-extrabold": ("Plus Jakarta Sans", "PlusJakartaSans-ExtraBold.ttf", -1, 0),
+        "playfair-bold-italic": ("Playfair Display", "PlayfairDisplay-BoldItalic.ttf", -1, -1),
+        "cormorant-semibold-italic": ("Cormorant Garamond", "CormorantGaramond-SemiBoldItalic.ttf", -1, -1),
+        "instrument-serif": ("Instrument Serif", "InstrumentSerif-Italic.ttf", 0, -1),
+        "great-vibes": ("Great Vibes", "GreatVibes-Regular.ttf", 0, 0),
+        "alex-brush": ("Alex Brush", "AlexBrush-Regular.ttf", 0, 0),
+        "allura": ("Allura", "Allura-Regular.ttf", 0, 0),
+        "parisienne": ("Parisienne", "Parisienne-Regular.ttf", 0, 0),
+        "dancing-script": ("Dancing Script", "DancingScript-Bold.ttf", -1, 0),
+        "caveat": ("Caveat", "Caveat-Bold.ttf", -1, 0),
+        "anton": ("Anton", "Anton-Regular.ttf", 0, 0),
+        "oswald": ("Oswald", "Oswald-Bold.ttf", -1, 0),
     }
     _BOLD_REAL_MAP = {
         "CreatoDisplay-Light.otf": ("Creato Display", "CreatoDisplay-ExtraBold.otf", -1, 0),
@@ -1157,10 +1174,17 @@ def generate_ass(
         "CreatoDisplay-Medium.otf": ("Creato Display", "CreatoDisplay-ExtraBold.otf", -1, 0),
         "AppleGaramond-LightItalic.ttf": ("Apple Garamond", "AppleGaramond-BoldItalic.ttf", -1, -1),
         "AppleGaramond-Italic.ttf": ("Apple Garamond", "AppleGaramond-BoldItalic.ttf", -1, -1),
+        "Montserrat-Light.ttf": ("Montserrat ExtraBold", "Montserrat-ExtraBold.ttf", -1, 0),
+        "Montserrat-Thin.ttf": ("Montserrat ExtraBold", "Montserrat-ExtraBold.ttf", -1, 0),
+        "Poppins-Light.ttf": ("Poppins ExtraBold", "Poppins-ExtraBold.ttf", -1, 0),
+        "Outfit-ExtraLight.ttf": ("Outfit", "Outfit-ExtraBold.ttf", -1, 0),
+        "PlusJakartaSans-Light.ttf": ("Plus Jakarta Sans", "PlusJakartaSans-ExtraBold.ttf", -1, 0),
     }
     if main_font_id and main_font_id in font_overrides:
         mf, mfile, mb, mi = font_overrides[main_font_id]
-        cfg["main_font"], cfg["main_file"], cfg["main_bold"], cfg["main_italic"] = mf, mfile, -1, mi
+        cfg["main_font"], cfg["main_file"], cfg["main_bold"], cfg["main_italic"] = mf, mfile, mb, mi
+        if mfile in ("GreatVibes-Regular.ttf", "AlexBrush-Regular.ttf", "Allura-Regular.ttf", "Parisienne-Regular.ttf", "DancingScript-Bold.ttf", "Caveat-Bold.ttf", "InstrumentSerif-Italic.ttf", "PlayfairDisplay-BoldItalic.ttf"):
+            cfg["upper"] = False
     if cfg["main_file"] in _BOLD_REAL_MAP and cfg.get("main_bold", 0) != 0:
         bmf, bmfile, bmb, bmi = _BOLD_REAL_MAP[cfg["main_file"]]
         cfg["main_font"], cfg["main_file"], cfg["main_bold"] = bmf, bmfile, bmb
@@ -1174,10 +1198,35 @@ def generate_ass(
         "creato-medium": ("Creato Display Medium", "CreatoDisplay-Medium.otf", 0, 0),
         "apple-garamond": ("Apple Garamond", "AppleGaramond-Italic.ttf", 0, -1),
         "apple-garamond-light": ("Apple Garamond Light", "AppleGaramond-LightItalic.ttf", 0, -1),
+        "montserrat-thin": ("Montserrat ExtraLight", "Montserrat-Thin.ttf", 0, 0),
+        "montserrat-light": ("Montserrat Light", "Montserrat-Light.ttf", 0, 0),
+        "montserrat-light-italic": ("Montserrat Light", "Montserrat-LightItalic.ttf", 0, -1),
+        "poppins-light": ("Poppins Light", "Poppins-Light.ttf", 0, 0),
+        "outfit-extralight": ("Outfit ExtraLight", "Outfit-ExtraLight.ttf", 0, 0),
+        "jakarta-light": ("Plus Jakarta Sans Light", "PlusJakartaSans-Light.ttf", 0, 0),
+        "cormorant-light-italic": ("Cormorant Garamond Light", "CormorantGaramond-LightItalic.ttf", 0, -1),
+        "instrument-regular": ("Instrument Serif", "InstrumentSerif-Regular.ttf", 0, 0),
     }
     if small_font_id and small_font_id in small_font_overrides:
         sf, sfile, sb, si = small_font_overrides[small_font_id]
         cfg["small_font"], cfg["small_file"], cfg["small_bold"], cfg["small_italic"] = sf, sfile, sb, si
+
+    # Auto-Harmonização Tipográfica: garante que fonte base e fonte de destaque ornem bem com o tamanho das falas
+    if smart_harmony and captions:
+        if cfg["main_file"] in ("GreatVibes-Regular.ttf", "Allura-Regular.ttf", "AlexBrush-Regular.ttf", "Parisienne-Regular.ttf"):
+            cfg["upper"] = False  # Caligrafia ornamental nunca em caixa alta (garante leitura)
+        # Se há palavras longas (>=10 letras) e não houve override manual, harmoniza escala/pareamento para encaixe perfeito
+        max_hl_len = max((len(c.get("text", "").split()[c.get("main_idx", 0)]) for c in captions if c.get("text") and c.get("main_idx", 0) < len(c.get("text", "").split())), default=6)
+        if not main_font_id and not small_font_id:
+            if max_hl_len >= 10 and cfg["main_file"] in ("lavish.otf", "GreatVibes-Regular.ttf", "Allura-Regular.ttf"):
+                cfg["main_font"], cfg["main_file"], cfg["main_bold"], cfg["main_italic"] = "Instrument Serif", "InstrumentSerif-Italic.ttf", 0, -1
+                cfg["small_font"], cfg["small_file"], cfg["small_bold"], cfg["small_italic"] = "Outfit ExtraLight", "Outfit-ExtraLight.ttf", 0, 0
+                cfg["upper"] = False
+            elif cfg["small_file"] == cfg["main_file"] and cfg["small_file"] in ("DMSans.ttf", "Geist.ttf"):
+                # Evita que pequena e destaque tenham exatamente o mesmo peso visual: pareia com base leve + destaque forte
+                cfg["small_font"], cfg["small_file"], cfg["small_bold"], cfg["small_italic"] = "Plus Jakarta Sans Light", "PlusJakartaSans-Light.ttf", 0, 0
+                cfg["main_font"], cfg["main_file"], cfg["main_bold"], cfg["main_italic"] = "Montserrat ExtraBold", "Montserrat-ExtraBold.ttf", -1, 0
+
     if caption_bold:
         cfg["small_bold"] = -1
         cfg["main_bold"] = -1
@@ -1211,16 +1260,45 @@ def generate_ass(
     eff_y_pct = pos_y_pct if pos_y_pct not in (None, "") else cfg.get("default_pos_y", 74)
     pos_y = int(height * max(14, min(86, float(eff_y_pct))) / 100.0)
 
+    def _hex_luminance(hx):
+        c = (hx or "#FFFFFF").strip().lstrip("#")
+        if len(c) != 6:
+            return 1.0
+        try:
+            r, g, b = int(c[0:2], 16) / 255.0, int(c[2:4], 16) / 255.0, int(c[4:6], 16) / 255.0
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        except Exception:
+            return 0.7
+
     text_ass = _hex_to_ass_bgr((text_color or "").strip() or cfg.get("default_color", "#FFFFFF"))
     chosen_hex = (accent_hex or "").strip() or cfg["default_accent"]
     accent_ass = _hex_to_ass_bgr(chosen_hex)
     has_color_accent = chosen_hex.upper() not in ("#FFFFFF", "FFFFFF")
-    glow_blur = round(max(9.0, 14.0 * scale_f), 1)
-    glow_bord = round(max(3.2 if not has_color_accent else 3.8, (3.6 if not has_color_accent else 5.8) * scale_f), 1)
-    use_soft_glow = (active_fx != "pill")
-    glow_alpha = "&H34&" if has_color_accent else "&H66&"
-    glow_bord_alpha = "&H52&" if has_color_accent else "&H8C&"
-    main_bord = 0
+    lum = _hex_luminance(chosen_hex)
+    finish_norm = (highlight_finish or "balanced").strip().lower()
+
+    # Luminance-aware glow calibration: bright/high-luma colors stay crisp & readable without blown-out bloom
+    if finish_norm == "crisp3d":
+        use_soft_glow = False
+        glow_blur, glow_bord, glow_alpha, glow_bord_alpha = 6.0, 2.0, "&H98&", "&HAA&"
+        main_bord = round(max(1.2, 1.8 * scale_f), 1)
+        main_shadow = round(max(2.2, 3.2 * scale_f), 1)
+    elif finish_norm == "neon":
+        use_soft_glow = (active_fx != "pill")
+        glow_blur = round(max(10.0, 15.0 * scale_f), 1)
+        glow_bord = round(max(3.6, (4.8 if lum > 0.62 else 5.8) * scale_f), 1)
+        glow_alpha = "&H54&" if lum > 0.62 else ("&H42&" if has_color_accent else "&H6C&")
+        glow_bord_alpha = "&H74&" if lum > 0.62 else ("&H62&" if has_color_accent else "&H8E&")
+        main_bord = round(max(0.75, 1.15 * scale_f), 1)
+        main_shadow = round(max(1.6, 2.4 * scale_f), 1)
+    else:  # "balanced" (Smart Auto) & "glass"
+        use_soft_glow = (active_fx != "pill") and (finish_norm != "glass")
+        glow_blur = round(max(8.5, 11.5 * scale_f), 1)
+        glow_bord = round(max(2.6, (3.2 if lum > 0.62 else 4.2) * scale_f), 1)
+        glow_alpha = "&H74&" if lum > 0.62 else ("&H5C&" if has_color_accent else "&H7E&")
+        glow_bord_alpha = "&H94&" if lum > 0.62 else ("&H7C&" if has_color_accent else "&H9C&")
+        main_bord = round(max(0.85, 1.25 * scale_f), 1)
+        main_shadow = round(max(1.8, 2.6 * scale_f), 1)
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -1232,7 +1310,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Small,{cfg['small_font']},{s_size},{text_ass},{text_ass},&HE4000000,&H9E000000,{cfg['small_bold']},{cfg['small_italic']},0,0,100,100,{fsp_base},0,1,{outline},{shadow},{an_code},36,36,36,1
-Style: Main,{cfg['main_font']},{m_size},{accent_ass},{accent_ass},&HC2000000,&H98000000,{cfg['main_bold']},{cfg['main_italic']},0,0,100,100,{fsp_base},0,1,{main_bord},{main_shadow},{an_code},36,36,36,1
+Style: Main,{cfg['main_font']},{m_size},{accent_ass},{accent_ass},&HAA000000,&H72000000,{cfg['main_bold']},{cfg['main_italic']},0,0,100,100,{fsp_base},0,1,{main_bord},{main_shadow},{an_code},36,36,36,1
 Style: MainGlow,{cfg['main_font']},{m_size},{accent_ass},{accent_ass},{accent_ass},&HFF000000,{cfg['main_bold']},{cfg['main_italic']},0,0,100,100,{fsp_base},0,1,{glow_bord},0,{an_code},36,36,36,1
 
 [Events]
@@ -1340,7 +1418,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if is_glow:
             return f"\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&){exit_tag}"
         if is_main_tok:
-            return f"\\1a&H00&\\3a&HF4&\\4a&HC8&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HF4&\\4a&HC8&){exit_tag}"
+            return f"\\1a&H00&\\3a&HAA&\\4a&H72&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HAA&\\4a&H72&){exit_tag}"
         return f"\\1a&H00&\\3a&HE4&\\4a&H9E&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HE4&\\4a&H9E&){exit_tag}"
 
     def _entry_motion(x, y, dur_ms, is_main=False, target_scale=100, est_w_px=300.0, row_h_px=90.0):
@@ -1411,7 +1489,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             base_sz = main_sz_override or (m_size if is_main_tok else int(s_size * (cine_sc_pct / 100.0)))
             fg_c = "&H00FFFFFF&" if efx == "pill" else (cine_fg_ass if is_cine else eacc)
             b_flag = -1 if (is_cine and cine_bold) else ecfg["main_bold"]
-            return f"\\fn{ecfg['main_font']}\\fs{base_sz}\\b{b_flag}\\i{ecfg['main_italic']}\\1c{fg_c}\\3c&HF4000000&\\4c&HC8000000&\\bord0\\shad{main_shadow}\\blur0.4"
+            mb = main_bord if efx != "pill" else 0
+            return f"\\fn{ecfg['main_font']}\\fs{base_sz}\\b{b_flag}\\i{ecfg['main_italic']}\\1c{fg_c}\\3c&HAA000000&\\4c&H72000000&\\bord{mb}\\shad{main_shadow}\\blur0.35"
         return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b{ecfg['small_bold']}\\i{ecfg['small_italic']}\\1c{text_ass}\\3c&HE4000000&\\4c&H9E000000&\\bord{outline}\\shad{shadow}\\blur0.7"
 
     def _emit_mixed_line(tokens, x_center, y_row, cap_s, cap_e, t0s, t1s, main_local_set=None, inline_main_scale=1.0, row_fx="none", cine_local_set=None, fx_local_set=None, card_gfx_cfg=None, card_accent_ass=None, card_in_anim=None, card_out_anim=None, card_cfg=None, extra_fx_rows=None):
@@ -1490,8 +1569,42 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 return f"{join_sp}{{{space_sep_tag}}}{join_sp}{{{rst}\\fsp{fsp_base}}}".join(ch_list)
             return f"{join_sp}{{{rst}}}".join(ch_list)
 
-        # Soft luminous aura behind colored/highlight words (bord0 + wide blur = clean glow without mirror ghosting)
-        if has_main and use_soft_glow:
+        # Frosted dark glass plate behind highlighted word(s) when finish_norm == "glass"
+        if m_set and finish_norm == "glass" and row_fx != "pill":
+            m_runs = []
+            for idx_m in sorted(m_set):
+                if m_runs and idx_m == m_runs[-1][-1] + 1:
+                    m_runs[-1].append(idx_m)
+                else:
+                    m_runs.append([idx_m])
+            row_lx = safe_x if align_norm == "left" else (safe_x - est_w * (fit_pct / 100.0) if align_norm == "right" else safe_x - half_w)
+            pad_x, pad_y = int(15 * scale_f), int(4 * scale_f)
+            g_exit_dur = min(180, max(90, int(dur_ms * 0.16)))
+            for grp_run in m_runs:
+                r0 = grp_run[0]
+                pre_gw = sum(
+                    _measure(tokens[j]["w"].upper() if (j in m_set and ecfg["upper"]) else tokens[j]["w"], is_main=(j in m_set), custom_sz=(inline_m_sz if j in m_set else s_size))
+                    for j in range(r0)
+                ) + eff_sp_px * r0
+                grp_gw = sum(
+                    _measure(tokens[j]["w"].upper() if ecfg["upper"] else tokens[j]["w"], is_main=True, custom_sz=inline_m_sz)
+                    for j in grp_run
+                ) + eff_sp_px * max(0, len(grp_run) - 1)
+                gw = max(68, int(grp_gw * (fit_pct / 100.0) + pad_x * 2))
+                gh = max(34, int(inline_m_sz * (fit_pct / 100.0) * 0.86 + pad_y * 2))
+                gx0 = int(row_lx + pre_gw * (fit_pct / 100.0) - pad_x)
+                gy0 = int(y_row - gh // 2 + inline_m_sz * (fit_pct / 100.0) * 0.03)
+                rx_g = max(10, min(20, int(gh * 0.24)))
+                gpath = f"m {rx_g} 0 l {gw - rx_g} 0 b {gw} 0 {gw} {rx_g} {gw} {rx_g} l {gw} {gh - rx_g} b {gw} {gh} {gw - rx_g} {gh} {gw - rx_g} {gh} l {rx_g} {gh} b 0 {gh} 0 {gh - rx_g} 0 {gh - rx_g} l 0 {rx_g} b 0 0 {rx_g} 0 {rx_g} 0"
+                rel_ms_g = max(0, int((float(tokens[r0].get("s", cap_s)) - cap_s) * 1000))
+                g_in_end = rel_ms_g + 150
+                g_exit_s = max(g_in_end + 40, dur_ms - g_exit_dur)
+                g_exit = f"\\t({g_exit_s},{dur_ms},0.55,\\1a&HFF&\\3a&HFF&)" if (dur_ms > g_in_end + 70 and out_anim != "none") else ""
+                g_alpha = f"\\1a&H5E&\\3a&H78&{g_exit}" if in_anim == "none" else f"\\1a&HFF&\\3a&HFF&\\t({rel_ms_g},{g_in_end},0.25,\\1a&H5E&\\3a&H78&){g_exit}"
+                events.append(f"Dialogue: 0,{t0s},{t1s},Main,,0,0,0,,{{\\an7\\pos({gx0},{gy0})\\p1\\1c&H0C140F&\\3c{eff_accent_ass}{g_alpha}\\bord1.3\\shad0\\blur1.0}}{gpath}{{\\p0}}")
+
+        # Soft luminous aura behind highlight words (calibrated by color luminance)
+        if has_main and use_soft_glow and row_fx != "pill":
             solo_main_glow = (len(tokens) == 1)
             glow_motion = _entry_motion(safe_x, y_row, dur_ms, is_main=solo_main_glow, target_scale=fit_pct, est_w_px=est_w, row_h_px=inline_m_sz)
             g_chunks = []

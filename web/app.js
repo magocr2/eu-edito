@@ -22,6 +22,7 @@ let currentTakeRanges = [];
 let appendVideoMode = false;
 let selectedStyle = 'classic';
 let selectedAlign = 'center';
+let selectedFinish = 'balanced';
 let selectedFx = 'auto';
 let draftFx = 'underline';
 let isDraftFxPreviewing = false;
@@ -208,8 +209,21 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   const fxCls = modelDefFx !== 'none' ? ` has-fx-${modelDefFx}` : '';
   const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
   const hasColorAcc = (accentCol || '#FFFFFF').toUpperCase() !== '#FFFFFF';
-  const modeCls = (lineMode === 1 ? ' is-one-line' : (lineMode === 2 ? ' is-two-line' : '')) + (isBold ? ' is-bold' : '') + (hasColorAcc ? ' has-color-accent' : '') + fxCls + ` align-${selectedAlign}`;
+  const modeCls = (lineMode === 1 ? ' is-one-line' : (lineMode === 2 ? ' is-two-line' : '')) + (isBold ? ' is-bold' : '') + (hasColorAcc ? ' has-color-accent' : '') + ` finish-${selectedFinish}` + fxCls + ` align-${selectedAlign}`;
   ov.className = 'live-overlay style-' + selectedStyle + modeCls;
+
+  // Controle automático de brilho por luminância (evita brilho exagerado em amarelo/ciano/branco)
+  (() => {
+    const hex = (accentCol || '#FFFFFF').replace('#', '');
+    if (hex.length === 6) {
+      const r = parseInt(hex.slice(0, 2), 16) / 255, g = parseInt(hex.slice(2, 4), 16) / 255, b = parseInt(hex.slice(4, 6), 16) / 255;
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const alpha = selectedFinish === 'neon' ? (lum > 0.62 ? 0.58 : 0.78) : (lum > 0.62 ? 0.36 : 0.56);
+      const rad = selectedFinish === 'neon' ? '15px' : (lum > 0.62 ? '8px' : '11px');
+      ov.style.setProperty('--hl-glow-r', rad);
+      ov.style.setProperty('--hl-glow-c', `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${alpha})`);
+    }
+  })();
 
   const upper = PV.STYLE_DEFAULTS[selectedStyle]?.upper ?? true;
   if (activeCap) {
@@ -460,6 +474,28 @@ $('linesGrid')?.querySelectorAll('.res-pill').forEach((btn) => {
     btn.classList.add('is-active'); selectedLines = Number(btn.dataset.lines || 3);
     syncOverlay(true); markDirtyAfterRender();
   });
+});
+
+$('finishGrid')?.querySelectorAll('.res-pill').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    $('finishGrid').querySelectorAll('.res-pill').forEach((b) => b.classList.remove('is-active'));
+    btn.classList.add('is-active'); selectedFinish = btn.dataset.finish || 'balanced';
+    syncOverlay(false); markDirtyAfterRender();
+  });
+});
+
+$('pickHarmonyPairBtn')?.addEventListener('click', () => {
+  const best = PV.pickSmartHarmonyForCaptions(currentCaptions, selectedStyle);
+  if (best) {
+    selectedStyle = best.style;
+    if ($('smallFontSelect')) $('smallFontSelect').value = best.small;
+    if ($('fontSelect')) $('fontSelect').value = best.main;
+    selectedFinish = best.finish || 'balanced';
+    $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.finish === selectedFinish));
+    $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
+    syncOverlay(true); markDirtyAfterRender();
+    flash(`Combinação aplicada: ${best.name}`);
+  }
 });
 
 [
@@ -1660,6 +1696,8 @@ function buildRenderPayload() {
     cine_mode: 'off', cine_intensity: 0, cine_trans_dur: 0.26,
     cine_hold_pad: 0.12, cine_scale: 100, cine_color: '#FFFFFF', cine_bold: false, cine_glow: false,
     main_font: $('fontSelect')?.value || '', small_font: $('smallFontSelect')?.value || '',
+    highlight_finish: selectedFinish,
+    smart_harmony: $('smartHarmonyToggle') ? !!$('smartHarmonyToggle').checked : true,
     caption_lines: selectedLines, zoom: false, studio_audio: $('studioAudioToggle').checked,
     color_grade: !!$('colorGradeToggle')?.checked,
     compositions: [],
@@ -1725,6 +1763,15 @@ async function runOneClickPipeline(mode) {
       if (st.status === 'review') {
         currentCaptions = (st.captions || []).map((c) => ({ ...c }));
         analyzeCaptionsSmart(currentCaptions, true);
+        if (mode === 'auto' && ($('smartHarmonyToggle')?.checked ?? true)) {
+          const harm = PV.pickSmartHarmonyForCaptions(currentCaptions, 'highlight-words');
+          if (harm) {
+            selectedStyle = harm.style;
+            selectedFinish = harm.finish || 'balanced';
+            if ($('smallFontSelect')) $('smallFontSelect').value = harm.small;
+            if ($('fontSelect')) $('fontSelect').value = harm.main;
+          }
+        }
         break;
       }
       if (st.status === 'error') throw new Error(st.message || 'Erro na transcrição.');

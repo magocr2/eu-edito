@@ -21,6 +21,16 @@
     'highlight-words': '<small>só que eu</small><strong>FARIA DIFERENTE</strong><small>agora mesmo</small>',
     'model-07': '<small>disputar a</small><strong>ATENÇÃO</strong>',
     'clean-14': '<small>Você</small><strong>comemorou</strong>',
+    'thin-cursive': '<small>detalhes em</small><strong>harmonia</strong>',
+    'thin-vibes': '<small>toque</small><strong>especial</strong>',
+    'thin-alex': '<small>escreva sua</small><strong>história</strong>',
+    'paris-editorial': '<small>momento</small><strong>único</strong>',
+    'script-pop': '<small>resultado</small><strong>incrível</strong>',
+    'caveat-casual': '<small>anota</small><strong>esse segredo</strong>',
+    'instrument-chic': '<small>estética</small><strong>refinada</strong>',
+    'playfair-lux': '<small>poder da</small><strong>decisão</strong>',
+    'anton-impact': '<small>isolar o</small><strong>IMPACTO</strong>',
+    'oswald-clean': '<small>foco no</small><strong>RESULTADO</strong>',
   };
 
   const STYLE_DEFAULTS = {
@@ -41,6 +51,16 @@
     'highlight-words': { fx: 'none', animIn: 'pop', accent: '#FACC15', posY: 74, upper: true },
     'model-07': { fx: 'none', animIn: 'pop', accent: '#FFD66C', posY: 74, upper: true },
     'clean-14': { fx: 'none', animIn: 'pop', accent: '#FFDFC4', posY: 74, upper: false },
+    'thin-cursive': { fx: 'none', animIn: 'fade-in', accent: '#FFFFFF', posY: 74, upper: false },
+    'thin-vibes': { fx: 'none', animIn: 'fade-in', accent: '#FDE68A', posY: 74, upper: false },
+    'thin-alex': { fx: 'none', animIn: 'slide-up', accent: '#A7F3D0', posY: 74, upper: false },
+    'paris-editorial': { fx: 'none', animIn: 'fade-in', accent: '#F9A8D4', posY: 74, upper: false },
+    'script-pop': { fx: 'none', animIn: 'pop', accent: '#4ADE80', posY: 74, upper: false },
+    'caveat-casual': { fx: 'none', animIn: 'pop', accent: '#FACC15', posY: 74, upper: false },
+    'instrument-chic': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', posY: 74, upper: false },
+    'playfair-lux': { fx: 'none', animIn: 'scale-in', accent: '#FDE047', posY: 74, upper: false },
+    'anton-impact': { fx: 'none', animIn: 'pop', accent: '#FACC15', posY: 74, upper: true },
+    'oswald-clean': { fx: 'none', animIn: 'slide-up', accent: '#38BDF8', posY: 74, upper: true },
   };
 
   const FONT_CSS_MAP = {
@@ -59,7 +79,62 @@
     'creato-regular': ["'CreatoDisplay', sans-serif", 'normal', '400'],
     'creato-light': ["'CreatoLight', 'CreatoDisplay', sans-serif", 'normal', '300'],
     'creato-medium': ["'CreatoMedium', 'CreatoDisplay', sans-serif", 'normal', '500'],
+    'montserrat-thin': ["'MontserratThin', sans-serif", 'normal', '200'],
+    'montserrat-light': ["'MontserratLight', sans-serif", 'normal', '300'],
+    'montserrat-light-italic': ["'MontserratLightItalic', sans-serif", 'italic', '300'],
+    'montserrat-extrabold': ["'MontserratExtraBold', sans-serif", 'normal', '800'],
+    'poppins-light': ["'PoppinsLight', sans-serif", 'normal', '300'],
+    'poppins-extrabold': ["'PoppinsExtraBold', sans-serif", 'normal', '800'],
+    'outfit-extralight': ["'OutfitExtraLight', sans-serif", 'normal', '200'],
+    'outfit-extrabold': ["'OutfitExtraBold', sans-serif", 'normal', '800'],
+    'jakarta-light': ["'JakartaLight', sans-serif", 'normal', '300'],
+    'jakarta-extrabold': ["'JakartaExtraBold', sans-serif", 'normal', '800'],
+    'cormorant-light-italic': ["'CormorantLightItalic', Georgia, serif", 'italic', '300'],
+    'cormorant-semibold-italic': ["'CormorantSemiBoldItalic', Georgia, serif", 'italic', '600'],
+    'playfair-italic': ["'PlayfairItalic', Georgia, serif", 'italic', '400'],
+    'playfair-bold-italic': ["'PlayfairBoldItalic', Georgia, serif", 'italic', '700'],
+    'instrument-regular': ["'InstrumentSerif', Georgia, serif", 'normal', '400'],
+    'instrument-serif': ["'InstrumentSerifItalic', Georgia, serif", 'italic', '400'],
+    'great-vibes': ["'GreatVibes', cursive", 'normal', '400'],
+    'alex-brush': ["'AlexBrush', cursive", 'normal', '400'],
+    'allura': ["'Allura', cursive", 'normal', '400'],
+    'parisienne': ["'Parisienne', cursive", 'normal', '400'],
+    'dancing-script': ["'DancingScript', cursive", 'normal', '700'],
+    'caveat': ["'CaveatBold', cursive", 'normal', '700'],
+    'anton': ["'Anton', sans-serif", 'normal', '400'],
+    'oswald': ["'OswaldBold', sans-serif", 'normal', '700'],
   };
+
+  const HARMONY_PAIRS = [
+    { name: 'Editorial Fino + Instrument Serif', style: 'instrument-chic', small: 'outfit-extralight', main: 'instrument-serif', finish: 'crisp3d', tag: 'short_or_long' },
+    { name: 'Montserrat Fina + Playfair Luxo', style: 'playfair-lux', small: 'montserrat-light', main: 'playfair-bold-italic', finish: 'balanced', tag: 'balanced' },
+    { name: 'Outfit Ultrafina + Caligrafia Leve', style: 'thin-vibes', small: 'outfit-extralight', main: 'great-vibes', finish: 'crisp3d', tag: 'short_hl' },
+    { name: 'Poppins Leve + Cursiva Dinâmica', style: 'script-pop', small: 'poppins-light', main: 'dancing-script', finish: 'balanced', tag: 'dynamic' },
+    { name: 'Jakarta Light + Oswald Urbano', style: 'oswald-clean', small: 'jakarta-light', main: 'oswald', finish: 'balanced', tag: 'punch' },
+    { name: 'Cormorant Light + Anton Punch', style: 'anton-impact', small: 'outfit-extralight', main: 'anton', finish: 'glass', tag: 'viral' },
+    { name: 'Creato Leve + Creato ExtraBold', style: 'highlight-words', small: 'creato-light', main: 'montserrat-extrabold', finish: 'balanced', tag: 'auto' },
+  ];
+
+  function pickSmartHarmonyForCaptions(captions, preferredStyle = '') {
+    const caps = captions || [];
+    let maxHlLen = 0, avgWords = 4;
+    if (caps.length) {
+      let totW = 0;
+      caps.forEach((c) => {
+        const toks = (c.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+        totW += toks.length;
+        const mi = Number(c.main_idx ?? 0);
+        if (toks[mi] && toks[mi].length > maxHlLen) maxHlLen = toks[mi].length;
+      });
+      avgWords = totW / caps.length;
+    }
+    if (preferredStyle && ['thin-vibes', 'thin-cursive', 'thin-alex', 'paris-editorial'].includes(preferredStyle) && maxHlLen >= 10) {
+      return HARMONY_PAIRS[0]; // Automaticamente troca caligrafia muito ornada em palavra longa por serif fina altamente legível
+    }
+    if (avgWords <= 3.6 && maxHlLen <= 8) return HARMONY_PAIRS[3];
+    if (maxHlLen >= 10) return HARMONY_PAIRS[0];
+    return HARMONY_PAIRS[6];
+  }
 
   function keyFramesForAnim(kind, dir, intensity) {
     const k = (kind || 'fade-in').toLowerCase();
@@ -659,7 +734,7 @@
   }
 
   global.EuEditoPreview = {
-    EXAMPLES, STYLE_DEFAULTS, FONT_CSS_MAP,
+    EXAMPLES, STYLE_DEFAULTS, FONT_CSS_MAP, HARMONY_PAIRS, pickSmartHarmonyForCaptions,
     animateElementInOut, triggerCinematicDim, injectGraphicEffect,
     buildCaptionHtmlFromData, renderCompositionStage, applyInternalFraming,
     computeBoxCss, aspectRatioCSS, detectVideoFaceZone, computeOverlapWarnings, pickSmartSafeSlot,

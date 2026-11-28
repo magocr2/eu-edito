@@ -304,6 +304,8 @@ def _run_render_pipeline(job_id, opts):
             cine_color=str(opts.get("cine_color", "")),
             cine_bold=bool(opts.get("cine_bold", True)),
             cine_glow=bool(opts.get("cine_glow", True)),
+            highlight_finish=str(opts.get("highlight_finish", "balanced")),
+            smart_harmony=bool(opts.get("smart_harmony", True)),
         )
 
         # Resolve Professional Visual Compositions (floating-media, editorial-card, stacked-cards, visual-storytelling, split-composition)

@@ -209,10 +209,11 @@
           </div>
         </div>
 
-        <div class="cat-tabs cat-tabs-3" id="catTabs">
+        <div class="cat-tabs cat-tabs-4" id="catTabs">
           <button type="button" class="cat-tab is-active" data-cat="traditional">🏛️ Clássicos</button>
           <button type="button" class="cat-tab" data-cat="dynamic">⚡ Modernos</button>
           <button type="button" class="cat-tab" data-cat="highlight">✨ Destaques</button>
+          <button type="button" class="cat-tab" data-cat="minimal_cursive">🪶 Cursivos</button>
         </div>
 
         <div class="style-grid" id="styleGrid">
@@ -275,11 +276,15 @@
             <span class="mini-sample ms-serif"><i>deslize</i> <b>CURIOSIDADE</b></span>
             <strong>Entrada Lateral</strong><small class="pill-sub">Deslize lateral</small>
           </button>
+          <button type="button" class="style-pill" data-cat="dynamic" data-style="oswald-clean" hidden>
+            <span class="mini-sample"><small>foco no</small> <b style="color:#38bdf8;font-family:'OswaldBold',sans-serif">RESULTADO</b></span>
+            <strong>Oswald Urbano</strong><small class="pill-sub">Fina + condensada</small>
+          </button>
 
           <!-- Destaques -->
           <button type="button" class="style-pill" data-cat="highlight" data-style="highlight-words" hidden>
             <span class="mini-sample"><small>eu</small> <b style="color:#facc15">FARIA DIFERENTE</b></span>
-            <strong>Highlight Words</strong><small class="pill-sub">Cor + escala + negrito</small>
+            <strong>Highlight Words</strong><small class="pill-sub">Cor + brilho equilibrado</small>
           </button>
           <button type="button" class="style-pill" data-cat="highlight" data-style="model-07" hidden>
             <span class="mini-sample ms-serif"><small>disputar a</small> <b style="color:#ffd66c">ATENÇÃO</b></span>
@@ -288,6 +293,44 @@
           <button type="button" class="style-pill" data-cat="highlight" data-style="clean-14" hidden>
             <span class="mini-sample ms-serif"><small>Você</small> <b style="color:#ffdfc4">comemorou</b></span>
             <strong>Editorial Destaque</strong><small class="pill-sub">Pêssego suave</small>
+          </button>
+          <button type="button" class="style-pill" data-cat="highlight" data-style="anton-impact" hidden>
+            <span class="mini-sample"><small>isolar o</small> <b style="color:#facc15;font-family:'Anton',sans-serif">IMPACTO</b></span>
+            <strong>Anton Punch</strong><small class="pill-sub">Ultra impacto</small>
+          </button>
+
+          <!-- Finos, Leves & Cursivos -->
+          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-cursive" hidden>
+            <span class="mini-sample"><small>em</small> <span class="ms-cursive" style="color:#fff">harmonia</span></span>
+            <strong>Cursiva Fina Leve</strong><small class="pill-sub">Montserrat + Allura</small>
+          </button>
+          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-vibes" hidden>
+            <span class="mini-sample"><small>toque</small> <span class="ms-cursive">especial</span></span>
+            <strong>Caligrafia Dourada</strong><small class="pill-sub">Outfit fina + Great Vibes</small>
+          </button>
+          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-alex" hidden>
+            <span class="mini-sample"><small>sua</small> <span class="ms-cursive" style="color:#a7f3d0">história</span></span>
+            <strong>Manuscrito Elegante</strong><small class="pill-sub">Jakarta fina + Alex Brush</small>
+          </button>
+          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="paris-editorial" hidden>
+            <span class="mini-sample"><small>momento</small> <span class="ms-cursive" style="color:#f9a8d4">único</span></span>
+            <strong>Paris Light</strong><small class="pill-sub">Cormorant + Parisienne</small>
+          </button>
+          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="script-pop" hidden>
+            <span class="mini-sample"><small>algo</small> <span class="ms-cursive" style="color:#4ade80;font-family:'DancingScript',cursive">incrível</span></span>
+            <strong>Cursiva Dinâmica</strong><small class="pill-sub">Poppins fina + Dancing</small>
+          </button>
+          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="caveat-casual" hidden>
+            <span class="mini-sample"><small>anota</small> <b style="color:#facc15;font-family:'CaveatBold',cursive">esse segredo</b></span>
+            <strong>Notas à Mão</strong><small class="pill-sub">Montserrat + Caveat</small>
+          </button>
+          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="instrument-chic" hidden>
+            <span class="mini-sample"><small>estética</small> <span class="ms-serif-fine">refinada</span></span>
+            <strong>Vogue Editorial</strong><small class="pill-sub">Outfit fina + Instrument</small>
+          </button>
+          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="playfair-lux" hidden>
+            <span class="mini-sample"><small>poder da</small> <b style="color:#fde047;font-family:'PlayfairBoldItalic',serif">decisão</b></span>
+            <strong>Revista Luxo</strong><small class="pill-sub">Montserrat + Playfair</small>
           </button>
         </div>
 
@@ -307,6 +350,19 @@
             <label class="field"><span>Altura na tela (<b id="posYVal">74%</b>)</span><input type="range" id="posY" min="14" max="86" value="74"></label>
             <label class="field"><span>Tamanho (<b id="capScaleVal">100%</b>)</span><input type="range" id="capScale" min="65" max="135" step="5" value="100"></label>
           </div>
+          <span class="res-label" style="margin-top:10px">Visibilidade &amp; Acabamento do Destaque (evita brilho estourado)</span>
+          <div class="res-grid" id="finishGrid" style="grid-template-columns:repeat(4,1fr)">
+            <button type="button" class="res-pill is-active" data-finish="balanced"><strong>✨ Equilibrado</strong><small>Brilho seguro</small></button>
+            <button type="button" class="res-pill" data-finish="glass"><strong>🧊 Placa Fosca</strong><small>Fundo vidro</small></button>
+            <button type="button" class="res-pill" data-finish="crisp3d"><strong>💎 3D Nítido</strong><small>Sem estourar</small></button>
+            <button type="button" class="res-pill" data-finish="neon"><strong>🌟 Neon</strong><small>Mais aura</small></button>
+          </div>
+          <label class="toggle-row" style="margin-top:10px">
+            <div><strong>🪄 Auto-Ornar Fontes &amp; Encaixe</strong><small>Ajusta o melhor encaixe de fontes conforme as falas do vídeo</small></div>
+            <span class="switch"><input type="checkbox" id="smartHarmonyToggle" checked><span class="slider"></span></span>
+          </label>
+          <button type="button" id="pickHarmonyPairBtn" class="mini-pill-btn" style="margin-top:4px;align-self:flex-start">🎲 Sugerir Melhor Combinação para Este Vídeo</button>
+
           <span class="res-label" style="margin-top:10px">Quantas linhas por vez? (Máximo 3, sem palavra solta)</span>
           <div class="res-grid" id="linesGrid">
             <button type="button" class="res-pill" data-lines="1"><strong>1 linha</strong><small>Rápida</small></button>
@@ -335,7 +391,22 @@
                 <select id="fontSelect">
                   <option value="">Padrão do modelo</option>
                   <option value="creato-extrabold">Creato ExtraBold</option>
+                  <option value="montserrat-extrabold">Montserrat ExtraBold</option>
+                  <option value="poppins-extrabold">Poppins ExtraBold</option>
+                  <option value="outfit-extrabold">Outfit ExtraBold</option>
+                  <option value="jakarta-extrabold">Plus Jakarta ExtraBold</option>
+                  <option value="anton">Anton (Impacto)</option>
+                  <option value="oswald">Oswald Condensada</option>
+                  <option value="instrument-serif">Instrument Serif Itálico (Editorial)</option>
+                  <option value="playfair-bold-italic">Playfair Bold Itálico</option>
+                  <option value="cormorant-semibold-italic">Cormorant SemiBold Itálico</option>
                   <option value="apple-garamond-bold">Apple Garamond Bold Itálico</option>
+                  <option value="great-vibes">Great Vibes (Cursiva Luxo)</option>
+                  <option value="allura">Allura (Cursiva Fina)</option>
+                  <option value="alex-brush">Alex Brush (Cursiva Fluida)</option>
+                  <option value="parisienne">Parisienne (Cursiva Leve)</option>
+                  <option value="dancing-script">Dancing Script (Cursiva Pro)</option>
+                  <option value="caveat">Caveat (Manuscrita)</option>
                   <option value="dm-sans">DM Sans Bold</option>
                   <option value="bebas">Bebas Neue</option>
                   <option value="coolvetica">Coolvetica</option>
@@ -348,6 +419,14 @@
               <label class="field"><span>Fonte normal</span>
                 <select id="smallFontSelect">
                   <option value="">Padrão do modelo</option>
+                  <option value="montserrat-thin">Montserrat Thin (Ultrafina)</option>
+                  <option value="montserrat-light">Montserrat Light (Fina)</option>
+                  <option value="montserrat-light-italic">Montserrat Light Itálico</option>
+                  <option value="outfit-extralight">Outfit ExtraLight (Fina)</option>
+                  <option value="poppins-light">Poppins Light (Fina)</option>
+                  <option value="jakarta-light">Plus Jakarta Light (Fina)</option>
+                  <option value="cormorant-light-italic">Cormorant Light Itálico (Fina)</option>
+                  <option value="instrument-regular">Instrument Serif Leve</option>
                   <option value="creato-regular">Creato Regular</option>
                   <option value="creato-medium">Creato Medium</option>
                   <option value="creato-light">Creato Light</option>
