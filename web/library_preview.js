@@ -319,7 +319,10 @@
     };
     const renderRow = (toks, startIdx) => {
       if (!toks.length) return '';
-      return `<div class="row-wrap">${toks.map((w, i) => renderTok(w, startIdx + i)).join(' ')}</div>`;
+      const hasHl = toks.some((_, i) => mSet.has(startIdx + i));
+      const hasSmall = toks.some((_, i) => !mSet.has(startIdx + i));
+      const mixCls = (hasHl && hasSmall) ? ' is-mixed-row' : '';
+      return `<div class="row-wrap${mixCls}">${toks.map((w, i) => renderTok(w, startIdx + i)).join(' ')}</div>`;
     };
 
     if (raw.includes('|') || raw.includes('\n')) {
@@ -344,7 +347,7 @@
     const mHi = isContig ? mSorted[mSorted.length - 1] : mLo;
     const before = toks.slice(0, mLo), mainW = toks.slice(mLo, mHi + 1), after = toks.slice(mHi + 1);
 
-    if ((!before.length && after.length === 1) || (!after.length && before.length === 1)) {
+    if ((!before.length && after.length === 1) || (!after.length && before.length === 1) || (before.length === 1 && after.length === 1)) {
       return renderRow(toks, 0);
     }
     if (req >= 3 && before.length >= 2 && after.length >= 2) {

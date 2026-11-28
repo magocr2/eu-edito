@@ -466,8 +466,47 @@ def map_time_to_edited(t, keep_ranges):
 
 _NO_ORPHAN_END = {
     "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas",
-    "a", "o", "as", "os", "e", "ou", "que", "se", "com", "por", "para", "pra", "um", "uma",
+    "a", "o", "as", "os", "e", "ou", "que", "se", "com", "por", "para", "pra",
+    "um", "uma", "uns", "umas", "ao", "aos", "onde", "como", "mas", "nem",
+    "num", "numa", "já", "só", "meu", "minha", "meus", "minhas", "seu", "sua",
+    "seus", "suas", "teu", "tua", "nosso", "nossa", "esse", "essa", "este", "esta",
 }
+
+_CLAUSE_STARTERS_PT = {"e", "mas", "porque", "onde", "quando", "pois", "então"}
+_HL_WEAK_PT = _NO_ORPHAN_END | {
+    "meu", "minha", "meus", "minhas", "seu", "sua", "seus", "suas", "teu", "tua",
+    "nosso", "nossa", "esse", "essa", "esses", "essas", "isso", "este", "esta",
+    "estes", "estas", "isto", "aquele", "aquela", "aquilo", "então", "aqui", "ali", "lá",
+    "eu", "tu", "ele", "ela", "nós", "eles", "elas", "você", "vocês", "foi", "é", "são",
+    "vai", "vou", "tem", "ter", "ser", "está", "tá", "muito", "mais",
+}
+
+
+def _clean_pt_tok(word_text):
+    return re.sub(r"[^\w\u00e0-\u00fa\u00c0-\u00da]", "", (word_text or "").lower())
+
+
+def _stub_word_score(word_text):
+    clean = _clean_pt_tok(word_text)
+    if not clean or clean in _NO_ORPHAN_END or len(clean) <= 2:
+        return 0
+    if clean in _HL_WEAK_PT:
+        return 1
+    return len(clean) + (12 if clean in _IMPACT_WORDS else 0) + (6 if clean.isdigit() else 0)
+
+
+def _best_hl_idx_for_words(words_list):
+    n = len(words_list)
+    if n <= 1:
+        return 0
+    best_i, best_sc = 0, -1e9
+    for i, w in enumerate(words_list):
+        base = _stub_word_score(w["w"])
+        if n >= 4 and (i == 1 or i == n - 2):
+            base -= 4
+        if base > best_sc:
+            best_sc, best_i = base, i
+    return best_i
 
 
 def build_captions(words, keep_ranges, max_chars=26):
@@ -494,30 +533,40 @@ def build_captions(words, keep_ranges, max_chars=26):
     cur_len = 0
     for idx, w in enumerate(mapped_words):
         wlen = len(w["w"])
+        w_clean = _clean_pt_tok(w["w"])
         gap = (w["s"] - cur[-1]["e"]) if cur else 0.0
         cur_dur = (cur[-1]["e"] - cur[0]["s"]) if cur else 0.0
-        prev_clean = re.sub(r"[^\w\u00e0-\u00fa]", "", cur[-1]["w"].lower()) if cur else ""
+        prev_clean = _clean_pt_tok(cur[-1]["w"]) if cur else ""
         has_punct = bool(cur and cur[-1]["w"].endswith((".", "!", "?", ";")))
         soft_comma = bool(cur and cur[-1]["w"].endswith(",") and (cur_len >= 12 or len(cur) >= 3))
         too_long_time = bool(cur and cur_dur >= 2.2 and len(cur) >= 3)
+        clause_break = bool(
+            cur and len(cur) >= 3 and cur_len >= 12 and gap < 0.50
+            and not prev_clean in _NO_ORPHAN_END
+            and w_clean in _CLAUSE_STARTERS_PT
+        )
         word_cap = 5 if (cur and cur_len + 1 + wlen <= max_chars - 2 and gap < 0.25) else 4
 
         should_break = False
         if cur:
-            if has_punct or soft_comma or gap > 0.42 or too_long_time:
+            if has_punct or soft_comma or gap > 0.42 or too_long_time or clause_break:
                 should_break = True
             elif len(cur) >= word_cap or (cur_len + 1 + wlen > max_chars):
                 # Avoid cutting right after a weak connector word if the next word fits safely
-                if prev_clean in _NO_ORPHAN_END and cur_len + 1 + wlen <= max_chars + 5 and gap < 0.30 and len(cur) < 6:
+                if prev_clean in _NO_ORPHAN_END and cur_len + 1 + wlen <= max_chars + 5 and gap < 0.35 and len(cur) < 6:
                     should_break = False
                 else:
                     should_break = True
 
         if cur and should_break:
-            # Move dangling connector forward to next block when safe and cur keeps >=2 words
-            carry = None
-            if not has_punct and not soft_comma and gap < 0.28 and len(cur) >= 3 and prev_clean in _NO_ORPHAN_END:
-                carry = cur.pop()
+            # Never leave dangling connectors (like "em", "que", "de") stranded at the end of a block
+            carry_list = []
+            while (
+                not has_punct and not soft_comma and gap < 0.65
+                and len(cur) >= 3 and _clean_pt_tok(cur[-1]["w"]) in _NO_ORPHAN_END
+                and len(carry_list) < 2
+            ):
+                carry_list.insert(0, cur.pop())
             captions.append({
                 "s": cur[0]["s"],
                 "e": cur[-1]["e"],
@@ -526,8 +575,8 @@ def build_captions(words, keep_ranges, max_chars=26):
                 "text": " ".join(x["w"] for x in cur),
                 "words": cur,
             })
-            cur = [carry] if carry else []
-            cur_len = len(carry["w"]) if carry else 0
+            cur = carry_list
+            cur_len = sum(len(x["w"]) for x in cur) + max(0, len(cur) - 1)
         cur.append(w)
         cur_len += (1 if cur_len else 0) + wlen
 
@@ -553,7 +602,7 @@ def build_captions(words, keep_ranges, max_chars=26):
                 prev["text"] = " ".join(x["w"] for x in prev["words"])
                 continue
             elif len(prev["words"]) >= 3:
-                w2_clean = re.sub(r"[^\w\u00e0-\u00fa]", "", prev["words"][-2]["w"].lower())
+                w2_clean = _clean_pt_tok(prev["words"][-2]["w"])
                 take_cnt = 2 if (w2_clean in _NO_ORPHAN_END and len(prev["words"]) >= 3) else 1
                 stolen_list = [prev["words"].pop() for _ in range(take_cnt)][::-1]
                 prev["e"] = prev["words"][-1]["e"]
@@ -564,6 +613,36 @@ def build_captions(words, keep_ranges, max_chars=26):
                 cap["orig_s"] = stolen_list[0]["orig_s"]
                 cap["text"] = " ".join(x["w"] for x in cap["words"])
         merged.append(cap)
+
+    # Rebalance edge single-word highlight stubs across soft boundaries when clean
+    for i in range(len(merged) - 1):
+        a, b = merged[i], merged[i + 1]
+        if a["text"].endswith((".", "!", "?", ";")) or (b["s"] - a["e"]) > 0.65:
+            continue
+        wa, wb = a["words"], b["words"]
+        # Trailing 1 word after highlight in block A -> push forward to block B
+        ma = _best_hl_idx_for_words(wa)
+        if len(wa) >= 4 and ma == len(wa) - 2 and len(b["text"]) + 1 + len(wa[-1]["w"]) <= max_chars + 6:
+            new_end_clean = _clean_pt_tok(wa[-2]["w"])
+            if new_end_clean not in _NO_ORPHAN_END or len(wa) >= 5:
+                tok = wa.pop()
+                a["e"], a["orig_e"] = wa[-1]["e"], wa[-1]["orig_e"]
+                a["text"] = " ".join(x["w"] for x in wa)
+                wb.insert(0, tok)
+                b["s"], b["orig_s"] = tok["s"], tok["orig_s"]
+                b["text"] = " ".join(x["w"] for x in wb)
+                continue
+        # Leading 1 connector before highlight in block B -> pull tail from block A if safe
+        mb = _best_hl_idx_for_words(wb)
+        if len(wb) >= 4 and mb == 1 and _clean_pt_tok(wb[0]["w"]) in _NO_ORPHAN_END and len(wa) >= 4:
+            cand_tail_clean = _clean_pt_tok(wa[-2]["w"])
+            if cand_tail_clean not in _NO_ORPHAN_END and len(b["text"]) + 1 + len(wa[-1]["w"]) <= max_chars + 6:
+                tok = wa.pop()
+                a["e"], a["orig_e"] = wa[-1]["e"], wa[-1]["orig_e"]
+                a["text"] = " ".join(x["w"] for x in wa)
+                wb.insert(0, tok)
+                b["s"], b["orig_s"] = tok["s"], tok["orig_s"]
+                b["text"] = " ".join(x["w"] for x in wb)
     return merged
 
 
@@ -1591,13 +1670,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         m_hi = m_sorted[-1] if is_contig else m_lo
         before, main_w, after = words[:m_lo], words[m_lo:m_hi + 1], words[m_hi + 1:]
 
-        # Keep 2-word captions (or 3-word captions where both ends are 1 word around a middle highlight) compact without orphan lines
-        if len(words) <= 2 or (not before and len(after) == 1) or (not after and len(before) == 1):
+        # Keep 2-word captions and 3-word middle-highlight captions on 1 compact line without orphan lines
+        if len(words) <= 2 or (not before and len(after) == 1) or (not after and len(before) == 1) or (len(before) == 1 and len(after) == 1):
             [ry] = _stack_rows_y([_row_visual_h(words, m_set_all, int(m_size * 0.92))], pos_y, fx_extra)
             _emit_mixed_line(words, pos_x, ry, cap_s, cap_e, t0s, t1s, main_local_set=m_set_all, inline_main_scale=0.92, row_fx=cap_fx, cine_local_set=cine_set_all, fx_local_set=fx_set_all, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(words)))
             continue
 
-        # 3-line layout ONLY when BOTH before and after have >= 2 words (never leave a lone 1-word line like "onde")
+        # 3-line layout ONLY when BOTH before and after have >= 2 words (never leave a lone 1-word line)
         if eff_req_lines >= 3 and len(before) >= 2 and len(after) >= 2:
             mb, ma = {i for i in m_set_all if i < len(before)}, {i - (m_hi + 1) for i in m_set_all if i > m_hi}
             cb, ca = {i for i in cine_set_all if i < len(before)}, {i - (m_hi + 1) for i in cine_set_all if i > m_hi}
@@ -1614,7 +1693,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             m1, m2 = {i for i in m_set_all if i < len(r1)}, {i - len(r1) for i in m_set_all if i >= len(r1)}
             c1, c2 = {i for i in cine_set_all if i < len(r1)}, {i - len(r1) for i in cine_set_all if i >= len(r1)}
             f1, f2 = {i for i in fx_set_all if i < len(r1)}, {i - len(r1) for i in fx_set_all if i >= len(r1)}
-            s1, s2 = (0.94 if m1 else 1.0), (0.94 if m2 else 1.0)
+            mix_sc = max(0.68, min(0.84, (s_size * 1.24) / max(1, m_size)))
+            s1 = (mix_sc if (m1 and len(m1) < len(r1)) else (0.94 if m1 else 1.0))
+            s2 = (mix_sc if (m2 and len(m2) < len(r2)) else (0.94 if m2 else 1.0))
             ys = _stack_rows_y([_row_visual_h(r1, m1, int(m_size * s1)), _row_visual_h(r2, m2, int(m_size * s2))], pos_y, fx_extra)
             _emit_mixed_line(r1, pos_x, ys[0], cap_s, cap_e, t0s, t1s, main_local_set=m1, inline_main_scale=s1, row_fx=cap_fx, cine_local_set=c1, fx_local_set=f1, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(r1)))
             _emit_mixed_line(r2, pos_x, ys[1], cap_s, cap_e, t0s, t1s, main_local_set=m2, inline_main_scale=s2, row_fx=cap_fx, cine_local_set=c2, fx_local_set=f2, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(len(r1), len(r2)))

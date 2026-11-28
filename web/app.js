@@ -1243,25 +1243,33 @@ $('step1NextBtn')?.addEventListener('click', () => { if (selectedFiles.length) g
 })();
 
 function guessDefaultMainIdx(tokens) {
-  let best = 0, bestLen = -1;
-  tokens.forEach((t, i) => { const c = t.replace(/[^\p{L}\p{N}]/gu, '').length; if (c > bestLen) { bestLen = c; best = i; } });
+  const n = tokens.length;
+  let best = 0, bestSc = -1e9;
+  tokens.forEach((t, i) => {
+    const c = t.replace(/[^\p{L}\p{N}]/gu, '').length;
+    let sc = c;
+    if (n >= 4 && (i === 1 || i === n - 2)) sc -= 3;
+    if (sc > bestSc) { bestSc = sc; best = i; }
+  });
   return best;
 }
 
-const _STOPWORDS_PT = new Set(['a', 'o', 'e', 'de', 'da', 'do', 'em', 'um', 'uma', 'para', 'com', 'que', 'se', 'no', 'na', 'os', 'as', 'por', 'mais', 'como', 'mas', 'foi', 'ao', 'ele', 'ela', 'seu', 'sua', 'ou', 'ser', 'quando', 'muito', 'há', 'nos', 'já', 'está', 'eu', 'você', 'isso', 'só']);
+const _STOPWORDS_PT = new Set(['a', 'o', 'e', 'de', 'da', 'do', 'em', 'um', 'uma', 'uns', 'umas', 'para', 'pra', 'com', 'que', 'se', 'no', 'na', 'nos', 'nas', 'os', 'as', 'ao', 'aos', 'por', 'mais', 'como', 'mas', 'foi', 'ele', 'ela', 'eles', 'elas', 'seu', 'sua', 'seus', 'suas', 'meu', 'minha', 'meus', 'minhas', 'nosso', 'nossa', 'esse', 'essa', 'isso', 'este', 'esta', 'isto', 'aquele', 'aquela', 'então', 'entao', 'ou', 'ser', 'quando', 'muito', 'há', 'já', 'está', 'eu', 'você', 'só', 'aqui', 'ali', 'lá', 'vai', 'vou', 'tem']);
 
 function analyzeCaptionsSmart(captions, autoApply = false) {
   const caps = (captions || []);
   let suggestedHighlights = 0, suggestedCines = 0, suggestedBrolls = 0;
   caps.forEach((cap, idx) => {
     const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const n = toks.length;
     const scored = toks.map((t, i) => {
       const clean = t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
       const len = clean.length;
-      const sc = (_STOPWORDS_PT.has(clean) || len <= 2) ? 0 : len + (/^\d+$/.test(clean) ? 6 : 0);
+      let sc = (_STOPWORDS_PT.has(clean) || len <= 2) ? 0 : len + (/^\d+$/.test(clean) ? 6 : 0);
+      if (sc > 0 && n >= 4 && (i === 1 || i === n - 2)) sc -= 3.5;
       return { i, sc };
     }).sort((a, b) => b.sc - a.sc);
-    const topIndices = scored.filter((x) => x.sc >= 5).slice(0, toks.length >= 6 ? 2 : 1).map((x) => x.i).sort((a, b) => a - b);
+    const topIndices = scored.filter((x) => x.sc >= 3.5).slice(0, toks.length >= 6 ? 2 : 1).map((x) => x.i).sort((a, b) => a - b);
     if (!topIndices.length && toks.length) topIndices.push(guessDefaultMainIdx(toks));
     const prevEnd = idx > 0 ? Number(caps[idx - 1].e || 0) : 0;
     const pauseGap = idx > 0 ? Math.max(0, Number(cap.s || 0) - prevEnd) : 0;
