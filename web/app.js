@@ -95,6 +95,7 @@ function goToStep(step) {
   if ($('wxpPct')) $('wxpPct').textContent = xpPct + '%';
   if ($('wxpFill')) $('wxpFill').style.width = xpPct + '%';
   if (s !== 4) { isDraftFxPreviewing = false; if (typeof closeFxWordEditor === 'function') closeFxWordEditor(); }
+  if (s === 3 && typeof renderStep3HighlightPicker === 'function') renderStep3HighlightPicker();
   if (s === 4 && typeof syncSelectionUI === 'function') syncSelectionUI();
   if (s === 5 && typeof updateProjectSummary === 'function') updateProjectSummary();
   syncOverlay(false);
@@ -305,7 +306,48 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
     }
   }
   syncPlaybackWords();
+  if (currentStep === 3 && typeof renderStep3HighlightPicker === 'function') renderStep3HighlightPicker();
 }
+
+function renderStep3HighlightPicker() {
+  const box = $('step3HighlightBox'), chips = $('step3HighlightChips'), lbl = $('s3CapLabel');
+  if (!box || !chips) return;
+  if (!currentCaptions.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const idx = (activePreviewCaptionIdx >= 0 && activePreviewCaptionIdx < currentCaptions.length) ? activePreviewCaptionIdx : 0;
+  const cap = currentCaptions[idx];
+  if (lbl) lbl.textContent = `Fala ${idx + 1} de ${currentCaptions.length}`;
+  chips.replaceChildren();
+  const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const mSet = new Set(Array.isArray(cap.main_indices) && cap.main_indices.length ? cap.main_indices : [Number(cap.main_idx ?? 0)]);
+  toks.forEach((tok, wIdx) => {
+    const b = document.createElement('button'); b.type = 'button';
+    b.className = 'cap-word-chip' + (mSet.has(wIdx) ? ' is-main' : '');
+    b.textContent = tok;
+    b.addEventListener('click', () => {
+      const curSet = new Set(cap.main_indices || [cap.main_idx ?? 0]);
+      if (curSet.has(wIdx) && curSet.size > 1) curSet.delete(wIdx); else curSet.add(wIdx);
+      cap.main_indices = [...curSet].sort((a, b2) => a - b2);
+      cap.main_idx = cap.main_indices[0];
+      activePreviewCaptionIdx = idx;
+      renderStep3HighlightPicker();
+      renderCaptionEditor(currentCaptions);
+      syncOverlay(true);
+      markDirtyAfterRender();
+    });
+    chips.append(b);
+  });
+}
+$('s3PrevCapBtn')?.addEventListener('click', () => {
+  if (!currentCaptions.length) return;
+  const next = Math.max(0, (activePreviewCaptionIdx >= 0 ? activePreviewCaptionIdx : 0) - 1);
+  focusCaptionCard(next, false);
+});
+$('s3NextCapBtn')?.addEventListener('click', () => {
+  if (!currentCaptions.length) return;
+  const next = Math.min(currentCaptions.length - 1, (activePreviewCaptionIdx >= 0 ? activePreviewCaptionIdx : 0) + 1);
+  focusCaptionCard(next, false);
+});
 
 function syncPlaybackWords() {
   const vid = $('previewVideo');
@@ -1342,8 +1384,13 @@ function analyzeCaptionsSmart(captions, autoApply = false) {
       if (sc > 0 && n >= 4 && (i === 1 || i === n - 2)) sc -= 3.5;
       return { i, sc };
     }).sort((a, b) => b.sc - a.sc);
-    const topIndices = scored.filter((x) => x.sc >= 3.5).slice(0, 1).map((x) => x.i);
-    if (!topIndices.length && toks.length) topIndices.push(guessDefaultMainIdx(toks));
+    let topIndices = [];
+    if (n === 2 && toks.join(' ').length <= 14 && !/[.!?,;]$/.test(toks[0])) {
+      topIndices = [0, 1];
+    } else {
+      topIndices = scored.filter((x) => x.sc >= 3.5).slice(0, 1).map((x) => x.i);
+      if (!topIndices.length && toks.length) topIndices.push(guessDefaultMainIdx(toks));
+    }
     const prevEnd = idx > 0 ? Number(caps[idx - 1].e || 0) : 0;
     const pauseGap = idx > 0 ? Math.max(0, Number(cap.s || 0) - prevEnd) : 0;
     const isStrongMoment = (idx % 4 === 1 && toks.length >= 3);

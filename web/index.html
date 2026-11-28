@@ -183,7 +183,7 @@
           <div id="selectionBanner" class="selection-banner" hidden>
             <span id="selectionBannerText"></span>
           </div>
-          <p class="review-hint">Corrija o texto digitando se houver erro, ou toque em <b>▶</b> para ouvir e <b>✂️</b> para cortar um trecho.</p>
+          <p class="review-hint">Corrija o texto digitando, toque em <b>▶</b> para ouvir, <b>✂️</b> para cortar ou <b>toque em 1 ou mais palavras</b> abaixo de cada fala para destacar juntas.</p>
           <div class="review-toolbar">
             <button type="button" id="applyAutoSuggestionsBtn" class="mini-pill-btn">✨ Sugerir destaques</button>
             <button type="button" id="prevCardBtn" class="mini-pill-btn">← Anterior</button>
@@ -312,6 +312,17 @@
             <button type="button" class="res-pill" data-lines="1"><strong>1 linha</strong><small>Rápida</small></button>
             <button type="button" class="res-pill" data-lines="2"><strong>2 linhas</strong><small>Equilibrada</small></button>
             <button type="button" class="res-pill is-active" data-lines="3"><strong>2 ou 3 linhas</strong><small>Editorial</small></button>
+          </div>
+          <div id="step3HighlightBox" style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08)" hidden>
+            <div class="guide-label-row" style="margin-bottom:4px">
+              <strong style="font-size:12px;color:var(--green-bright)">✨ Destaque nesta fala (<span id="s3CapLabel">Fala 1</span>)</strong>
+              <div style="display:flex;gap:4px">
+                <button type="button" id="s3PrevCapBtn" class="mini-pill-btn">←</button>
+                <button type="button" id="s3NextCapBtn" class="mini-pill-btn">→</button>
+              </div>
+            </div>
+            <small class="step-sub" style="margin-bottom:6px">Toque em 1, 2 ou mais palavras para destacar juntas:</small>
+            <div id="step3HighlightChips" class="cap-word-chips"></div>
           </div>
         </div>
 
