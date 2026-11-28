@@ -291,10 +291,53 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
     const outKind = $('animOutSelect')?.value || 'fade-out';
     const dSec = Number($('animDur')?.value || 0.28);
     const inten = Number($('animIntensity')?.value || 1.0);
-    [...ov.querySelectorAll('small, strong, .row-wrap')].forEach((node, idx) => {
-      PV.animateElementInOut(node, inKind, outKind, dSec, inten, previewExit, (inKind === 'stagger') ? idx * 75 : idx * 30);
-    });
+    if (previewExit) {
+      const tokens = [...ov.querySelectorAll('[data-widx]')];
+      const capWords = activeCap?.words || [];
+      const capS = Number(activeCap?.orig_s ?? activeCap?.s ?? 0);
+      tokens.forEach((node, idx) => {
+        const wi = Number(node.dataset.widx ?? idx);
+        const ws = capWords[wi]?.orig_s ?? capWords[wi]?.s;
+        const delayMs = (ws != null) ? Math.max(0, Math.round((Number(ws) - capS) * 1000)) : idx * 170;
+        node.getAnimations?.().forEach((a) => a.cancel());
+        node.animate([
+          { opacity: 0, transform: 'translateY(5px) scale(0.92)' },
+          { opacity: 1, transform: 'none' },
+        ], { duration: Math.max(120, Math.round(dSec * 550)), delay: delayMs, fill: 'both', easing: 'cubic-bezier(.16,1,.3,1)' });
+      });
+    } else {
+      [...ov.querySelectorAll('.row-wrap')].forEach((node, idx) => {
+        PV.animateElementInOut(node, inKind, outKind, dSec, inten, false, idx * 35);
+      });
+    }
   }
+  syncPlaybackWords();
+}
+
+function syncPlaybackWords() {
+  const vid = $('previewVideo');
+  const ov = $('liveOverlay');
+  if (!ov) return;
+  const tokens = [...ov.querySelectorAll('[data-widx]')];
+  if (!tokens.length) return;
+  const activeCap = (activePreviewCaptionIdx >= 0 && currentCaptions[activePreviewCaptionIdx]) ? currentCaptions[activePreviewCaptionIdx] : null;
+  if (!vid || vid.paused || !activeCap || !Array.isArray(activeCap.words) || !activeCap.words.length) {
+    tokens.forEach((n) => n.classList.remove('is-word-pending', 'is-word-shown'));
+    return;
+  }
+  const t = vid.currentTime || 0;
+  tokens.forEach((n) => {
+    const wi = Number(n.dataset.widx);
+    const w = activeCap.words[wi];
+    const ws = w ? Number(w.orig_s ?? w.s ?? activeCap.orig_s ?? activeCap.s ?? 0) : Number(activeCap.orig_s ?? activeCap.s ?? 0);
+    if (t + 0.05 < ws) {
+      n.classList.add('is-word-pending');
+      n.classList.remove('is-word-shown');
+    } else {
+      n.classList.remove('is-word-pending');
+      n.classList.add('is-word-shown');
+    }
+  });
 }
 
 /* ---------- Tabs Filtering (3 Caption Categories, 4 Graphic Categories, 4 Composition Categories) ---------- */
@@ -1011,8 +1054,30 @@ $('pvPlayPauseBtn')?.addEventListener('click', () => {
   if (v.paused) { v.muted = false; v.play().catch(() => {}); }
   else v.pause();
 });
-$('previewVideo')?.addEventListener('play', () => { if ($('pvPlayPauseBtn')) $('pvPlayPauseBtn').textContent = '⏸ Pausar'; });
-$('previewVideo')?.addEventListener('pause', () => { if ($('pvPlayPauseBtn')) $('pvPlayPauseBtn').textContent = '▶ Reproduzir'; });
+let _pvRafId = 0;
+function _pvTickLoop() {
+  const vid = $('previewVideo');
+  if (!vid || vid.paused || vid.ended) { _pvRafId = 0; syncPlaybackWords(); return; }
+  const t = vid.currentTime || 0;
+  if ($('resultBox').hidden && currentCaptions.length) {
+    const capIdx = currentCaptions.findIndex((c) => t >= Number(c.orig_s ?? c.s ?? 0) && t <= Number(c.orig_e ?? c.e ?? 999));
+    if (capIdx >= 0 && activePreviewCaptionIdx !== capIdx) {
+      activePreviewCaptionIdx = capIdx; syncOverlay(true); renderSyncTimeline();
+    } else {
+      syncPlaybackWords();
+    }
+  }
+  _pvRafId = requestAnimationFrame(_pvTickLoop);
+}
+$('previewVideo')?.addEventListener('play', () => {
+  if ($('pvPlayPauseBtn')) $('pvPlayPauseBtn').textContent = '⏸ Pausar';
+  if (!_pvRafId) _pvRafId = requestAnimationFrame(_pvTickLoop);
+});
+$('previewVideo')?.addEventListener('pause', () => {
+  if ($('pvPlayPauseBtn')) $('pvPlayPauseBtn').textContent = '▶ Reproduzir';
+  syncPlaybackWords();
+});
+$('previewVideo')?.addEventListener('seeked', () => syncPlaybackWords());
 
 $('previewVideo')?.addEventListener('timeupdate', () => {
   const vid = $('previewVideo'); if (!vid) return;
@@ -1025,6 +1090,8 @@ $('previewVideo')?.addEventListener('timeupdate', () => {
     const capIdx = currentCaptions.findIndex((c) => t >= Number(c.orig_s ?? c.s ?? 0) && t <= Number(c.orig_e ?? c.e ?? 999));
     if (capIdx >= 0 && activePreviewCaptionIdx !== capIdx) {
       activePreviewCaptionIdx = capIdx; syncOverlay(true); renderSyncTimeline();
+    } else {
+      syncPlaybackWords();
     }
   }
   if (currentStep >= 2 && (!activePosTarget || getPosItemByTarget(activePosTarget)?.confirmed)) {
@@ -1269,7 +1336,7 @@ function analyzeCaptionsSmart(captions, autoApply = false) {
       if (sc > 0 && n >= 4 && (i === 1 || i === n - 2)) sc -= 3.5;
       return { i, sc };
     }).sort((a, b) => b.sc - a.sc);
-    const topIndices = scored.filter((x) => x.sc >= 3.5).slice(0, toks.length >= 6 ? 2 : 1).map((x) => x.i).sort((a, b) => a - b);
+    const topIndices = scored.filter((x) => x.sc >= 3.5).slice(0, 1).map((x) => x.i);
     if (!topIndices.length && toks.length) topIndices.push(guessDefaultMainIdx(toks));
     const prevEnd = idx > 0 ? Number(caps[idx - 1].e || 0) : 0;
     const pauseGap = idx > 0 ? Math.max(0, Number(cap.s || 0) - prevEnd) : 0;
@@ -1288,9 +1355,7 @@ function analyzeCaptionsSmart(captions, autoApply = false) {
     if (autoApply) {
       cap.main_indices = [...topIndices];
       cap.main_idx = topIndices[0] ?? 0;
-      if (isStrongMoment && suggestedCines <= 3) {
-        cap.cine_indices = [...topIndices];
-      }
+      delete cap.cine_indices;
     }
   });
   return { total: caps.length, suggestedHighlights, suggestedCines, suggestedBrolls };

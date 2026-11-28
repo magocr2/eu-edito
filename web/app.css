@@ -186,12 +186,15 @@ body {
 }
 .live-overlay.align-left { left: 10%; transform: translate(0, -50%) scale(calc(var(--cap-scale, 1) * var(--cap-fit, 1))); align-items: flex-start; text-align: left; }
 .live-overlay.align-right { left: auto; right: 10%; transform: translate(0, -50%) scale(calc(var(--cap-scale, 1) * var(--cap-fit, 1))); align-items: flex-end; text-align: right; }
-.live-overlay small { display: block; font-size: 12px; color: var(--text-col, #fff); line-height: 1.02; white-space: nowrap; }
+.live-overlay small { display: block; font-size: 12px; color: var(--text-col, #fff); line-height: 1.02; white-space: nowrap; font-weight: 400; }
 .live-overlay strong, .live-overlay em {
   display: inline-block; font-size: 19px; font-weight: 800 !important; position: relative;
   color: var(--accent, #ffffff); line-height: 0.98; white-space: nowrap;
-  text-shadow: 0 2px 10px rgba(0,0,0,0.75);
+  text-shadow: 0 2px 5px rgba(0,0,0,0.52);
 }
+.live-overlay [data-widx] { transition: opacity 0.14s ease, transform 0.18s cubic-bezier(.16,1,.3,1); }
+.live-overlay [data-widx].is-word-pending { opacity: 0 !important; transform: translateY(4px) scale(0.92); }
+.live-overlay [data-widx].is-word-shown { opacity: 1; transform: none; }
 .live-overlay .row-wrap.is-mixed-row strong {
   font-size: 14.5px !important;
 }
@@ -201,7 +204,7 @@ body {
 .live-overlay.is-bold small, .live-overlay.is-bold strong { font-weight: 800 !important; }
 
 /* All 17 Recovered + New Caption Models */
-.live-overlay.style-classic small { font-family: 'CreatoDisplay', sans-serif; font-weight: 500; }
+.live-overlay.style-classic small { font-family: 'CreatoDisplay', sans-serif; font-weight: 400; }
 .live-overlay.style-classic strong { font-family: 'CreatoExtraBold', 'CreatoDisplay', sans-serif; font-weight: 900 !important; text-transform: uppercase; color: var(--accent, #ffffff); }
 .live-overlay.style-clean-9 small { font-family: 'CreatoLight', sans-serif; font-weight: 400; }
 .live-overlay.style-clean-9 strong { font-family: 'CreatoExtraBold', 'CreatoDisplay', sans-serif; font-weight: 900 !important; color: var(--accent, #ffffff); }

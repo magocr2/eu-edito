@@ -1326,11 +1326,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     cine_sc_pct = max(100, min(145, int(cine_scale or 116)))
 
     def _word_reveal(rel_ms, dur_ms, is_glow=False, is_main_tok=False):
-        t0 = max(0, int(rel_ms)) if in_anim == "stagger" else 0
-        fade_ms = 40 if in_anim == "none" else min(220, int(in_ms * 0.65))
-        exit_dur = 40 if out_anim == "none" else min(180, max(70, int(dur_ms * 0.16)))
+        fade_ms = 40 if in_anim == "none" else min(150, max(55, int(in_ms * 0.45)))
+        t0 = min(max(0, dur_ms - fade_ms - 80), max(0, int(rel_ms))) if in_anim != "none" else 0
+        exit_dur = 40 if out_anim == "none" else min(160, max(65, int(dur_ms * 0.14)))
         exit_s = max(t0 + fade_ms + 30, dur_ms - exit_dur)
-        exit_tag = f"\\t({exit_s},{dur_ms},2.1,\\alpha&HFF&)" if (out_anim != "none" and dur_ms > (t0 + fade_ms + 90)) else ""
+        exit_tag = f"\\t({exit_s},{dur_ms},2.1,\\alpha&HFF&)" if (out_anim != "none" and dur_ms > (t0 + fade_ms + 80)) else ""
         start_alpha = "\\alpha&H00&" if in_anim == "none" else "\\alpha&HFF&"
         if is_glow:
             return f"\\1a{glow_alpha}\\3a&H82&\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.35,\\1a{glow_alpha}\\3a&H82&\\4a&HFF&){exit_tag}"
@@ -1477,7 +1477,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 return f"{join_sp}{{{space_sep_tag}}}{join_sp}{{{rst}\\fsp{fsp_base}}}".join(ch_list)
             return f"{join_sp}{{{rst}}}".join(ch_list)
 
-        if has_main:
+        # Background glow/reflection copy disabled so highlighted words render crisp without mirror ghosting
+        if False and has_main:
             solo_main_glow = (len(tokens) == 1)
             glow_motion = _entry_motion(safe_x, y_row, dur_ms, is_main=solo_main_glow, target_scale=fit_pct, est_w_px=est_w, row_h_px=inline_m_sz)
             g_chunks = []
@@ -1512,7 +1513,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         style_name = "Main" if solo_main else "Small"
         layer_id = 3 if c_set else (2 if has_main else 1)
         fg_text = _join_row(fg_chunks, _inline_switch(False, is_glow=False, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=row_fx)) if (has_main and not solo_main) else " ".join(fg_chunks)
-        events.append(f"Dialogue: {layer_id},{t0s},{t1s},{style_name},,0,0,0,,{{\\an{an_code}{motion}\\blur0.7}}{fg_text}")
+        events.append(f"Dialogue: {layer_id},{t0s},{t1s},{style_name},,0,0,0,,{{\\an{an_code}{motion}}}{fg_text}")
 
     _CONNECTORS_PT = {
         "a", "o", "e", "de", "da", "do", "em", "um", "uma", "uns", "umas",
@@ -1580,15 +1581,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         m_set_all = set(m_indices)
         main_idx = m_indices[0] if m_indices else 0
 
-        # Resolve temporary Cinematic Word Highlight for this block (Layer 0 background dim synced to spoken word)
+        # Resolve temporary Cinematic Word Highlight only when cine_mode is active
         cine_set_all = set()
-        if c.get("cine_block"):
-            cine_set_all = set(range(len(words)))
-        elif c.get("cine_indices") or c.get("cine_idx") is not None:
-            cine_set_all = set(c.get("cine_indices") or [int(c["cine_idx"])])
-        elif c_mode == "auto" and cap_idx in auto_cine_map:
-            cine_set_all = set(auto_cine_map[cap_idx])
-        cine_set_all = {i for i in cine_set_all if 0 <= i < len(words)}
+        if c_mode != "off":
+            if c.get("cine_block"):
+                cine_set_all = set(range(len(words)))
+            elif c.get("cine_indices") or c.get("cine_idx") is not None:
+                cine_set_all = set(c.get("cine_indices") or [int(c["cine_idx"])])
+            elif c_mode == "auto" and cap_idx in auto_cine_map:
+                cine_set_all = set(auto_cine_map[cap_idx])
+            cine_set_all = {i for i in cine_set_all if 0 <= i < len(words)}
 
         if cine_set_all:
             c_first = words[min(cine_set_all)]
