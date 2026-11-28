@@ -1214,11 +1214,13 @@ def generate_ass(
     text_ass = _hex_to_ass_bgr((text_color or "").strip() or cfg.get("default_color", "#FFFFFF"))
     chosen_hex = (accent_hex or "").strip() or cfg["default_accent"]
     accent_ass = _hex_to_ass_bgr(chosen_hex)
-    glow_blur = round(max(12.0, 20.0 * scale_f), 1)
-    glow_bord = round(max(2.0, 3.6 * scale_f), 1)
     has_color_accent = chosen_hex.upper() not in ("#FFFFFF", "FFFFFF")
-    use_soft_glow = has_color_accent or cfg["id"] in ("highlight-words", "model-07", "clean-14", "big-word", "layered-type", "clean-dynamic")
-    glow_alpha = "&H62&" if has_color_accent else "&H84&"
+    glow_blur = round(max(9.0, 14.0 * scale_f), 1)
+    glow_bord = round(max(3.2 if not has_color_accent else 3.8, (3.6 if not has_color_accent else 5.8) * scale_f), 1)
+    use_soft_glow = (active_fx != "pill")
+    glow_alpha = "&H34&" if has_color_accent else "&H66&"
+    glow_bord_alpha = "&H52&" if has_color_accent else "&H8C&"
+    main_bord = 0
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -1230,7 +1232,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Small,{cfg['small_font']},{s_size},{text_ass},{text_ass},&HE4000000,&H9E000000,{cfg['small_bold']},{cfg['small_italic']},0,0,100,100,{fsp_base},0,1,{outline},{shadow},{an_code},36,36,36,1
-Style: Main,{cfg['main_font']},{m_size},{accent_ass},{accent_ass},&HF4000000,&HC8000000,{cfg['main_bold']},{cfg['main_italic']},0,0,100,100,{fsp_base},0,1,0,{main_shadow},{an_code},36,36,36,1
+Style: Main,{cfg['main_font']},{m_size},{accent_ass},{accent_ass},&HC2000000,&H98000000,{cfg['main_bold']},{cfg['main_italic']},0,0,100,100,{fsp_base},0,1,{main_bord},{main_shadow},{an_code},36,36,36,1
 Style: MainGlow,{cfg['main_font']},{m_size},{accent_ass},{accent_ass},{accent_ass},&HFF000000,{cfg['main_bold']},{cfg['main_italic']},0,0,100,100,{fsp_base},0,1,{glow_bord},0,{an_code},36,36,36,1
 
 [Events]
@@ -1336,7 +1338,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         exit_tag = f"\\t({exit_s},{dur_ms},0.55,\\alpha&HFF&)" if (out_anim != "none" and dur_ms > (t0 + fade_ms + 80)) else ""
         start_alpha = "\\alpha&H00&" if in_anim == "none" else "\\alpha&HFF&"
         if is_glow:
-            return f"\\1a{glow_alpha}\\3a&H86&\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a{glow_alpha}\\3a&H86&\\4a&HFF&){exit_tag}"
+            return f"\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&){exit_tag}"
         if is_main_tok:
             return f"\\1a&H00&\\3a&HF4&\\4a&HC8&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HF4&\\4a&HC8&){exit_tag}"
         return f"\\1a&H00&\\3a&HE4&\\4a&H9E&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HE4&\\4a&H9E&){exit_tag}"
@@ -1409,7 +1411,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             base_sz = main_sz_override or (m_size if is_main_tok else int(s_size * (cine_sc_pct / 100.0)))
             fg_c = "&H00FFFFFF&" if efx == "pill" else (cine_fg_ass if is_cine else eacc)
             b_flag = -1 if (is_cine and cine_bold) else ecfg["main_bold"]
-            return f"\\fn{ecfg['main_font']}\\fs{base_sz}\\b{b_flag}\\i{ecfg['main_italic']}\\1c{fg_c}\\3c&HF4000000&\\4c&HC8000000&\\bord0\\shad{main_shadow}\\blur0.7"
+            return f"\\fn{ecfg['main_font']}\\fs{base_sz}\\b{b_flag}\\i{ecfg['main_italic']}\\1c{fg_c}\\3c&HF4000000&\\4c&HC8000000&\\bord0\\shad{main_shadow}\\blur0.4"
         return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b{ecfg['small_bold']}\\i{ecfg['small_italic']}\\1c{text_ass}\\3c&HE4000000&\\4c&H9E000000&\\bord{outline}\\shad{shadow}\\blur0.7"
 
     def _emit_mixed_line(tokens, x_center, y_row, cap_s, cap_e, t0s, t1s, main_local_set=None, inline_main_scale=1.0, row_fx="none", cine_local_set=None, fx_local_set=None, card_gfx_cfg=None, card_accent_ass=None, card_in_anim=None, card_out_anim=None, card_cfg=None, extra_fx_rows=None):
