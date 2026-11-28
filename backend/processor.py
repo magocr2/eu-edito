@@ -1345,7 +1345,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             txt = w["w"].upper() if (is_m and ecfg["upper"]) else w["w"]
             est_w += _measure(txt, is_main=is_m, custom_sz=(inline_m_sz if is_m else s_size))
         est_w += eff_sp_px * max(0, len(tokens) - 1)
-        fit_pct = min(100, max(54, int((max_w / max(est_w, 1.0)) * 100)))
+        fit_pct = min(100, max(36, int((max_w / max(est_w, 1.0)) * 100)))
         half_w = (est_w * (fit_pct / 100.0)) / 2.0
         safe_x = int(max(width * 0.07 + half_w, min(width * 0.93 - half_w, x_center))) if align_norm == "center" else x_center
         if align_norm == "center" and half_w * 2 > width * 0.82:
@@ -1554,7 +1554,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if fullscreen_mode == "on" or bool(c.get("fullscreen")):
             events.append(f"Dialogue: 0,{t0s},{t1s},Main,,0,0,0,,{{\\an7\\pos(0,0)\\p1\\1c&H000000&\\1a&H42&\\bord0\\shad0}}m 0 0 l {width} 0 l {width} {height} l 0 {height}{{\\p0}}")
 
-        if cfg.get("layered_overlap") and words:
+        if False and cfg.get("layered_overlap") and words:
             bg_word = words[main_idx]["w"].upper()
             bg_sz = int(m_size * 1.65)
             bg_y = max(int(height * 0.14), pos_y - int(m_size * 0.10))
@@ -1565,6 +1565,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         # Manual line breaks using '|' or newline
         if "|" in raw_text or "\n" in raw_text:
             parts = [p.strip().split() for p in re.split(r"[|\n]+", raw_text) if p.strip()]
+            if len(parts) > 3:
+                parts = [parts[0], parts[1], [t for sub in parts[2:] for t in sub]]
             cursor, rows_data, row_hs = 0, [], []
             for ptoks in parts:
                 cnt = len(ptoks)

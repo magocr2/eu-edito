@@ -36,9 +36,10 @@ let activePosTarget = null; // { kind: 'broll'|'comp'|'card', idx: number }
 let brollDragMode = 'window'; // 'window' | 'crop'
 let detectedFaceZone = { x: 24, y: 12, w: 52, h: 42, detected: false };
 let activePreviewCaptionIdx = -1;
+let fxPickedTarget = null; // { cardIdx, wordIndices: [] }
+let brollPickedMoment = null; // { cardIdx, wordIndices: [], start, end, text }
 let pendingCompUploadIdx = -1;
 let pendingCardBrollIdx = -1;
-let lastCineFiredIdx = -1;
 
 let deferredPrompt = null;
 let lastVideoUrl = '';
@@ -89,7 +90,20 @@ function goToStep(step) {
   if ($('pvStageHint')) {
     $('pvStageHint').textContent = s === 5 ? 'Arraste o B-roll ou use o alinhamento' : 'Arraste a legenda ou use A-/A+';
   }
+  const stepLabels = [
+    'Envie seus vídeos',
+    'Decupagem e transcrição',
+    'Modelo e estilo das legendas',
+    'Destaques e efeitos nas palavras',
+    'B-rolls e imagens de apoio',
+    'Revisão final e exportação',
+  ];
+  const xpPct = Math.round((s / 6) * 100);
+  if ($('wxpLabel')) $('wxpLabel').textContent = `Passo ${s} de 6 · ${stepLabels[s - 1] || ''}`;
+  if ($('wxpPct')) $('wxpPct').textContent = xpPct + '%';
+  if ($('wxpFill')) $('wxpFill').style.width = xpPct + '%';
   if (s === 4 && typeof syncSelectionUI === 'function') syncSelectionUI();
+  if (s === 5 && typeof syncBrollMomentUI === 'function') syncBrollMomentUI();
   if (s === 6 && typeof updateProjectSummary === 'function') updateProjectSummary();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -210,12 +224,6 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   ov.style.setProperty('--cap-shad', ($('shadowVal')?.value || 2) + 'px');
   ov.style.removeProperty('--cap-fit');
 
-  if ($('pvLayeredBg')) {
-    $('pvLayeredBg').hidden = (selectedStyle !== 'layered-type');
-    const firstStrong = ov.querySelector('strong')?.textContent;
-    if (firstStrong) $('pvLayeredBg').textContent = firstStrong.toUpperCase();
-  }
-
   const frame = $('previewWrap');
   if (frame && frame.clientWidth) {
     const natW = ov.scrollWidth;
@@ -261,12 +269,6 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
     [...ov.querySelectorAll('small, strong, .row-wrap')].forEach((node, idx) => {
       PV.animateElementInOut(node, inKind, outKind, dSec, inten, previewExit, (inKind === 'stagger') ? idx * 75 : idx * 30);
     });
-  }
-
-  if (demoCine) {
-    const spotNodes = [...ov.querySelectorAll('[data-cine="1"]')];
-    const targetSpots = spotNodes.length ? spotNodes : [ov.querySelector('strong') || ov.querySelector('small')].filter(Boolean);
-    PV.triggerCinematicDim($('pvCineDim'), targetSpots, readCineConfig(), 1100);
   }
 }
 
@@ -769,12 +771,12 @@ $('brollFile')?.addEventListener('change', async (e) => {
       if (data.broll_id) {
         const slot = PV.pickSmartSafeSlot($('previewWrap'), getAllPlacedBoxes(null), detectedFaceZone, Number($('posY')?.value || 74), { scale: 42, aspect: '16/9', margin: 4 });
         const linkCap = (pendingCardBrollIdx >= 0 && currentCaptions[pendingCardBrollIdx]) ? currentCaptions[pendingCardBrollIdx] : null;
-        const activeSel = (!linkCap && typeof getActiveSelection === 'function') ? getActiveSelection() : null;
+        const activeSel = brollPickedMoment || ((!linkCap && typeof getActiveSelection === 'function') ? getActiveSelection() : null);
         selectedBrolls.push({
           id: data.broll_id, name: f.name, internal_desc: '', layout: 'custom',
           start: linkCap ? Number(Number(linkCap.s || 0).toFixed(1)) : (activeSel ? Number(activeSel.start.toFixed(1)) : ''),
           end: linkCap ? Number(Number(linkCap.e || (Number(linkCap.s || 0) + 3)).toFixed(1)) : (activeSel ? Number(activeSel.end.toFixed(1)) : ''),
-          cardIdx: linkCap ? pendingCardBrollIdx : undefined,
+          cardIdx: linkCap ? pendingCardBrollIdx : (brollPickedMoment ? brollPickedMoment.cardIdx : undefined),
           previewUrl: URL.createObjectURL(f), isImage: (f.type || '').startsWith('image/'),
           x: slot.x, y: slot.y, scale: 42, aspect: '16/9', rotation: 0, margin: 4, radius: 22, confirmed: false, ignoreOverlap: false,
         });
@@ -987,16 +989,6 @@ $('previewVideo')?.addEventListener('timeupdate', () => {
     if (capIdx >= 0 && activePreviewCaptionIdx !== capIdx) {
       activePreviewCaptionIdx = capIdx; syncOverlay(true); renderSyncTimeline();
     }
-    const cCfg = readCineConfig();
-    if (capIdx >= 0 && cCfg.mode !== 'off' && lastCineFiredIdx !== capIdx) {
-      const cap = currentCaptions[capIdx];
-      const hasManualCine = Array.isArray(cap.cine_indices) && cap.cine_indices.length > 0;
-      const shouldFire = (cCfg.mode === 'manual' && hasManualCine) || (cCfg.mode === 'auto' && capIdx % 4 === 1);
-      if (shouldFire) {
-        lastCineFiredIdx = capIdx;
-        syncOverlay(false, false, true);
-      }
-    }
   }
   if (currentStep >= 2 && (!activePosTarget || getPosItemByTarget(activePosTarget)?.confirmed)) {
     const matchWindow = (arr) => arr.findIndex((it) => {
@@ -1174,12 +1166,12 @@ async function handleVideoFilesSelected(fileList, append = false) {
   }
 
   videoUnlocked = true; currentJobId = ''; cachedVideoBlob = null; currentCaptions = []; currentTakeRanges = [];
-  flowStage = 'transcribe'; activePreviewCaptionIdx = -1; lastCineFiredIdx = -1; pendingCardBrollIdx = -1;
+  flowStage = 'transcribe'; activePreviewCaptionIdx = -1; fxPickedTarget = null; brollPickedMoment = null; pendingCardBrollIdx = -1;
   clearMediaPreview();
   $('reviewCard').hidden = true;
   if ($('goExportBtn')) $('goExportBtn').disabled = true;
   if ($('syncTimelineBox')) $('syncTimelineBox').hidden = true;
-  $('generateBtn').textContent = '1. Transcrever & Abrir Central de Edição →';
+  $('generateBtn').textContent = '🚀 Gerar Vídeo Pronto →';
   $('liveOverlay').hidden = false; $('resultBox').hidden = true; $('generateBtn').disabled = false;
 
   syncPrimaryFilePreview();
@@ -1188,11 +1180,7 @@ async function handleVideoFilesSelected(fileList, append = false) {
     const ps = Number(pill.dataset.step);
     pill.disabled = ps > 1 && !videoUnlocked;
   });
-
-  // Se selecionou apenas 1 vídeo do zero, avança direto para Etapa 2; se múltiplos ou adicionando, fica na Etapa 1 para organizar
-  if (!append && selectedFiles.length === 1) {
-    goToStep(2);
-  }
+  // Permanece na Etapa 1 exibindo o(s) vídeo(s) + atalhos Modo Automático e Modo Rápido
 }
 
 $('videoFile')?.addEventListener('change', (e) => {
@@ -1410,9 +1398,6 @@ function renderCaptionEditor(captions) {
 
     const inp = document.createElement('input'); inp.type = 'text'; inp.className = 'cap-edit-input'; inp.value = cap.text || '';
 
-    const elToggleBtn = document.createElement('button'); elToggleBtn.type = 'button'; elToggleBtn.className = 'mini-pill-btn';
-    elToggleBtn.textContent = '＋ Elementos';
-
     const cutBtn = document.createElement('button'); cutBtn.type = 'button'; cutBtn.className = 'cap-edit-cut'; cutBtn.textContent = cap.cut ? 'Voltar' : '✂️';
     cutBtn.addEventListener('click', () => {
       currentCaptions[idx].cut = !currentCaptions[idx].cut; row.classList.toggle('is-cut', !!currentCaptions[idx].cut);
@@ -1420,37 +1405,23 @@ function renderCaptionEditor(captions) {
       renderSyncTimeline(); markDirtyAfterRender();
     });
 
-    topBar.append(playBtn, rewindBtn, tm, inp, elToggleBtn, cutBtn);
-
-    // Análise automática discreta
-    const analysisBar = document.createElement('div'); analysisBar.className = 'cap-analysis-bar';
-    if (cap._analysis?.suggestCine) {
-      const tag = document.createElement('span'); tag.className = 'cap-analysis-tag'; tag.textContent = '💡 Sugestão: Holofote';
-      analysisBar.append(tag);
-    }
-    if (cap._analysis?.suggestBroll) {
-      const tag = document.createElement('span'); tag.className = 'cap-analysis-tag'; tag.textContent = '🖼️ Bom ponto p/ B-roll';
-      analysisBar.append(tag);
-    }
+    topBar.append(playBtn, rewindBtn, tm, inp, cutBtn);
 
     const chipsBox = document.createElement('div'); chipsBox.className = 'cap-word-chips';
-    const summaryBox = document.createElement('div'); summaryBox.className = 'cap-elements-summary';
 
     function renderChipsAndSummary() {
       const toks = (inp.value || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
-      chipsBox.replaceChildren(); summaryBox.replaceChildren();
+      chipsBox.replaceChildren();
       if (!toks.length) return;
       if (!Array.isArray(currentCaptions[idx].main_indices) || !currentCaptions[idx].main_indices.length) {
         const defI = currentCaptions[idx].main_idx ?? guessDefaultMainIdx(toks);
         currentCaptions[idx].main_indices = [defI]; currentCaptions[idx].main_idx = defI;
       }
       const mSet = new Set(currentCaptions[idx].main_indices);
-      const fxSet = new Set(currentCaptions[idx].fx_indices || []);
-      const cSet = new Set(currentCaptions[idx].cine_indices || []);
 
       toks.forEach((tok, wIdx) => {
         const chip = document.createElement('button'); chip.type = 'button';
-        chip.className = 'cap-word-chip' + (mSet.has(wIdx) ? ' is-main' : '') + (fxSet.has(wIdx) ? ' is-fx' : '') + (cSet.has(wIdx) ? ' is-cine' : '');
+        chip.className = 'cap-word-chip' + (mSet.has(wIdx) ? ' is-main' : '');
         chip.textContent = tok;
         chip.addEventListener('click', () => {
           const curSet = new Set(currentCaptions[idx].main_indices || []);
@@ -1461,85 +1432,13 @@ function renderCaptionEditor(captions) {
         });
         chipsBox.append(chip);
       });
-
-      const cineBtn = document.createElement('button'); cineBtn.type = 'button';
-      cineBtn.className = 'cap-chip-cine' + ((cSet.size || currentCaptions[idx].cine_block) ? ' is-on' : '');
-      cineBtn.textContent = (cSet.size || currentCaptions[idx].cine_block) ? '🎬 Holofote ON' : '🎬 Holofote';
-      cineBtn.addEventListener('click', () => {
-        if (cSet.size || currentCaptions[idx].cine_block) {
-          currentCaptions[idx].cine_indices = []; currentCaptions[idx].cine_block = false;
-        } else {
-          currentCaptions[idx].cine_indices = [...(currentCaptions[idx].main_indices || [0])];
-          if ($('cineModeSelect') && $('cineModeSelect').value === 'off') $('cineModeSelect').value = 'manual';
-        }
-        activePreviewCaptionIdx = idx; renderChipsAndSummary(); renderSyncTimeline();
-        syncOverlay(false, false, !!(currentCaptions[idx].cine_indices?.length || currentCaptions[idx].cine_block));
-        markDirtyAfterRender();
-      });
-      chipsBox.append(cineBtn);
-
-      // Resumo de elementos adicionados no card
-      const addSummaryChip = (label, onDel) => {
-        const sc = document.createElement('span'); sc.className = 'cap-el-chip';
-        sc.textContent = label + ' ';
-        const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕';
-        x.addEventListener('click', onDel);
-        sc.append(x); summaryBox.append(sc);
-      };
-      if (currentCaptions[idx].style_id) {
-        addSummaryChip(`Legenda: ${currentCaptions[idx].style_id}`, () => { delete currentCaptions[idx].style_id; renderChipsAndSummary(); markDirtyAfterRender(); });
-      }
-      if (currentCaptions[idx].graphic_fx && currentCaptions[idx].graphic_fx !== 'none') {
-        const fxWords = (currentCaptions[idx].fx_indices?.length ? currentCaptions[idx].fx_indices : currentCaptions[idx].main_indices).map((wi) => toks[wi]).filter(Boolean).join(' ');
-        addSummaryChip(`Efeito: ${currentCaptions[idx].graphic_fx}${fxWords ? ' em "' + fxWords + '"' : ''}`, () => {
-          delete currentCaptions[idx].graphic_fx; delete currentCaptions[idx].fx_indices;
-          renderChipsAndSummary(); renderSyncTimeline(); markDirtyAfterRender();
-        });
-      }
-      if (currentCaptions[idx].cine_indices?.length || currentCaptions[idx].cine_block) {
-        addSummaryChip(currentCaptions[idx].cine_block ? '🎬 Holofote (Bloco)' : '🎬 Holofote (Seleção)', () => {
-          currentCaptions[idx].cine_indices = []; currentCaptions[idx].cine_block = false;
-          renderChipsAndSummary(); renderSyncTimeline(); markDirtyAfterRender();
-        });
-      }
-      selectedBrolls.forEach((br, bi) => {
-        if (br.cardIdx === idx && br.confirmed) {
-          addSummaryChip(`🎞️ ${br.name} (${fmtMMSS(br.start)}–${fmtMMSS(br.end)})`, () => {
-            selectedBrolls.splice(bi, 1); renderBrollList(); renderChipsAndSummary(); renderSyncTimeline(); markDirtyAfterRender();
-          });
-        }
-      });
     }
     renderChipsAndSummary();
-
-    // Atalhos limpos para aplicar Efeito (Etapa 4) ou B-roll (Etapa 5) usando esta seleção
-    const elPanel = document.createElement('div'); elPanel.className = 'cap-add-elements-box'; elPanel.hidden = true;
-    elPanel.innerHTML = `
-      <div class="row-2">
-        <button type="button" class="mini-pill-btn" data-act="go-fx">✨ Aplicar Efeito nesta seleção →</button>
-        <button type="button" class="mini-pill-btn" data-act="go-broll">🎞️ Adicionar B-roll neste trecho →</button>
-      </div>
-    `;
-    elPanel.querySelector('[data-act="go-fx"]')?.addEventListener('click', () => {
-      focusCaptionCard(idx, false);
-      goToStep(4);
-    });
-    elPanel.querySelector('[data-act="go-broll"]')?.addEventListener('click', () => {
-      focusCaptionCard(idx, false);
-      pendingCardBrollIdx = idx;
-      goToStep(5);
-    });
-
-    elToggleBtn.addEventListener('click', () => {
-      elPanel.hidden = !elPanel.hidden;
-      elToggleBtn.textContent = elPanel.hidden ? '＋ Ações' : '− Fechar';
-      focusCaptionCard(idx, false);
-    });
 
     inp.addEventListener('focus', () => focusCaptionCard(idx, false));
     inp.addEventListener('input', () => { currentCaptions[idx].text = inp.value; activePreviewCaptionIdx = idx; renderChipsAndSummary(); syncOverlay(false); renderSyncTimeline(); markDirtyAfterRender(); });
 
-    row.append(topBar, analysisBar, chipsBox, summaryBox, elPanel);
+    row.append(topBar, chipsBox);
     list.append(row);
   });
   renderSyncTimeline();
@@ -1593,8 +1492,8 @@ function buildRenderPayload() {
     anim_intensity: Number($('animIntensity')?.value || 1.0),
     caption_bold: !!$('boldToggle')?.checked,
     highlight_fx: selectedFx, gfx_cfg: readGfxConfig(),
-    cine_mode: cCfg.mode, cine_intensity: cCfg.intensity, cine_trans_dur: cCfg.trans_dur,
-    cine_hold_pad: cCfg.hold_pad, cine_scale: cCfg.scale, cine_color: cCfg.color, cine_bold: cCfg.bold, cine_glow: cCfg.glow,
+    cine_mode: 'off', cine_intensity: 0, cine_trans_dur: 0.26,
+    cine_hold_pad: 0.12, cine_scale: 100, cine_color: '#FFFFFF', cine_bold: false, cine_glow: false,
     main_font: $('fontSelect')?.value || '', small_font: $('smallFontSelect')?.value || '',
     caption_lines: selectedLines, zoom: false, studio_audio: $('studioAudioToggle').checked,
     color_grade: !!$('colorGradeToggle')?.checked,
@@ -1749,67 +1648,121 @@ function getActiveSelection() {
   return { cardIdx: idx, wordIndices: indices, start, end, text };
 }
 
+function getFxSelection() {
+  if (!currentCaptions.length) return null;
+  if (fxPickedTarget && currentCaptions[fxPickedTarget.cardIdx] && fxPickedTarget.wordIndices.length) {
+    const cap = currentCaptions[fxPickedTarget.cardIdx];
+    const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const words = cap.words || [];
+    const idxs = [...fxPickedTarget.wordIndices].sort((a, b) => a - b);
+    const i0 = Math.max(0, Math.min(toks.length - 1, idxs[0]));
+    const i1 = Math.max(i0, Math.min(toks.length - 1, idxs[idxs.length - 1]));
+    const start = words[i0]?.s != null ? Number(words[i0].s) : Number(cap.s || 0);
+    const end = words[i1]?.e != null ? Number(words[i1].e) : Number(cap.e || start + 0.5);
+    const text = idxs.map((i) => toks[i]).filter(Boolean).join(' ') || cap.text || '';
+    return { cardIdx: fxPickedTarget.cardIdx, wordIndices: idxs, start, end, text };
+  }
+  return getActiveSelection();
+}
+
+function renderTranscriptPicker(containerId, mode) {
+  const box = $(containerId); if (!box) return;
+  if (!currentCaptions.length) { box.hidden = true; box.replaceChildren(); return; }
+  box.hidden = false;
+  box.replaceChildren();
+  const targetObj = mode === 'fx' ? fxPickedTarget : brollPickedMoment;
+  currentCaptions.forEach((cap, cIdx) => {
+    if (cap.cut) return;
+    const card = document.createElement('div');
+    const isCardPicked = targetObj ? targetObj.cardIdx === cIdx : (activePreviewCaptionIdx === cIdx);
+    card.className = 'tx-picker-card' + (isCardPicked ? ' is-active' : '');
+    const head = document.createElement('div'); head.className = 'tx-picker-head';
+    head.innerHTML = `<span>#${cIdx + 1} · ${fmtMMSS(cap.s)}–${fmtMMSS(cap.e)}</span>`;
+    const play = document.createElement('button'); play.type = 'button'; play.className = 'mini-pill-btn'; play.textContent = '▶';
+    play.addEventListener('click', () => focusCaptionCard(cIdx, true));
+    head.append(play);
+    const wRow = document.createElement('div'); wRow.className = 'tx-picker-words';
+    const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const hlSet = new Set(cap.main_indices || []);
+    const pickedSet = new Set((targetObj && targetObj.cardIdx === cIdx) ? targetObj.wordIndices : []);
+    toks.forEach((tok, wIdx) => {
+      const btn = document.createElement('button'); btn.type = 'button';
+      btn.className = 'tx-word-btn' + (hlSet.has(wIdx) ? ' is-hl' : '') + (pickedSet.has(wIdx) ? ' is-picked' : '');
+      btn.textContent = tok;
+      btn.addEventListener('click', () => {
+        if (mode === 'fx') {
+          if (!fxPickedTarget || fxPickedTarget.cardIdx !== cIdx) fxPickedTarget = { cardIdx: cIdx, wordIndices: [wIdx] };
+          else {
+            const s = new Set(fxPickedTarget.wordIndices);
+            if (s.has(wIdx) && s.size > 1) s.delete(wIdx); else s.add(wIdx);
+            fxPickedTarget.wordIndices = [...s].sort((a, b) => a - b);
+          }
+          focusCaptionCard(cIdx, false);
+          syncSelectionUI();
+        } else {
+          const words = cap.words || [];
+          let idxs = [wIdx];
+          if (brollPickedMoment && brollPickedMoment.cardIdx === cIdx) {
+            const s = new Set(brollPickedMoment.wordIndices);
+            if (s.has(wIdx) && s.size > 1) s.delete(wIdx); else s.add(wIdx);
+            idxs = [...s].sort((a, b) => a - b);
+          }
+          const i0 = idxs[0], i1 = idxs[idxs.length - 1];
+          const bs = words[i0]?.s != null ? Number(words[i0].s) : Number(cap.s || 0);
+          const be = words[i1]?.e != null ? Number(words[i1].e) : Number(cap.e || bs + 2.5);
+          brollPickedMoment = { cardIdx: cIdx, wordIndices: idxs, start: bs, end: be, text: idxs.map((i) => toks[i]).join(' ') };
+          focusCaptionCard(cIdx, false);
+          syncBrollMomentUI();
+        }
+      });
+      wRow.append(btn);
+    });
+    card.append(head, wRow);
+    box.append(card);
+  });
+}
+
 function syncSelectionUI() {
   const sel = getActiveSelection();
   const banner = $('selectionBanner'), bText = $('selectionBannerText');
   if (banner && bText) {
     if (sel) {
       banner.hidden = false;
-      bText.textContent = `Seleção atual (Card ${sel.cardIdx + 1}): "${sel.text}" · ${sel.start.toFixed(1)}s – ${sel.end.toFixed(1)}s`;
+      bText.textContent = `Bloco ${sel.cardIdx + 1} (${sel.start.toFixed(1)}s – ${sel.end.toFixed(1)}s): "${sel.text}"`;
     } else banner.hidden = true;
   }
-  const fxTxt = $('fxSelectionText'), fxTm = $('fxSelectionTime'), picker = $('fxQuickCardPicker');
+  const fxTxt = $('fxSelectionText'), fxTm = $('fxSelectionTime');
   if (!fxTxt || !fxTm) return;
-  if (!sel) {
+  const fxSel = getFxSelection();
+  if (!fxSel) {
     fxTm.textContent = 'Sem transcrição';
-    fxTxt.textContent = 'Transcreva o vídeo na Etapa 2 para aplicar efeitos por palavra, ou configure o padrão global abaixo.';
-    if (picker) picker.hidden = true;
+    fxTxt.textContent = 'Transcreva o vídeo na Etapa 2 para escolher palavras específicas.';
+    if ($('fxTranscriptList')) $('fxTranscriptList').hidden = true;
     return;
   }
-  fxTm.textContent = `${sel.start.toFixed(1)}s – ${sel.end.toFixed(1)}s (Card ${sel.cardIdx + 1})`;
-  fxTxt.textContent = `"${sel.text}"`;
-  if (picker) {
-    picker.hidden = false;
-    const cSel = $('fxCardSelect');
-    if (cSel) {
-      cSel.replaceChildren();
-      currentCaptions.forEach((c, i) => {
-        const o = document.createElement('option');
-        o.value = String(i);
-        o.textContent = `${i + 1}. ${(c.text || '').slice(0, 38)} (${fmtMMSS(c.s)})`;
-        if (i === sel.cardIdx) o.selected = true;
-        cSel.append(o);
-      });
-    }
-    const row = $('fxWordChipsRow');
-    if (row) {
-      row.replaceChildren();
-      const cap = currentCaptions[sel.cardIdx];
-      const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
-      const mSet = new Set(cap.main_indices || [0]);
-      toks.forEach((tok, wIdx) => {
-        const chip = document.createElement('button'); chip.type = 'button';
-        chip.className = 'cap-word-chip' + (mSet.has(wIdx) ? ' is-main' : '');
-        chip.textContent = tok;
-        chip.addEventListener('click', () => {
-          const cur = new Set(cap.main_indices || []);
-          if (cur.has(wIdx) && cur.size > 1) cur.delete(wIdx); else cur.add(wIdx);
-          cap.main_indices = [...cur].sort((a, b) => a - b);
-          cap.main_idx = cap.main_indices[0];
-          activePreviewCaptionIdx = sel.cardIdx;
-          syncSelectionUI(); syncOverlay(true);
-        });
-        row.append(chip);
-      });
-    }
-  }
+  fxTm.textContent = `${fxSel.start.toFixed(1)}s – ${fxSel.end.toFixed(1)}s (Bloco ${fxSel.cardIdx + 1})`;
+  fxTxt.textContent = `Aplicar em: "${fxSel.text}"`;
+  renderTranscriptPicker('fxTranscriptList', 'fx');
 }
 
-$('fxCardSelect')?.addEventListener('change', () => {
-  const idx = Number($('fxCardSelect').value || 0);
-  focusCaptionCard(idx, false);
-  syncSelectionUI();
-});
+function syncBrollMomentUI() {
+  const tm = $('brollMomentTime'), txt = $('brollMomentText');
+  if (!tm || !txt) return;
+  if (!currentCaptions.length) {
+    tm.textContent = 'Automático';
+    txt.textContent = 'Transcreva o vídeo na Etapa 2 para escolher o momento exato pela fala.';
+    if ($('brollTranscriptList')) $('brollTranscriptList').hidden = true;
+    return;
+  }
+  if (brollPickedMoment) {
+    tm.textContent = `${brollPickedMoment.start.toFixed(1)}s – ${brollPickedMoment.end.toFixed(1)}s`;
+    txt.textContent = `Trecho selecionado (Bloco ${brollPickedMoment.cardIdx + 1}): "${brollPickedMoment.text}"`;
+  } else {
+    tm.textContent = 'Toque abaixo';
+    txt.textContent = 'Selecione palavras ou um bloco da transcrição para definir onde o B-roll entra.';
+  }
+  renderTranscriptPicker('brollTranscriptList', 'broll');
+}
 
 function renderAppliedEffectsList() {
   const list = $('appliedEffectsList'), cnt = $('appliedEffectsCount');
@@ -1870,7 +1823,7 @@ function renderAppliedEffectsList() {
 }
 
 $('applyCardFxBtn')?.addEventListener('click', () => {
-  const sel = getActiveSelection();
+  const sel = getFxSelection();
   if (!sel || !currentCaptions[sel.cardIdx]) { flash('Transcreva o vídeo na Etapa 2 primeiro.'); return; }
   const fx = resolveActiveFx();
   if (!fx || fx === 'none') { flash('Escolha um efeito gráfico na biblioteca acima.'); return; }
@@ -1891,19 +1844,6 @@ $('applyCardFxBtn')?.addEventListener('click', () => {
   syncOverlay(true);
   markDirtyAfterRender();
   flash(`Efeito "${fx}" aplicado em "${sel.text}"!`);
-});
-
-$('applyCineSelectionBtn')?.addEventListener('click', () => {
-  const sel = getActiveSelection();
-  if (!sel || !currentCaptions[sel.cardIdx]) { flash('Transcreva o vídeo na Etapa 2 primeiro.'); return; }
-  const cap = currentCaptions[sel.cardIdx];
-  cap.cine_indices = [...sel.wordIndices];
-  if ($('cineModeSelect') && $('cineModeSelect').value === 'off') $('cineModeSelect').value = 'manual';
-  renderCaptionEditor(currentCaptions);
-  renderSyncTimeline();
-  syncOverlay(false, false, true);
-  markDirtyAfterRender();
-  flash(`Holofote aplicado em "${sel.text}"!`);
 });
 
 function updateProjectSummary() {

@@ -40,6 +40,10 @@
       <button type="button" class="ws-pill" data-step="5" disabled><span>5</span>B-rolls</button>
       <button type="button" class="ws-pill" data-step="6" disabled><span>6</span>Exportar</button>
     </nav>
+    <div class="wizard-xp-bar" id="wizardXpBar">
+      <div class="wxp-top"><span id="wxpLabel">Passo 1 de 6 · Envie seus vídeos</span><b id="wxpPct">16%</b></div>
+      <div class="wxp-track"><div id="wxpFill" class="wxp-fill" style="width:16%"></div></div>
+    </div>
 
     <main class="feed">
       <div class="workspace-grid">
@@ -54,7 +58,6 @@
           <video id="previewVideo" playsinline webkit-playsinline preload="auto" controls hidden></video>
           <div id="emptyStage" class="empty-stage"><span>Prévia do vídeo</span></div>
           <div id="pvFullscreenBg" class="pv-fullscreen-bg" hidden></div>
-          <div id="pvCineDim" class="pv-cine-dim" hidden></div>
 
           <div id="pvSplitStage" class="pv-split-stage" data-orient="vertical" hidden>
             <div class="pv-split-pane pv-split-a"></div>
@@ -88,7 +91,6 @@
             <button type="button" id="pvSizeUp" aria-label="Aumentar">A+</button>
           </div>
 
-          <div id="pvLayeredBg" class="pv-layered-bg" hidden>COMPARAM</div>
           <div id="liveOverlay" class="live-overlay style-classic">
             <small>só que eu</small><strong>FARIA DIFERENTE</strong>
           </div>
@@ -136,32 +138,31 @@
             </div>
           </div>
           <div id="videoQueueList" class="vq-list"></div>
-          <button type="button" id="step1NextBtn" class="primary-btn" style="margin-top:10px">Avançar: Decupagem &amp; Transcrição →</button>
+          <!-- Modos Automático e Rápido aparecem logo após escolher os vídeos -->
+          <div class="mode-banner" id="modeBanner" style="margin-top:10px">
+            <div class="mode-banner-head">
+              <strong>⚡ Como você quer editar?</strong>
+              <small>Escolha um atalho de 1 clique ou personalize passo a passo</small>
+            </div>
+            <div class="mode-actions">
+              <button type="button" id="autoModeBtn" class="mode-btn mode-btn-auto">
+                <strong>🤖 Modo Automático</strong>
+                <small>App decupa, escolhe modelo e entrega pronto</small>
+              </button>
+              <button type="button" id="quickModeBtn" class="mode-btn mode-btn-quick">
+                <strong>⚡ Modo Rápido</strong>
+                <small>Edição ágil com destaques automáticos</small>
+              </button>
+            </div>
+          </div>
+          <button type="button" id="step1NextBtn" class="primary-btn" style="margin-top:10px">✨ Edição Personalizada: Ir para Transcrição →</button>
         </div>
       </section>
 
-      <!-- ETAPA 2: Decupagem e Transcrição (Base da Edição) -->
+      <!-- ETAPA 2: Decupagem e Transcrição (Limpa — sem elementos ou efeitos aqui) -->
       <section class="card wizard-step" data-step="2" hidden>
-        <!-- Atalhos de Edição Inteligente -->
-        <div class="mode-banner" id="modeBanner">
-          <div class="mode-banner-head">
-            <strong>⚡ Atalhos de Edição Inteligente</strong>
-            <small>Prefere que o app decupe, legende e entregue pronto em 1 clique?</small>
-          </div>
-          <div class="mode-actions">
-            <button type="button" id="autoModeBtn" class="mode-btn mode-btn-auto">
-              <strong>🤖 Modo Automático</strong>
-              <small>App escolhe modelo, destaques, cortes e já entrega pronto</small>
-            </button>
-            <button type="button" id="quickModeBtn" class="mode-btn mode-btn-quick">
-              <strong>⚡ Modo Rápido</strong>
-              <small>Usa o modelo escolhido + destaques e já gera pronto</small>
-            </button>
-          </div>
-        </div>
-
-        <div class="step-head" style="margin-top:14px"><span class="badge">2</span><h2>Decupagem &amp; Transcrição</h2></div>
-        <p class="review-hint">Configure a decupagem e processe a transcrição. As palavras selecionadas ficam salvas para aplicar efeitos e B-rolls nas próximas etapas.</p>
+        <div class="step-head"><span class="badge">2</span><h2>Decupagem &amp; Transcrição</h2></div>
+        <p class="review-hint">Escolha o ritmo da decupagem e gere a transcrição limpa do seu vídeo. Você poderá revisar o texto e cortar trechos antes de estilizar.</p>
 
         <label class="toggle-row">
           <div><strong>Decupagem automática</strong><small>Corta pausas, silêncios e vícios de fala</small></div>
@@ -413,24 +414,19 @@
         </div>
       </section>
 
-      <!-- ETAPA 4: Destaques e Efeitos Gráficos (Exclusiva para palavras/expressões) -->
+      <!-- ETAPA 4: Destaques e Efeitos Gráficos (Transcrição completa + seleção independente) -->
       <section class="card wizard-step" data-step="4" hidden>
         <div class="step-head"><span class="badge">4</span><h2>Destaques &amp; Efeitos</h2></div>
-        <p class="review-hint">Aplique sublinhados, círculos, setas ou holofote sobre palavras específicas sem alterar o modelo global da legenda.</p>
+        <p class="review-hint">Toque em qualquer palavra da transcrição abaixo para aplicar sublinhado, risco, círculo ou seta só nela, sem alterar o modelo das legendas.</p>
 
-        <!-- Seleção recuperada da transcrição ou escolha direta -->
+        <!-- Transcrição completa clicável para escolher a palavra/expressão do efeito -->
         <div id="fxSelectionBox" class="props-panel" style="margin-bottom:10px;border-color:rgba(34,197,94,0.35)">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-            <strong style="font-size:12px;color:var(--green-bright)">🎯 Trecho Selecionado</strong>
+            <strong style="font-size:12px;color:var(--green-bright)">🎯 Palavra(s) para Efeito</strong>
             <span id="fxSelectionTime" style="font-size:11px;color:var(--muted)">Sem transcrição</span>
           </div>
-          <div id="fxSelectionText" style="font-size:12.5px;font-weight:700;margin-bottom:6px">Transcreva o vídeo na Etapa 2 para aplicar efeitos por palavra, ou configure o padrão global abaixo.</div>
-          <div id="fxQuickCardPicker" hidden>
-            <label class="field"><span>Escolher outro bloco da transcrição</span>
-              <select id="fxCardSelect"></select>
-            </label>
-            <div id="fxWordChipsRow" class="cap-word-chips" style="padding-left:0;margin-top:6px"></div>
-          </div>
+          <div id="fxSelectionText" style="font-size:12.5px;font-weight:700;margin-bottom:6px">Transcreva o vídeo na Etapa 2 para escolher palavras específicas.</div>
+          <div id="fxTranscriptList" class="tx-picker-list" hidden></div>
         </div>
 
         <!-- Biblioteca Visual de Efeitos -->
@@ -499,49 +495,25 @@
           <div id="appliedEffectsList" class="media-queue"></div>
         </div>
 
-        <!-- Holofote Cinematográfico -->
-        <div id="cineBox" class="props-panel" style="margin-top:10px;border-color:rgba(250,204,21,0.35)">
-          <div class="step-head" style="margin-bottom:6px"><span class="badge" style="background:linear-gradient(135deg,#fde047,#eab308)">🎬</span><h2 style="font-size:13.5px">Destaque Cinematográfico (Holofote)</h2></div>
-          <p class="review-hint" style="margin-bottom:8px">Escurece o vídeo suavemente só no instante da palavra-chave e devolve a iluminação original logo após.</p>
-          <label class="field">
-            <span>Aplicação do holofote</span>
-            <select id="cineModeSelect">
-              <option value="off">Desativado</option>
-              <option value="auto">Automático moderado (momentos-chave)</option>
-              <option value="manual">Manual (por seleção de palavras)</option>
-            </select>
-          </label>
-          <div class="row-2" style="margin-top:8px">
-            <label class="field"><span>Escurecimento fundo (<b id="cineIntVal">45%</b>)</span><input type="range" id="cineIntensity" min="20" max="75" step="5" value="45"></label>
-            <label class="field"><span>Transição (<b id="cineTransVal">0.26s</b>)</span><input type="range" id="cineTransDur" min="0.15" max="0.60" step="0.03" value="0.26"></label>
-          </div>
-          <div class="row-2" style="margin-top:8px">
-            <label class="field"><span>Sustentação extra (<b id="cineHoldVal">0.12s</b>)</span><input type="range" id="cineHoldPad" min="0" max="0.50" step="0.05" value="0.12"></label>
-            <label class="field"><span>Escala palavra (<b id="cineScaleVal">116%</b>)</span><input type="range" id="cineScale" min="100" max="145" step="2" value="116"></label>
-          </div>
-          <div class="row-2" style="margin-top:8px">
-            <label class="field"><span>Cor do destaque</span><input type="color" id="cineColor" value="#FFFFFF"></label>
-            <div class="field" style="gap:4px">
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="cineBoldToggle" checked> Negrito</label>
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="cineGlowToggle" checked> Brilho foco</label>
-            </div>
-          </div>
-          <div class="row-2" style="margin-top:8px">
-            <button type="button" id="cineReplayBtn" class="media-preview-btn" style="padding:9px;border-color:rgba(250,204,21,0.45);color:#fde047">🎬 Simular na Prévia</button>
-            <button type="button" id="applyCineSelectionBtn" class="mini-pill-btn" style="padding:9px;border-color:rgba(250,204,21,0.45);color:#fde047">✓ Aplicar Holofote na Seleção</button>
-          </div>
-        </div>
-
         <div class="step-nav" style="margin-top:14px">
           <button type="button" class="secondary-btn" data-prev="3">← Legendas</button>
           <button type="button" class="primary-btn" data-next="5">Próximo: B-rolls &amp; Mídias →</button>
         </div>
       </section>
 
-      <!-- ETAPA 5: B-rolls e Imagens de Apoio (Seção Exclusiva) -->
+      <!-- ETAPA 5: B-rolls e Imagens de Apoio (Transcrição -> Escolher momento -> Escolher modelo) -->
       <section class="card wizard-step" data-step="5" hidden>
         <div class="step-head"><span class="badge">5</span><h2>B-rolls &amp; Imagens de Apoio</h2></div>
-        <p class="review-hint">Escolha um modelo, envie imagem ou vídeo, posicione na prévia real e clique em <b>CONFIRMAR B-ROLL</b> para salvar na timeline.</p>
+        <p class="review-hint">1. Toque nas palavras da transcrição para escolher o momento em que o B-roll entra. 2. Escolha o tipo de B-roll, enquadre e confirme.</p>
+
+        <div id="brollMomentBox" class="props-panel" style="margin-bottom:10px;border-color:rgba(56,189,248,0.35)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+            <strong style="font-size:12px;color:#7dd3fc">⏱️ Momento do B-roll na Transcrição</strong>
+            <span id="brollMomentTime" style="font-size:11px;color:var(--muted)">Automático</span>
+          </div>
+          <div id="brollMomentText" style="font-size:12px;color:var(--muted);margin-bottom:6px">Toque em um trecho ou palavra abaixo para definir quando o B-roll aparece.</div>
+          <div id="brollTranscriptList" class="tx-picker-list" hidden></div>
+        </div>
 
         <div id="brollSection">
           <div class="cat-tabs cat-tabs-4" id="compCatTabs">

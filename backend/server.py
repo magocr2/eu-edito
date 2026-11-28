@@ -296,7 +296,7 @@ def _run_render_pipeline(job_id, opts):
             highlight_fx=str(opts.get("highlight_fx", "auto")),
             gfx_cfg=opts.get("gfx_cfg") if isinstance(opts.get("gfx_cfg"), dict) else None,
             fullscreen_mode=str(opts.get("fullscreen_mode", "auto")),
-            cine_mode=str(opts.get("cine_mode", "off")),
+            cine_mode="off",
             cine_intensity=int(opts.get("cine_intensity", 45)),
             cine_trans_dur=float(opts.get("cine_trans_dur", 0.26)),
             cine_hold_pad=float(opts.get("cine_hold_pad", 0.12)),

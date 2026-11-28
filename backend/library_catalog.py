@@ -260,7 +260,7 @@ CAPTION_MODELS = {
         "default_anim_in": "stagger",
         "default_anim_out": "fade-out",
         "default_pos_y": 54,
-        "layered_overlap": True,
+        "layered_overlap": False,
         "preview_sample": "<small>a maioria</small><strong>COMPARAM</strong><small>apenas o preço</small>",
     },
     "pink-highlight": {
