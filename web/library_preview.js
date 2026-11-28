@@ -94,9 +94,13 @@
   function animateElementInOut(el, animIn, animOut, durSec, intensity, previewExit = false, delayMs = 0) {
     if (!el || typeof el.animate !== 'function') return;
     el.getAnimations?.().forEach((a) => a.cancel());
-    const dMs = Math.max(120, Math.min(850, Math.round((Number(durSec) || 0.28) * 1000)));
-    const a1 = el.animate(keyFramesForAnim(animIn, 'in', intensity), {
-      duration: dMs, delay: delayMs, fill: 'both', easing: 'cubic-bezier(.16,1,.3,1)',
+    if (!previewExit && (animIn === 'none' || !animIn)) return;
+    const dMs = Math.max(120, Math.min(500, Math.round((Number(durSec) || 0.24) * 1000)));
+    const frames = keyFramesForAnim(animIn, 'in', intensity);
+    // Keep opacity visible (>= 0.85) unless user explicitly clicked "Ver Animação" so highlights never look faded/washed out
+    if (!previewExit && frames[0] && frames[0].opacity !== undefined) frames[0].opacity = Math.max(0.85, frames[0].opacity);
+    const a1 = el.animate(frames, {
+      duration: dMs, delay: previewExit ? delayMs : 0, fill: 'both', easing: 'cubic-bezier(.16,1,.3,1)',
     });
     if (previewExit && animOut && animOut !== 'none') {
       a1.onfinish = () => {
@@ -277,9 +281,8 @@
   ]);
 
   function isOrphanTokList(toks, hasHl) {
-    if (hasHl || toks.length !== 1) return false;
-    const clean = toks[0].replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
-    return clean.length <= 3 || CONNECTORS_PT.has(clean);
+    if (hasHl) return false;
+    return toks.length === 1;
   }
 
   function splitTwoBalancedToks(toks, mLo, mHi) {
@@ -294,12 +297,11 @@
       let cost = Math.abs(len1 - len2);
       const r1Hl = (mLo < k && mHi >= 0);
       const r2Hl = (mHi >= k);
-      if (isOrphanTokList(r1, r1Hl)) cost += 220;
-      else if (r1.length === 1 && !r1Hl) cost += 45;
-      if (isOrphanTokList(r2, r2Hl)) cost += 220;
-      else if (r2.length === 1 && !r2Hl) cost += 45;
-      if (mLo < k && k <= mHi) cost += 160;
-      if (k === mLo || k === mHi + 1) cost -= 18;
+      const isShortConn = (arr) => arr.length === 1 && (arr[0].replace(/[^\p{L}\p{N}]/gu, '').length <= 3 || CONNECTORS_PT.has(arr[0].toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')));
+      if (isOrphanTokList(r1, r1Hl)) cost += (isShortConn(r1) ? 900 : 500);
+      if (isOrphanTokList(r2, r2Hl)) cost += (isShortConn(r2) ? 900 : 500);
+      if (mLo < k && k <= mHi) cost += 300;
+      if (k === mLo || k === mHi + 1) cost -= 20;
       if (cost < bestCost) { bestCost = cost; bestK = k; }
     }
     return [toks.slice(0, bestK), toks.slice(bestK)];
@@ -334,7 +336,7 @@
     const toks = raw.split(/\s+/).filter(Boolean);
     if (!toks.length) return EXAMPLES[fallbackStyle] || EXAMPLES.classic;
     const req = (fallbackStyle === 'clean-10') ? 1 : Math.max(1, Math.min(3, Number(lineMode || 3)));
-    if (req === 1 || toks.length === 1) return renderRow(toks, 0);
+    if (req === 1 || toks.length <= 2) return renderRow(toks, 0);
 
     const mSorted = [...mSet].filter((i) => i >= 0 && i < toks.length).sort((a, b) => a - b);
     const mLo = mSorted.length ? mSorted[0] : 0;
@@ -342,17 +344,13 @@
     const mHi = isContig ? mSorted[mSorted.length - 1] : mLo;
     const before = toks.slice(0, mLo), mainW = toks.slice(mLo, mHi + 1), after = toks.slice(mHi + 1);
 
-    if ((!before.length && isOrphanTokList(after, false)) || (!after.length && isOrphanTokList(before, false))) {
+    if ((!before.length && after.length === 1) || (!after.length && before.length === 1)) {
       return renderRow(toks, 0);
     }
-    if (req >= 3 && before.length && after.length) {
-      if (isOrphanTokList(before, false) || isOrphanTokList(after, false) || toks.length <= 4) {
-        const [r1, r2] = splitTwoBalancedToks(toks, mLo, mHi);
-        return renderRow(r1, 0) + renderRow(r2, r1.length);
-      }
+    if (req >= 3 && before.length >= 2 && after.length >= 2) {
       return renderRow(before, 0) + renderRow(mainW, mLo) + renderRow(after, mHi + 1);
     }
-    if (req === 2) {
+    if (req === 2 || (before.length && after.length)) {
       const [r1, r2] = splitTwoBalancedToks(toks, mLo, mHi);
       return renderRow(r1, 0) + renderRow(r2, r1.length);
     }

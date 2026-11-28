@@ -24,6 +24,7 @@ let selectedStyle = 'classic';
 let selectedAlign = 'center';
 let selectedFx = 'auto';
 let draftFx = 'underline';
+let isDraftFxPreviewing = false;
 let selectedLines = 3;
 let selectedRhythm = 'natural';
 let selectedResolution = '1080p';
@@ -100,9 +101,10 @@ function goToStep(step) {
     'Revisão final e exportação',
   ];
   const xpPct = Math.round((s / 6) * 100);
-  if ($('wxpLabel')) $('wxpLabel').textContent = `Passo ${s} de 6 · ${stepLabels[s - 1] || ''}`;
+  if ($('wxpLabel')) $('wxpLabel').textContent = `Pergunta ${s} de 6 · ${stepLabels[s - 1] || ''}`;
   if ($('wxpPct')) $('wxpPct').textContent = xpPct + '%';
   if ($('wxpFill')) $('wxpFill').style.width = xpPct + '%';
+  if (s !== 4) isDraftFxPreviewing = false;
   if (s === 4 && typeof syncSelectionUI === 'function') syncSelectionUI();
   if (s === 5 && typeof syncBrollMomentUI === 'function') syncBrollMomentUI();
   if (s === 6 && typeof updateProjectSummary === 'function') updateProjectSummary();
@@ -219,8 +221,8 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
       }
     });
   }
-  // 2) Se estiver na Etapa 4 testando um efeito na seleção atual, mostra prévia SÓ na palavra escolhida
-  if (currentStep === 4 && draftFx && draftFx !== 'none') {
+  // 2) Prévia temporária na Etapa 4 só quando o usuário clicou em um card de efeito ou em "Ver animação"
+  if (currentStep === 4 && isDraftFxPreviewing && draftFx && draftFx !== 'none') {
     const fxSel = typeof getFxSelection === 'function' ? getFxSelection() : null;
     const w0 = fxSel?.wordIndices?.[0];
     const targetNode = (w0 != null ? ov.querySelector(`[data-widx="${w0}"]`) : null) || ov.querySelector('strong') || ov.querySelector('small');
@@ -334,6 +336,17 @@ $('highlightFxGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
     $('highlightFxGrid').querySelectorAll('.style-pill').forEach((b) => b.classList.remove('is-active'));
     btn.classList.add('is-active');
     draftFx = btn.dataset.fx || 'underline';
+    isDraftFxPreviewing = true;
+    syncOverlay(true);
+  });
+});
+
+$('gfxSwatches')?.querySelectorAll('.swatch-btn').forEach((sw) => {
+  sw.addEventListener('click', () => {
+    $('gfxSwatches').querySelectorAll('.swatch-btn').forEach((b) => b.classList.remove('is-active'));
+    sw.classList.add('is-active');
+    if ($('gfxColor')) { $('gfxColor').value = sw.dataset.col; }
+    isDraftFxPreviewing = true;
     syncOverlay(true);
   });
 });
@@ -364,7 +377,7 @@ $('linesGrid')?.querySelectorAll('.res-pill').forEach((btn) => {
   $(id)?.addEventListener('input', () => { syncOverlay(true); markDirtyAfterRender(); });
 });
 
-$('gfxReplayBtn')?.addEventListener('click', () => syncOverlay(true, false));
+$('gfxReplayBtn')?.addEventListener('click', () => { isDraftFxPreviewing = true; syncOverlay(true, false); });
 $('animReplayBtn')?.addEventListener('click', () => syncOverlay(true, true));
 $('cineReplayBtn')?.addEventListener('click', () => syncOverlay(false, false, true));
 
@@ -1371,7 +1384,7 @@ function focusCaptionCard(idx, play = false) {
   if (idx < 0 || idx >= currentCaptions.length) return;
   activePreviewCaptionIdx = idx;
   const cap = currentCaptions[idx];
-  syncOverlay(true);
+  syncOverlay(play);
   renderSyncTimeline();
   document.querySelectorAll('#captionEditorList .cap-edit-row').forEach((el, i) => el.classList.toggle('is-active-card', i === idx));
   const targetRow = document.querySelectorAll('#captionEditorList .cap-edit-row')[idx];
@@ -1701,17 +1714,18 @@ function renderTranscriptPicker(containerId, mode) {
     const isCardPicked = targetObj ? targetObj.cardIdx === cIdx : (activePreviewCaptionIdx === cIdx);
     card.className = 'script-line' + (isCardPicked ? ' is-active' : '');
     const head = document.createElement('div'); head.className = 'script-line-meta';
-    head.innerHTML = `<span><b>Fala ${cIdx + 1}</b> · ${fmtMMSS(cap.s)}–${fmtMMSS(cap.e)}</span>`;
+    head.innerHTML = `<span><b>Fala ${cIdx + 1}</b> · ${Number(cap.s || 0).toFixed(1)}s–${Number(cap.e || 0).toFixed(1)}s</span>`;
     const play = document.createElement('button'); play.type = 'button'; play.className = 'mini-pill-btn'; play.textContent = '▶ Ouvir';
     play.addEventListener('click', () => focusCaptionCard(cIdx, true));
     head.append(play);
     const wRow = document.createElement('div'); wRow.className = 'script-line-words';
     const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
     const hlSet = new Set(cap.main_indices || []);
+    const hasFxSet = new Set((cap.effects || []).flatMap((ef) => ef.fx_indices || []));
     const pickedSet = new Set((targetObj && targetObj.cardIdx === cIdx) ? targetObj.wordIndices : []);
     toks.forEach((tok, wIdx) => {
       const btn = document.createElement('button'); btn.type = 'button';
-      btn.className = 'tx-word-btn' + (hlSet.has(wIdx) ? ' is-hl' : '') + (pickedSet.has(wIdx) ? ' is-picked' : '');
+      btn.className = 'tx-word-btn' + (hlSet.has(wIdx) ? ' is-hl' : '') + (hasFxSet.has(wIdx) ? ' is-has-fx' : '') + (pickedSet.has(wIdx) ? ' is-picked' : '');
       btn.textContent = tok;
       btn.addEventListener('click', () => {
         if (mode === 'fx') {
@@ -1721,6 +1735,7 @@ function renderTranscriptPicker(containerId, mode) {
             if (s.has(wIdx) && s.size > 1) s.delete(wIdx); else s.add(wIdx);
             fxPickedTarget.wordIndices = [...s].sort((a, b) => a - b);
           }
+          isDraftFxPreviewing = false;
           focusCaptionCard(cIdx, false);
           syncSelectionUI();
         } else {
@@ -1764,8 +1779,11 @@ function syncSelectionUI() {
     if ($('fxTranscriptList')) $('fxTranscriptList').hidden = true;
     return;
   }
-  fxTm.textContent = `${fxSel.start.toFixed(1)}s – ${fxSel.end.toFixed(1)}s (Bloco ${fxSel.cardIdx + 1})`;
-  fxTxt.textContent = `Aplicar em: "${fxSel.text}"`;
+  fxTm.textContent = `${fxSel.start.toFixed(1)}s – ${fxSel.end.toFixed(1)}s (Fala ${fxSel.cardIdx + 1})`;
+  fxTxt.textContent = `Selecionado: "${fxSel.text}"`;
+  const targetCap = currentCaptions[fxSel.cardIdx];
+  const selWordHasFx = !!(targetCap?.effects || []).some((ef) => (ef.fx_indices || []).some((wi) => fxSel.wordIndices.includes(wi)));
+  if ($('removeCardFxBtn')) $('removeCardFxBtn').disabled = !selWordHasFx;
   renderTranscriptPicker('fxTranscriptList', 'fx');
 }
 
@@ -1806,9 +1824,10 @@ function renderAppliedEffectsList() {
     }
   });
   if (cnt) cnt.textContent = String(items.length);
+  if ($('clearAllFxBtn')) $('clearAllFxBtn').hidden = (items.length === 0);
   if (!items.length) {
     const emp = document.createElement('small'); emp.className = 'broll-hint';
-    emp.textContent = 'Nenhum efeito aplicado individualmente ainda.';
+    emp.textContent = 'Nenhum efeito colocado ainda.';
     list.append(emp);
     return;
   }
@@ -1818,30 +1837,18 @@ function renderAppliedEffectsList() {
     dot.style.background = it.ef.accent_color || it.ef.gfx_cfg?.color || '#FACC15';
     const meta = document.createElement('div'); meta.className = 'fx-list-meta';
     const st = document.createElement('strong'); st.textContent = `${it.ef.fx} · "${it.expr}"`;
-    const sm = document.createElement('small'); sm.textContent = `Card ${it.cIdx + 1} · ${Number(it.s || 0).toFixed(1)}s – ${Number(it.e || 0).toFixed(1)}s`;
+    const sm = document.createElement('small'); sm.textContent = `Fala ${it.cIdx + 1} · ${Number(it.s || 0).toFixed(1)}s–${Number(it.e || 0).toFixed(1)}s`;
     meta.append(st, sm);
-    const edBtn = document.createElement('button'); edBtn.type = 'button'; edBtn.className = 'mini-pill-btn'; edBtn.textContent = '✏️'; edBtn.title = 'Editar';
-    edBtn.addEventListener('click', () => {
-      focusCaptionCard(it.cIdx, false);
-      selectedFx = it.ef.fx;
-      if ($('gfxColor')) $('gfxColor').value = it.ef.accent_color || it.ef.gfx_cfg?.color || '#FACC15';
-      syncSelectionUI(); syncOverlay(true);
-    });
-    const dupBtn = document.createElement('button'); dupBtn.type = 'button'; dupBtn.className = 'mini-pill-btn'; dupBtn.textContent = '❐'; dupBtn.title = 'Duplicar';
-    dupBtn.addEventListener('click', () => {
-      const cap = currentCaptions[it.cIdx]; if (!cap) return;
-      cap.effects = cap.effects || [];
-      cap.effects.push({ ...it.ef, id: 'fx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) });
-      renderAppliedEffectsList(); renderSyncTimeline(); markDirtyAfterRender();
-    });
-    const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'media-del'; delBtn.textContent = '✕';
+    const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'fx-del-btn'; delBtn.textContent = '🗑️ Tirar';
     delBtn.addEventListener('click', () => {
       const cap = currentCaptions[it.cIdx]; if (!cap) return;
       if (it.kind === 'legacy') { delete cap.graphic_fx; delete cap.fx_indices; }
       else if (Array.isArray(cap.effects)) cap.effects.splice(it.eIdx, 1);
-      renderAppliedEffectsList(); renderCaptionEditor(currentCaptions); renderSyncTimeline(); markDirtyAfterRender();
+      isDraftFxPreviewing = false;
+      renderAppliedEffectsList(); renderCaptionEditor(currentCaptions); syncSelectionUI(); renderSyncTimeline(); syncOverlay(false); markDirtyAfterRender();
+      flash('Efeito removido!');
     });
-    row.append(dot, meta, edBtn, dupBtn, delBtn);
+    row.append(dot, meta, delBtn);
     list.append(row);
   });
 }
@@ -1863,11 +1870,39 @@ $('applyCardFxBtn')?.addEventListener('click', () => {
     start: Number(sel.start.toFixed(2)),
     end: Number(sel.end.toFixed(2)),
   });
+  isDraftFxPreviewing = false;
   renderAppliedEffectsList();
+  syncSelectionUI();
   renderSyncTimeline();
-  syncOverlay(true);
+  syncOverlay(false);
   markDirtyAfterRender();
-  flash(`Efeito "${fx}" aplicado em "${sel.text}"!`);
+  flash(`Efeito "${fx}" colocado em "${sel.text}"!`);
+});
+
+$('removeCardFxBtn')?.addEventListener('click', () => {
+  const sel = getFxSelection();
+  if (!sel || !currentCaptions[sel.cardIdx]) return;
+  const cap = currentCaptions[sel.cardIdx];
+  const selSet = new Set(sel.wordIndices);
+  cap.effects = (cap.effects || []).filter((ef) => !(ef.fx_indices || []).some((wi) => selSet.has(wi)));
+  isDraftFxPreviewing = false;
+  renderAppliedEffectsList();
+  syncSelectionUI();
+  renderSyncTimeline();
+  syncOverlay(false);
+  markDirtyAfterRender();
+  flash(`Efeito removido de "${sel.text}"!`);
+});
+
+$('clearAllFxBtn')?.addEventListener('click', () => {
+  currentCaptions.forEach((c) => { delete c.effects; delete c.graphic_fx; delete c.fx_indices; });
+  isDraftFxPreviewing = false;
+  renderAppliedEffectsList();
+  syncSelectionUI();
+  renderSyncTimeline();
+  syncOverlay(false);
+  markDirtyAfterRender();
+  flash('Todos os efeitos removidos!');
 });
 
 function updateProjectSummary() {

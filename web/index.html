@@ -117,9 +117,13 @@
         <div class="workspace-right">
       <!-- ETAPA 1: Escolher Vídeos -->
       <section class="card wizard-step" data-step="1">
-        <div class="hero-card">
-          <h1>Edite seu vídeo em <em>poucos toques</em></h1>
-          <p>Envie um ou mais vídeos. Depois escolha se quer que o app faça tudo sozinho ou se prefere personalizar passo a passo.</p>
+        <div class="quiz-q-head">
+          <div class="quiz-q-icon">🎬</div>
+          <div>
+            <span class="quiz-q-tag">Pergunta 1 de 6</span>
+            <h2>Quais vídeos vamos editar hoje?</h2>
+            <small class="step-sub">Envie 1 vídeo ou vários takes seguidos. Depois escolha como quer editar.</small>
+          </div>
         </div>
 
         <label class="upload-box" id="uploadBox">
@@ -163,7 +167,14 @@
 
       <!-- ETAPA 2: Decupagem e Transcrição (Limpa) -->
       <section class="card wizard-step" data-step="2" hidden>
-        <div class="step-head"><span class="badge">2</span><div><h2>Cortes e Texto do Vídeo</h2><small class="step-sub">Gere a transcrição e corrija qualquer palavra se precisar</small></div></div>
+        <div class="quiz-q-head">
+          <div class="quiz-q-icon">✂️</div>
+          <div>
+            <span class="quiz-q-tag">Pergunta 2 de 6</span>
+            <h2>Quer cortar os silêncios e gerar o texto?</h2>
+            <small class="step-sub">Eu tiro as pausas vazias e escrevo tudo o que você falou.</small>
+          </div>
+        </div>
 
         <div class="guide-box">
           <label class="toggle-row">
@@ -208,7 +219,14 @@
 
       <!-- ETAPA 3: Modelo Geral de Legendas -->
       <section class="card wizard-step" data-step="3" hidden>
-        <div class="step-head"><span class="badge">3</span><div><h2>Estilo da Legenda</h2><small class="step-sub">Escolha o visual padrão que aparece em todo o vídeo</small></div></div>
+        <div class="quiz-q-head">
+          <div class="quiz-q-icon">💬</div>
+          <div>
+            <span class="quiz-q-tag">Pergunta 3 de 6</span>
+            <h2>Qual estilo de legenda combina com seu vídeo?</h2>
+            <small class="step-sub">Toque em um modelo e veja ao vivo no vídeo ao lado.</small>
+          </div>
+        </div>
 
         <div class="cat-tabs cat-tabs-3" id="catTabs">
           <button type="button" class="cat-tab is-active" data-cat="traditional">🏛️ Clássicos</button>
@@ -400,7 +418,14 @@
 
       <!-- ETAPA 4: Efeitos em Palavras Específicas (Completamente isolado do modelo global) -->
       <section class="card wizard-step" data-step="4" hidden>
-        <div class="step-head"><span class="badge">4</span><div><h2>Efeitos em Palavras</h2><small class="step-sub">Coloque sublinhado, risco ou círculo SÓ na palavra escolhida</small></div></div>
+        <div class="quiz-q-head">
+          <div class="quiz-q-icon">✨</div>
+          <div>
+            <span class="quiz-q-tag">Pergunta 4 de 6 · Opcional</span>
+            <h2>Quer colocar um efeito em alguma palavra?</h2>
+            <small class="step-sub">Toque na palavra, escolha o efeito ou remova quando quiser. O resto do vídeo não muda.</small>
+          </div>
+        </div>
 
         <!-- Passo 4A: Transcrição completa como texto corrido clicável -->
         <div class="guide-box">
@@ -441,8 +466,18 @@
 
           <div id="gfxPropsBox" class="props-panel">
             <div class="row-2">
-              <label class="field"><span>Cor do efeito</span><input type="color" id="gfxColor" value="#FACC15"></label>
-              <label class="field"><span>Espessura (<b id="gfxThickVal">4.5</b>)</span><input type="range" id="gfxThickness" min="2" max="10" step="0.5" value="4.5"></label>
+              <div class="field">
+                <span>Cor do efeito</span>
+                <div class="color-swatches" id="gfxSwatches">
+                  <button type="button" class="swatch-btn is-active" data-col="#FACC15" style="background:#FACC15" title="Amarelo"></button>
+                  <button type="button" class="swatch-btn" data-col="#22C55E" style="background:#22C55E" title="Verde"></button>
+                  <button type="button" class="swatch-btn" data-col="#38BDF8" style="background:#38BDF8" title="Azul"></button>
+                  <button type="button" class="swatch-btn" data-col="#F472B6" style="background:#F472B6" title="Rosa"></button>
+                  <button type="button" class="swatch-btn" data-col="#EF4444" style="background:#EF4444" title="Vermelho"></button>
+                  <input type="color" id="gfxColor" value="#FACC15" style="width:28px;height:28px;border-radius:50%;padding:0" title="Outra cor">
+                </div>
+              </div>
+              <label class="field"><span>Grossura (<b id="gfxThickVal">4.5</b>)</span><input type="range" id="gfxThickness" min="2" max="10" step="0.5" value="4.5"></label>
             </div>
             <div class="row-2" style="margin-top:8px" id="gfxDirRow">
               <label class="field" id="gfxDirField" hidden><span>Direção da seta</span>
@@ -464,9 +499,10 @@
               </div>
             </details>
             <div class="row-2" style="margin-top:10px">
-              <button type="button" id="gfxReplayBtn" class="secondary-btn" style="padding:11px;font-size:12.5px">▶ Rever efeito</button>
-              <button type="button" id="applyCardFxBtn" class="primary-btn" style="padding:11px;font-size:12.5px">✓ Colocar na palavra</button>
+              <button type="button" id="applyCardFxBtn" class="primary-btn" style="padding:12px;font-size:13px">✓ Colocar na palavra</button>
+              <button type="button" id="removeCardFxBtn" class="danger-pill-btn" disabled>🗑️ Tirar efeito dela</button>
             </div>
+            <button type="button" id="gfxReplayBtn" class="secondary-btn" style="margin-top:7px;padding:9px;font-size:12px">▶ Ver animação do efeito</button>
           </div>
         </div>
 
@@ -474,19 +510,27 @@
         <div id="appliedEffectsBox" class="guide-box" style="margin-top:12px">
           <div class="guide-label-row">
             <strong>✨ Efeitos colocados (<span id="appliedEffectsCount">0</span>)</strong>
+            <button type="button" id="clearAllFxBtn" class="fx-del-btn" hidden>Limpar todos</button>
           </div>
           <div id="appliedEffectsList" class="media-queue"></div>
         </div>
 
         <div class="step-nav">
           <button type="button" class="secondary-btn" data-prev="3">← Legenda</button>
-          <button type="button" class="primary-btn" data-next="5">Adicionar B-rolls →</button>
+          <button type="button" class="primary-btn" data-next="5">Próximo: B-rolls →</button>
         </div>
       </section>
 
       <!-- ETAPA 5: B-rolls e Imagens de Apoio -->
       <section class="card wizard-step" data-step="5" hidden>
-        <div class="step-head"><span class="badge">5</span><div><h2>B-rolls e Imagens</h2><small class="step-sub">Escolha a frase onde vai entrar, envie a mídia e posicione</small></div></div>
+        <div class="quiz-q-head">
+          <div class="quiz-q-icon">🖼️</div>
+          <div>
+            <span class="quiz-q-tag">Pergunta 5 de 6 · Opcional</span>
+            <h2>Quer colocar foto ou vídeo por cima?</h2>
+            <small class="step-sub">Toque na fala onde vai entrar, escolha o formato, enquadre e confirme.</small>
+          </div>
+        </div>
 
         <!-- Passo 5A: Escolher momento na transcrição -->
         <div id="brollMomentBox" class="guide-box">
@@ -668,7 +712,14 @@
 
       <!-- ETAPA 6: Revisão e Exportação -->
       <section class="card wizard-step" data-step="6" hidden>
-        <div class="step-head"><span class="badge">6</span><div><h2>Tudo Pronto! Exportar</h2><small class="step-sub">Confira o resumo e gere seu vídeo final em alta qualidade</small></div></div>
+        <div class="quiz-q-head">
+          <div class="quiz-q-icon">🎉</div>
+          <div>
+            <span class="quiz-q-tag">Passo Final (6 de 6)</span>
+            <h2>Tudo pronto! Como quer baixar?</h2>
+            <small class="step-sub">Confira o resumo e toque no botão verde abaixo para gerar.</small>
+          </div>
+        </div>
 
         <div id="projectSummaryBox" class="guide-box" style="margin-bottom:10px">
           <strong style="font-size:12.5px;color:var(--green-bright);display:block;margin-bottom:6px">📋 Resumo da Sua Edição</strong>

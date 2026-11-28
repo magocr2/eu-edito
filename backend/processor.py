@@ -1443,10 +1443,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     }
 
     def _is_orphan_group(toks, has_highlight=False):
-        if has_highlight or len(toks) != 1:
+        if has_highlight:
             return False
-        clean = re.sub(r"[^\w\u00e0-\u00fa\u00c0-\u00da]", "", toks[0]["w"]).lower()
-        return len(clean) <= 3 or clean in _CONNECTORS_PT
+        return len(toks) == 1
 
     def _split_two_balanced(tokens, m_idx, m_lo=None, m_hi=None):
         n = len(tokens)
@@ -1463,20 +1462,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             cost = abs(w1 - w2) / max(1.0, float(s_size))
             r1_has_hl = any(lo <= i <= hi for i in range(k))
             r2_has_hl = any(lo <= i <= hi for i in range(k, n))
+            def _short_conn(tlist):
+                return len(tlist) == 1 and (len(re.sub(r"[^\w\u00e0-\u00fa\u00c0-\u00da]", "", tlist[0]["w"])) <= 3 or tlist[0]["w"].lower().strip(".,!?") in _CONNECTORS_PT)
             if _is_orphan_group(r1, r1_has_hl):
-                cost += 220
-            elif len(r1) == 1 and not r1_has_hl:
-                cost += 45
+                cost += (900 if _short_conn(r1) else 500)
             if _is_orphan_group(r2, r2_has_hl):
-                cost += 220
-            elif len(r2) == 1 and not r2_has_hl:
-                cost += 45
+                cost += (900 if _short_conn(r2) else 500)
             # Never split inside a contiguous highlighted expression
             if lo < k <= hi:
-                cost += 160
+                cost += 300
             # Prefer Pattern A (highlight bottom) or Pattern B (highlight top)
             if k == lo or k == hi + 1:
-                cost -= 18
+                cost -= 20
             if cost < best_cost:
                 best_cost, best_k = cost, k
         return tokens[:best_k], tokens[best_k:]
@@ -1594,36 +1591,25 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         m_hi = m_sorted[-1] if is_contig else m_lo
         before, main_w, after = words[:m_lo], words[m_lo:m_hi + 1], words[m_hi + 1:]
 
-        # Never leave a lone short connector/article on a second line when total phrase is 2-3 words
-        if (not before and _is_orphan_group(after, False)) or (not after and _is_orphan_group(before, False)):
+        # Keep 2-word captions (or 3-word captions where both ends are 1 word around a middle highlight) compact without orphan lines
+        if len(words) <= 2 or (not before and len(after) == 1) or (not after and len(before) == 1):
             [ry] = _stack_rows_y([_row_visual_h(words, m_set_all, int(m_size * 0.92))], pos_y, fx_extra)
             _emit_mixed_line(words, pos_x, ry, cap_s, cap_e, t0s, t1s, main_local_set=m_set_all, inline_main_scale=0.92, row_fx=cap_fx, cine_local_set=cine_set_all, fx_local_set=fx_set_all, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(words)))
             continue
 
-        if eff_req_lines >= 3 and before and after:
-            orphan_before = _is_orphan_group(before, False)
-            orphan_after = _is_orphan_group(after, False)
-            if orphan_before or orphan_after or len(words) <= 4:
-                r1, r2 = _split_two_balanced(words, main_idx, m_lo, m_hi)
-                m1, m2 = {i for i in m_set_all if i < len(r1)}, {i - len(r1) for i in m_set_all if i >= len(r1)}
-                c1, c2 = {i for i in cine_set_all if i < len(r1)}, {i - len(r1) for i in cine_set_all if i >= len(r1)}
-                f1, f2 = {i for i in fx_set_all if i < len(r1)}, {i - len(r1) for i in fx_set_all if i >= len(r1)}
-                s1, s2 = (0.94 if m1 else 1.0), (0.94 if m2 else 1.0)
-                ys = _stack_rows_y([_row_visual_h(r1, m1, int(m_size * s1)), _row_visual_h(r2, m2, int(m_size * s2))], pos_y, fx_extra)
-                _emit_mixed_line(r1, pos_x, ys[0], cap_s, cap_e, t0s, t1s, main_local_set=m1, inline_main_scale=s1, row_fx=cap_fx, cine_local_set=c1, fx_local_set=f1, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(r1)))
-                _emit_mixed_line(r2, pos_x, ys[1], cap_s, cap_e, t0s, t1s, main_local_set=m2, inline_main_scale=s2, row_fx=cap_fx, cine_local_set=c2, fx_local_set=f2, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(len(r1), len(r2)))
-            else:
-                mb, ma = {i for i in m_set_all if i < len(before)}, {i - (m_hi + 1) for i in m_set_all if i > m_hi}
-                cb, ca = {i for i in cine_set_all if i < len(before)}, {i - (m_hi + 1) for i in cine_set_all if i > m_hi}
-                fb, fa = {i for i in fx_set_all if i < len(before)}, {i - (m_hi + 1) for i in fx_set_all if i > m_hi}
-                mm = set(range(len(main_w)))
-                cm = {i - m_lo for i in cine_set_all if m_lo <= i <= m_hi}
-                fm = {i - m_lo for i in fx_set_all if m_lo <= i <= m_hi}
-                ys = _stack_rows_y([_row_visual_h(before, mb, int(m_size * 0.94)), _row_visual_h(main_w, mm, m_size), _row_visual_h(after, ma, int(m_size * 0.94))], pos_y, fx_extra)
-                _emit_mixed_line(before, pos_x, ys[0], cap_s, cap_e, t0s, t1s, main_local_set=mb, inline_main_scale=0.94 if mb else 1.0, row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(before)))
-                _emit_mixed_line(main_w, pos_x, ys[1], cap_s, cap_e, t0s, t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_lo, len(main_w)))
-                _emit_mixed_line(after, pos_x, ys[2], cap_s, cap_e, t0s, t1s, main_local_set=ma, inline_main_scale=0.94 if ma else 1.0, row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_hi + 1, len(after)))
-        elif eff_req_lines == 2:
+        # 3-line layout ONLY when BOTH before and after have >= 2 words (never leave a lone 1-word line like "onde")
+        if eff_req_lines >= 3 and len(before) >= 2 and len(after) >= 2:
+            mb, ma = {i for i in m_set_all if i < len(before)}, {i - (m_hi + 1) for i in m_set_all if i > m_hi}
+            cb, ca = {i for i in cine_set_all if i < len(before)}, {i - (m_hi + 1) for i in cine_set_all if i > m_hi}
+            fb, fa = {i for i in fx_set_all if i < len(before)}, {i - (m_hi + 1) for i in fx_set_all if i > m_hi}
+            mm = set(range(len(main_w)))
+            cm = {i - m_lo for i in cine_set_all if m_lo <= i <= m_hi}
+            fm = {i - m_lo for i in fx_set_all if m_lo <= i <= m_hi}
+            ys = _stack_rows_y([_row_visual_h(before, mb, int(m_size * 0.94)), _row_visual_h(main_w, mm, m_size), _row_visual_h(after, ma, int(m_size * 0.94))], pos_y, fx_extra)
+            _emit_mixed_line(before, pos_x, ys[0], cap_s, cap_e, t0s, t1s, main_local_set=mb, inline_main_scale=0.94 if mb else 1.0, row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(before)))
+            _emit_mixed_line(main_w, pos_x, ys[1], cap_s, cap_e, t0s, t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_lo, len(main_w)))
+            _emit_mixed_line(after, pos_x, ys[2], cap_s, cap_e, t0s, t1s, main_local_set=ma, inline_main_scale=0.94 if ma else 1.0, row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_hi + 1, len(after)))
+        elif eff_req_lines == 2 or (before and after):
             r1, r2 = _split_two_balanced(words, main_idx, m_lo, m_hi)
             m1, m2 = {i for i in m_set_all if i < len(r1)}, {i - len(r1) for i in m_set_all if i >= len(r1)}
             c1, c2 = {i for i in cine_set_all if i < len(r1)}, {i - len(r1) for i in cine_set_all if i >= len(r1)}
