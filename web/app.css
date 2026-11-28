@@ -186,7 +186,7 @@ body {
 }
 .live-overlay.align-left { left: 10%; transform: translate(0, -50%) scale(calc(var(--cap-scale, 1) * var(--cap-fit, 1))); align-items: flex-start; text-align: left; }
 .live-overlay.align-right { left: auto; right: 10%; transform: translate(0, -50%) scale(calc(var(--cap-scale, 1) * var(--cap-fit, 1))); align-items: flex-end; text-align: right; }
-.live-overlay small { display: block; font-size: 12px; color: var(--text-col, #fff); line-height: var(--cap-lh, 1.0); white-space: nowrap; font-weight: 400; }
+.live-overlay small { display: inline-block; position: relative; font-size: 12px; color: var(--text-col, #fff); line-height: var(--cap-lh, 1.0); white-space: nowrap; font-weight: 400; }
 .live-overlay strong, .live-overlay em {
   display: inline-block; font-size: 19px; font-weight: 800 !important; position: relative;
   color: var(--accent, #ffffff); line-height: var(--cap-lh, 0.96); white-space: nowrap;

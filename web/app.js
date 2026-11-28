@@ -1318,8 +1318,9 @@ function guessDefaultMainIdx(tokens) {
   const n = tokens.length;
   let best = 0, bestSc = -1e9;
   tokens.forEach((t, i) => {
-    const c = t.replace(/[^\p{L}\p{N}]/gu, '').length;
-    let sc = c;
+    const clean = t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const c = clean.length;
+    let sc = _STOPWORDS_PT.has(clean) ? c - 12 : c;
     if (n >= 4 && (i === 1 || i === n - 2)) sc -= 3;
     if (sc > bestSc) { bestSc = sc; best = i; }
   });
