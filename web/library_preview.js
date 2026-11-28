@@ -269,28 +269,95 @@
     }
   }
 
-  function buildCaptionHtmlFromData(cap, fallbackStyle, defaultUpper) {
+  const CONNECTORS_PT = new Set([
+    'a', 'o', 'e', 'de', 'da', 'do', 'em', 'um', 'uma', 'uns', 'umas',
+    'no', 'na', 'nos', 'nas', 'os', 'as', 'ao', 'aos', 'ou', 'se', 'que',
+    'por', 'com', 'sem', 'pra', 'pro', 'para', 'dos', 'das', 'num', 'numa',
+    'é', 'à', 'às', 'já', 'só', 'eu', 'tu', 'ele', 'ela', 'nós', 'me', 'te',
+  ]);
+
+  function isOrphanTokList(toks, hasHl) {
+    if (hasHl || toks.length !== 1) return false;
+    const clean = toks[0].replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+    return clean.length <= 3 || CONNECTORS_PT.has(clean);
+  }
+
+  function splitTwoBalancedToks(toks, mLo, mHi) {
+    const n = toks.length;
+    if (n <= 1) return [toks, []];
+    let bestK = Math.max(1, Math.min(n - 1, mHi < n - 1 ? mHi + 1 : mLo));
+    let bestCost = 1e9;
+    for (let k = 1; k < n; k++) {
+      const r1 = toks.slice(0, k), r2 = toks.slice(k);
+      const len1 = r1.reduce((s, w) => s + w.length + 1, 0);
+      const len2 = r2.reduce((s, w) => s + w.length + 1, 0);
+      let cost = Math.abs(len1 - len2);
+      const r1Hl = (mLo < k && mHi >= 0);
+      const r2Hl = (mHi >= k);
+      if (isOrphanTokList(r1, r1Hl)) cost += 220;
+      else if (r1.length === 1 && !r1Hl) cost += 45;
+      if (isOrphanTokList(r2, r2Hl)) cost += 220;
+      else if (r2.length === 1 && !r2Hl) cost += 45;
+      if (mLo < k && k <= mHi) cost += 160;
+      if (k === mLo || k === mHi + 1) cost -= 18;
+      if (cost < bestCost) { bestCost = cost; bestK = k; }
+    }
+    return [toks.slice(0, bestK), toks.slice(bestK)];
+  }
+
+  function buildCaptionHtmlFromData(cap, fallbackStyle, defaultUpper, lineMode = 3) {
     if (!cap || !cap.text) return EXAMPLES[fallbackStyle] || EXAMPLES.classic;
     const raw = cap.text.trim();
     const mSet = new Set(Array.isArray(cap.main_indices) && cap.main_indices.length ? cap.main_indices : [Number(cap.main_idx ?? 0)]);
-    const cSet = new Set(Array.isArray(cap.cine_indices) ? cap.cine_indices : (cap.cine_idx != null ? [Number(cap.cine_idx)] : []));
-    const buildToks = (str, startIdx) => str.split(/\s+/).filter(Boolean).map((w, i) => {
-      const absI = startIdx + i;
+    const renderTok = (w, absI) => {
       const esc = w.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const cineCls = cSet.has(absI) ? ' data-cine="1"' : '';
       return mSet.has(absI)
-        ? `<strong${cineCls}>${defaultUpper ? esc.toUpperCase() : esc}</strong>`
-        : `<small${cineCls}>${esc}</small>`;
-    }).join(' ');
+        ? `<strong data-widx="${absI}">${defaultUpper ? esc.toUpperCase() : esc}</strong>`
+        : `<small data-widx="${absI}">${esc}</small>`;
+    };
+    const renderRow = (toks, startIdx) => {
+      if (!toks.length) return '';
+      return `<div class="row-wrap">${toks.map((w, i) => renderTok(w, startIdx + i)).join(' ')}</div>`;
+    };
+
     if (raw.includes('|') || raw.includes('\n')) {
+      let parts = raw.split(/[|\n]+/).map((p) => p.trim().split(/\s+/).filter(Boolean)).filter((p) => p.length);
+      if (parts.length > 3) parts = [parts[0], parts[1], parts.slice(2).flat()];
       let cursor = 0;
-      return raw.split(/[|\n]+/).map((p) => p.trim()).filter(Boolean).map((p) => {
-        const html = buildToks(p, cursor);
-        cursor += p.split(/\s+/).filter(Boolean).length;
-        return `<div class="row-wrap">${html}</div>`;
+      return parts.map((p) => {
+        const html = renderRow(p, cursor);
+        cursor += p.length;
+        return html;
       }).join('');
     }
-    return buildToks(raw, 0);
+
+    const toks = raw.split(/\s+/).filter(Boolean);
+    if (!toks.length) return EXAMPLES[fallbackStyle] || EXAMPLES.classic;
+    const req = (fallbackStyle === 'clean-10') ? 1 : Math.max(1, Math.min(3, Number(lineMode || 3)));
+    if (req === 1 || toks.length === 1) return renderRow(toks, 0);
+
+    const mSorted = [...mSet].filter((i) => i >= 0 && i < toks.length).sort((a, b) => a - b);
+    const mLo = mSorted.length ? mSorted[0] : 0;
+    const isContig = mSorted.length > 1 && (mSorted[mSorted.length - 1] - mLo === mSorted.length - 1) && mSorted.length <= 4;
+    const mHi = isContig ? mSorted[mSorted.length - 1] : mLo;
+    const before = toks.slice(0, mLo), mainW = toks.slice(mLo, mHi + 1), after = toks.slice(mHi + 1);
+
+    if ((!before.length && isOrphanTokList(after, false)) || (!after.length && isOrphanTokList(before, false))) {
+      return renderRow(toks, 0);
+    }
+    if (req >= 3 && before.length && after.length) {
+      if (isOrphanTokList(before, false) || isOrphanTokList(after, false) || toks.length <= 4) {
+        const [r1, r2] = splitTwoBalancedToks(toks, mLo, mHi);
+        return renderRow(r1, 0) + renderRow(r2, r1.length);
+      }
+      return renderRow(before, 0) + renderRow(mainW, mLo) + renderRow(after, mHi + 1);
+    }
+    if (req === 2) {
+      const [r1, r2] = splitTwoBalancedToks(toks, mLo, mHi);
+      return renderRow(r1, 0) + renderRow(r2, r1.length);
+    }
+    if (before.length) return renderRow(before, 0) + renderRow(mainW, mLo);
+    return renderRow(mainW, mLo) + renderRow(after, mHi + 1);
   }
 
   function renderCompositionStage(comp, refs) {

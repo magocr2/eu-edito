@@ -23,6 +23,7 @@ let appendVideoMode = false;
 let selectedStyle = 'classic';
 let selectedAlign = 'center';
 let selectedFx = 'auto';
+let draftFx = 'underline';
 let selectedLines = 3;
 let selectedRhythm = 'natural';
 let selectedResolution = '1080p';
@@ -105,6 +106,7 @@ function goToStep(step) {
   if (s === 4 && typeof syncSelectionUI === 'function') syncSelectionUI();
   if (s === 5 && typeof syncBrollMomentUI === 'function') syncBrollMomentUI();
   if (s === 6 && typeof updateProjectSummary === 'function') updateProjectSummary();
+  syncOverlay(false);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -186,31 +188,52 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   });
 
   const isBold = !!$('boldToggle')?.checked;
-  const activeFx = resolveActiveFx();
-  const fxCls = activeFx !== 'none' ? ` has-fx-${activeFx}` : '';
+  const activeCap = (activePreviewCaptionIdx >= 0 && currentCaptions[activePreviewCaptionIdx]) ? currentCaptions[activePreviewCaptionIdx] : null;
+  const modelDefFx = PV.STYLE_DEFAULTS[selectedStyle]?.fx || 'none';
+  const activeFx = (currentStep === 4 && draftFx) ? draftFx : modelDefFx;
+  const fxCls = modelDefFx !== 'none' ? ` has-fx-${modelDefFx}` : '';
   const modeCls = (lineMode === 1 ? ' is-one-line' : (lineMode === 2 ? ' is-two-line' : '')) + (isBold ? ' is-bold' : '') + fxCls + ` align-${selectedAlign}`;
   ov.className = 'live-overlay style-' + selectedStyle + modeCls;
 
   const upper = PV.STYLE_DEFAULTS[selectedStyle]?.upper ?? true;
-  if (activePreviewCaptionIdx >= 0 && currentCaptions[activePreviewCaptionIdx]) {
-    ov.innerHTML = PV.buildCaptionHtmlFromData(currentCaptions[activePreviewCaptionIdx], selectedStyle, upper);
+  if (activeCap) {
+    ov.innerHTML = PV.buildCaptionHtmlFromData(activeCap, selectedStyle, upper, lineMode);
   } else {
     ov.innerHTML = PV.EXAMPLES[selectedStyle] || PV.EXAMPLES.classic;
   }
 
   const gfxCfg = readGfxConfig();
   const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
-  ov.querySelectorAll('strong').forEach((mn, i) => {
-    if (i === 0) PV.injectGraphicEffect(mn, activeFx, gfxCfg, accentCol);
-  });
 
-  if (lineMode === 2 && ov.children.length === 3 && !ov.querySelector('.row-wrap')) {
-    const thirdTxt = ov.children[2].textContent.trim();
-    if (thirdTxt.split(/\s+/).length <= 1) ov.children[2].remove();
-    else {
-      const wrap = document.createElement('div'); wrap.className = 'row-wrap';
-      wrap.append(ov.children[1], ov.children[2]); ov.append(wrap);
+  // 1) Aplica efeitos individuais salvos APENAS nas palavras-alvo deste card
+  const capEffects = activeCap?.effects || [];
+  let hasInjectedCustom = false;
+  if (activeCap && capEffects.length) {
+    capEffects.forEach((ef) => {
+      const idxs = ef.fx_indices || [];
+      if (!idxs.length) return;
+      const targetEl = ov.querySelector(`[data-widx="${idxs[0]}"]`);
+      if (targetEl) {
+        hasInjectedCustom = true;
+        PV.injectGraphicEffect(targetEl, ef.fx, ef.gfx_cfg || gfxCfg, ef.accent_color || accentCol);
+      }
+    });
+  }
+  // 2) Se estiver na Etapa 4 testando um efeito na seleção atual, mostra prévia SÓ na palavra escolhida
+  if (currentStep === 4 && draftFx && draftFx !== 'none') {
+    const fxSel = typeof getFxSelection === 'function' ? getFxSelection() : null;
+    const w0 = fxSel?.wordIndices?.[0];
+    const targetNode = (w0 != null ? ov.querySelector(`[data-widx="${w0}"]`) : null) || ov.querySelector('strong') || ov.querySelector('small');
+    if (targetNode) {
+      hasInjectedCustom = true;
+      PV.injectGraphicEffect(targetNode, draftFx, gfxCfg, gfxCfg.color || accentCol);
     }
+  }
+  // 3) Caso contrário, aplica apenas o efeito nativo do modelo (se houver)
+  if (!hasInjectedCustom && modelDefFx !== 'none') {
+    ov.querySelectorAll('strong').forEach((mn, i) => {
+      if (i === 0) PV.injectGraphicEffect(mn, modelDefFx, gfxCfg, accentCol);
+    });
   }
 
   ov.style.top = ($('posY')?.value || 74) + '%';
@@ -227,7 +250,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   const frame = $('previewWrap');
   if (frame && frame.clientWidth) {
     const natW = ov.scrollWidth;
-    if (natW > frame.clientWidth * 0.90 && natW > 0) ov.style.setProperty('--cap-fit', Math.max(0.54, (frame.clientWidth * 0.90) / natW).toFixed(3));
+    if (natW > frame.clientWidth * 0.90 && natW > 0) ov.style.setProperty('--cap-fit', Math.max(0.36, (frame.clientWidth * 0.90) / natW).toFixed(3));
   }
 
   const fc = $('fontSelect')?.value || '';
@@ -309,8 +332,9 @@ $('alignGrid')?.querySelectorAll('.res-pill').forEach((btn) => {
 $('highlightFxGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
   btn.addEventListener('click', () => {
     $('highlightFxGrid').querySelectorAll('.style-pill').forEach((b) => b.classList.remove('is-active'));
-    btn.classList.add('is-active'); selectedFx = btn.dataset.fx || 'auto';
-    syncOverlay(true); markDirtyAfterRender();
+    btn.classList.add('is-active');
+    draftFx = btn.dataset.fx || 'underline';
+    syncOverlay(true);
   });
 });
 
@@ -1491,7 +1515,7 @@ function buildRenderPayload() {
     anim_dur: Number($('animDur')?.value || 0.28),
     anim_intensity: Number($('animIntensity')?.value || 1.0),
     caption_bold: !!$('boldToggle')?.checked,
-    highlight_fx: selectedFx, gfx_cfg: readGfxConfig(),
+    highlight_fx: 'auto', gfx_cfg: readGfxConfig(),
     cine_mode: 'off', cine_intensity: 0, cine_trans_dur: 0.26,
     cine_hold_pad: 0.12, cine_scale: 100, cine_color: '#FFFFFF', cine_bold: false, cine_glow: false,
     main_font: $('fontSelect')?.value || '', small_font: $('smallFontSelect')?.value || '',
@@ -1675,13 +1699,13 @@ function renderTranscriptPicker(containerId, mode) {
     if (cap.cut) return;
     const card = document.createElement('div');
     const isCardPicked = targetObj ? targetObj.cardIdx === cIdx : (activePreviewCaptionIdx === cIdx);
-    card.className = 'tx-picker-card' + (isCardPicked ? ' is-active' : '');
-    const head = document.createElement('div'); head.className = 'tx-picker-head';
-    head.innerHTML = `<span>#${cIdx + 1} · ${fmtMMSS(cap.s)}–${fmtMMSS(cap.e)}</span>`;
-    const play = document.createElement('button'); play.type = 'button'; play.className = 'mini-pill-btn'; play.textContent = '▶';
+    card.className = 'script-line' + (isCardPicked ? ' is-active' : '');
+    const head = document.createElement('div'); head.className = 'script-line-meta';
+    head.innerHTML = `<span><b>Fala ${cIdx + 1}</b> · ${fmtMMSS(cap.s)}–${fmtMMSS(cap.e)}</span>`;
+    const play = document.createElement('button'); play.type = 'button'; play.className = 'mini-pill-btn'; play.textContent = '▶ Ouvir';
     play.addEventListener('click', () => focusCaptionCard(cIdx, true));
     head.append(play);
-    const wRow = document.createElement('div'); wRow.className = 'tx-picker-words';
+    const wRow = document.createElement('div'); wRow.className = 'script-line-words';
     const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
     const hlSet = new Set(cap.main_indices || []);
     const pickedSet = new Set((targetObj && targetObj.cardIdx === cIdx) ? targetObj.wordIndices : []);
@@ -1825,8 +1849,8 @@ function renderAppliedEffectsList() {
 $('applyCardFxBtn')?.addEventListener('click', () => {
   const sel = getFxSelection();
   if (!sel || !currentCaptions[sel.cardIdx]) { flash('Transcreva o vídeo na Etapa 2 primeiro.'); return; }
-  const fx = resolveActiveFx();
-  if (!fx || fx === 'none') { flash('Escolha um efeito gráfico na biblioteca acima.'); return; }
+  const fx = draftFx;
+  if (!fx || fx === 'none') { flash('Escolha um efeito gráfico na lista acima.'); return; }
   const cap = currentCaptions[sel.cardIdx];
   const cfg = readGfxConfig();
   cap.effects = cap.effects || [];
