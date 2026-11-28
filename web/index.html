@@ -621,9 +621,11 @@
                 <div class="row-2" id="posAspectRow">
                   <label class="field"><span>Proporção</span>
                     <select id="posAspectSel">
+                      <option value="original">Proporção Original</option>
                       <option value="16/9">Horizontal (16:9)</option>
                       <option value="4/3">Retrato Largo (4:3)</option>
                       <option value="1/1">Quadrado (1:1)</option>
+                      <option value="4/5">Retrato Feed (4:5)</option>
                       <option value="9/16">Vertical (9:16)</option>
                     </select>
                   </label>
@@ -660,6 +662,49 @@
             <div class="pos-studio-foot">
               <button type="button" id="posSmartSafeBtn" class="secondary-btn">✨ Posição segura</button>
               <button type="button" id="confirmBrollPosBtn" class="primary-btn pos-confirm-btn">✓ CONFIRMAR B-ROLL</button>
+            </div>
+            <!-- Enquadramento Interno (independente da posição na tela) -->
+            <div id="brollCropBox" class="props-panel" style="border-color:rgba(56,189,248,0.35)">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
+                <strong style="font-size:11.5px;color:#7dd3fc">🔍 Enquadramento Interno</strong>
+                <div style="display:flex;gap:4px">
+                  <button type="button" id="dragModeWindowBtn" class="mini-pill-btn is-active" style="font-size:10px">✋ Mover Janela</button>
+                  <button type="button" id="dragModeCropBtn" class="mini-pill-btn" style="font-size:10px">🖼️ Enquadrar Foto/Vídeo</button>
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px">
+                <button type="button" class="mini-pill-btn" data-crop-preset="cover">Preencher quadro</button>
+                <button type="button" class="mini-pill-btn" data-crop-preset="contain">Mostrar inteira</button>
+                <button type="button" class="mini-pill-btn" data-crop-preset="center">Centralizar</button>
+                <button type="button" class="mini-pill-btn" data-crop-preset="reset">↺ Restaurar</button>
+              </div>
+              <div class="row-2">
+                <label class="field"><span>Zoom interno (<em id="cropZoomVal">1.0x</em>)</span>
+                  <input type="range" id="cropZoomRange" min="1.0" max="3.0" step="0.05" value="1.0">
+                </label>
+                <label class="field"><span>Modo ajuste</span>
+                  <select id="cropFitSel">
+                    <option value="cover">Preencher (recorte ajustável)</option>
+                    <option value="contain">Mostrar arquivo inteiro</option>
+                  </select>
+                </label>
+              </div>
+              <div class="row-2" style="margin-top:6px">
+                <label class="field"><span>Enquadrar X (<em id="cropXVal">50%</em>)</span>
+                  <input type="range" id="cropXRange" min="0" max="100" step="1" value="50">
+                </label>
+                <label class="field"><span>Enquadrar Y (<em id="cropYVal">50%</em>)</span>
+                  <input type="range" id="cropYRange" min="0" max="100" step="1" value="50">
+                </label>
+              </div>
+              <div id="brollVideoTrimRow" class="row-2" style="margin-top:6px" hidden>
+                <label class="field"><span>Início no vídeo orig. (s)</span>
+                  <input type="number" id="brollSrcStart" min="0" step="0.5" value="0">
+                </label>
+                <label class="field"><span>Fim no vídeo orig. (s)</span>
+                  <input type="number" id="brollSrcEnd" min="0" step="0.5" placeholder="Auto">
+                </label>
+              </div>
             </div>
             <button type="button" id="cancelBrollDraftBtn" class="secondary-btn" style="padding:8px;font-size:12px">✕ Descartar rascunho</button>
           </section>

@@ -1159,8 +1159,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     events = []
     req_lines = 1 if cfg.get("force_single_line") else int(caption_lines or 3)
     s_pil = m_pil = None
-    s_line_h = float(s_size) * 0.92
-    m_line_h = float(m_size) * 0.92
+    s_line_h = float(s_size) * 0.74
+    m_line_h = float(m_size) * 0.78
     try:
         from PIL import ImageFont
         s_fp = FONTS_DIR / cfg["small_file"]
@@ -1168,11 +1168,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if s_fp.exists():
             s_pil = ImageFont.truetype(str(s_fp), s_size)
             sa, sd = s_pil.getmetrics()
-            s_line_h = max(float(s_size) * 0.85, float(sa + sd) * 0.88)
+            s_line_h = min(float(s_size) * 0.80, max(float(s_size) * 0.68, float(sa) * 0.78))
         if m_fp.exists():
             m_pil = ImageFont.truetype(str(m_fp), m_size)
             ma_m, md_m = m_pil.getmetrics()
-            m_line_h = max(float(m_size) * 0.85, float(ma_m + md_m) * 0.88)
+            m_line_h = min(float(m_size) * 0.84, max(float(m_size) * 0.72, float(ma_m) * 0.80))
     except Exception:
         s_pil = m_pil = None
 
@@ -1194,14 +1194,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         return s_line_h
 
     def _stack_rows_y(row_heights, base_y, fx_pad_px=0):
-        """Distribute 1/2/3 lines symmetrically around base_y using real Pillow glyph heights."""
+        """Distribute 1/2/3 lines in a tight, compact editorial block around base_y."""
         if not row_heights:
             return []
         if len(row_heights) == 1:
             clamped = max(int(height * 0.10), min(int(height * 0.89), int(base_y)))
             return [clamped]
-        max_h = max(row_heights)
-        gap_px = max(6.0, max_h * 0.20 * line_mult) + fx_pad_px * 0.65
+        min_h = min(row_heights)
+        gap_px = max(2.0, min_h * 0.12 * line_mult) + fx_pad_px * 0.30
+        if line_mult < 1.0:
+            gap_px *= line_mult
         total_h = sum(row_heights) + gap_px * (len(row_heights) - 1)
         top_edge = base_y - total_h / 2.0
         min_top, max_bot = height * 0.08, height * 0.90
@@ -1433,19 +1435,48 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         fg_text = _join_row(fg_chunks, _inline_switch(False, is_glow=False, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=row_fx)) if (has_main and not solo_main) else " ".join(fg_chunks)
         events.append(f"Dialogue: {layer_id},{t0s},{t1s},{style_name},,0,0,0,,{{\\an{an_code}{motion}\\blur0.7}}{fg_text}")
 
-    def _split_two_balanced(tokens, m_idx):
+    _CONNECTORS_PT = {
+        "a", "o", "e", "de", "da", "do", "em", "um", "uma", "uns", "umas",
+        "no", "na", "nos", "nas", "os", "as", "ao", "aos", "ou", "se", "que",
+        "por", "com", "sem", "pra", "pro", "para", "dos", "das", "num", "numa",
+        "é", "à", "às", "já", "só", "eu", "tu", "ele", "ela", "nós", "se", "me", "te",
+    }
+
+    def _is_orphan_group(toks, has_highlight=False):
+        if has_highlight or len(toks) != 1:
+            return False
+        clean = re.sub(r"[^\w\u00e0-\u00fa\u00c0-\u00da]", "", toks[0]["w"]).lower()
+        return len(clean) <= 3 or clean in _CONNECTORS_PT
+
+    def _split_two_balanced(tokens, m_idx, m_lo=None, m_hi=None):
         n = len(tokens)
-        best_k = max(1, min(n - 1, (m_idx + 1) if m_idx < n - 1 else n - 1))
+        if n <= 1:
+            return tokens, []
+        lo = m_idx if m_lo is None else m_lo
+        hi = m_idx if m_hi is None else m_hi
+        best_k = max(1, min(n - 1, (hi + 1) if hi < n - 1 else lo))
         best_cost = 1e9
         for k in range(1, n):
             r1, r2 = tokens[:k], tokens[k:]
-            cost = abs(sum(len(t["w"]) for t in r1) - sum(len(t["w"]) for t in r2))
-            if len(r1) == 1 and m_idx != 0:
-                cost += 30
-            if len(r2) == 1 and m_idx != k:
-                cost += 30
-            if k == m_idx or k == m_idx + 1:
-                cost -= 2
+            w1 = sum(_measure(t["w"], is_main=(lo <= i <= hi)) for i, t in enumerate(r1))
+            w2 = sum(_measure(t["w"], is_main=(lo <= (k + i) <= hi)) for i, t in enumerate(r2))
+            cost = abs(w1 - w2) / max(1.0, float(s_size))
+            r1_has_hl = any(lo <= i <= hi for i in range(k))
+            r2_has_hl = any(lo <= i <= hi for i in range(k, n))
+            if _is_orphan_group(r1, r1_has_hl):
+                cost += 220
+            elif len(r1) == 1 and not r1_has_hl:
+                cost += 45
+            if _is_orphan_group(r2, r2_has_hl):
+                cost += 220
+            elif len(r2) == 1 and not r2_has_hl:
+                cost += 45
+            # Never split inside a contiguous highlighted expression
+            if lo < k <= hi:
+                cost += 160
+            # Prefer Pattern A (highlight bottom) or Pattern B (highlight top)
+            if k == lo or k == hi + 1:
+                cost -= 18
             if cost < best_cost:
                 best_cost, best_k = cost, k
         return tokens[:best_k], tokens[best_k:]
@@ -1561,15 +1592,21 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         m_hi = m_sorted[-1] if is_contig else m_lo
         before, main_w, after = words[:m_lo], words[m_lo:m_hi + 1], words[m_hi + 1:]
 
+        # Never leave a lone short connector/article on a second line when total phrase is 2-3 words
+        if (not before and _is_orphan_group(after, False)) or (not after and _is_orphan_group(before, False)):
+            [ry] = _stack_rows_y([_row_visual_h(words, m_set_all, int(m_size * 0.92))], pos_y, fx_extra)
+            _emit_mixed_line(words, pos_x, ry, cap_s, cap_e, t0s, t1s, main_local_set=m_set_all, inline_main_scale=0.92, row_fx=cap_fx, cine_local_set=cine_set_all, fx_local_set=fx_set_all, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(words)))
+            continue
+
         if eff_req_lines >= 3 and before and after:
-            orphan_before = (len(before) == 1 and len(before[0]["w"]) <= 4 and len(after) >= 2)
-            orphan_after = (len(after) == 1 and len(after[0]["w"]) <= 4 and len(before) >= 2)
-            if orphan_before or orphan_after:
-                r1, r2 = _split_two_balanced(words, main_idx)
+            orphan_before = _is_orphan_group(before, False)
+            orphan_after = _is_orphan_group(after, False)
+            if orphan_before or orphan_after or len(words) <= 4:
+                r1, r2 = _split_two_balanced(words, main_idx, m_lo, m_hi)
                 m1, m2 = {i for i in m_set_all if i < len(r1)}, {i - len(r1) for i in m_set_all if i >= len(r1)}
                 c1, c2 = {i for i in cine_set_all if i < len(r1)}, {i - len(r1) for i in cine_set_all if i >= len(r1)}
                 f1, f2 = {i for i in fx_set_all if i < len(r1)}, {i - len(r1) for i in fx_set_all if i >= len(r1)}
-                s1, s2 = (0.92 if m1 else 1.0), (0.92 if m2 else 1.0)
+                s1, s2 = (0.94 if m1 else 1.0), (0.94 if m2 else 1.0)
                 ys = _stack_rows_y([_row_visual_h(r1, m1, int(m_size * s1)), _row_visual_h(r2, m2, int(m_size * s2))], pos_y, fx_extra)
                 _emit_mixed_line(r1, pos_x, ys[0], cap_s, cap_e, t0s, t1s, main_local_set=m1, inline_main_scale=s1, row_fx=cap_fx, cine_local_set=c1, fx_local_set=f1, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(r1)))
                 _emit_mixed_line(r2, pos_x, ys[1], cap_s, cap_e, t0s, t1s, main_local_set=m2, inline_main_scale=s2, row_fx=cap_fx, cine_local_set=c2, fx_local_set=f2, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(len(r1), len(r2)))
@@ -1585,7 +1622,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 _emit_mixed_line(main_w, pos_x, ys[1], cap_s, cap_e, t0s, t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_lo, len(main_w)))
                 _emit_mixed_line(after, pos_x, ys[2], cap_s, cap_e, t0s, t1s, main_local_set=ma, inline_main_scale=0.94 if ma else 1.0, row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_hi + 1, len(after)))
         elif eff_req_lines == 2:
-            r1, r2 = _split_two_balanced(words, main_idx)
+            r1, r2 = _split_two_balanced(words, main_idx, m_lo, m_hi)
             m1, m2 = {i for i in m_set_all if i < len(r1)}, {i - len(r1) for i in m_set_all if i >= len(r1)}
             c1, c2 = {i for i in cine_set_all if i < len(r1)}, {i - len(r1) for i in cine_set_all if i >= len(r1)}
             f1, f2 = {i for i in fx_set_all if i < len(r1)}, {i - len(r1) for i in fx_set_all if i >= len(r1)}
@@ -1778,18 +1815,53 @@ def render_video(
         next_in_idx += 1
         extra_inputs += ["-loop", "1", "-i", str(bmask_png)]
 
-    def _aspect_h_ratio(mode: str) -> float:
+    def _aspect_h_ratio(mode: str, media_path=None) -> float:
         m = (mode or "16/9").strip().lower()
+        if m == "original" and media_path:
+            try:
+                p = Path(media_path)
+                if p.suffix.lower() in IMG_EXTS:
+                    from PIL import Image
+                    with Image.open(p) as im:
+                        if im.width > 0 and im.height > 0:
+                            return float(im.height) / float(im.width)
+                else:
+                    vi = probe_video(p)
+                    if vi.get("width", 0) > 0 and vi.get("height", 0) > 0:
+                        return float(vi["height"]) / float(vi["width"])
+            except Exception:
+                pass
         return {
             "landscape": 9.0 / 16.0,
             "16/9": 9.0 / 16.0,
             "4/3": 0.75,
+            "4/5": 1.25,
             "square": 1.0,
             "1/1": 1.0,
             "portrait": 1.45,
             "9/16": 16.0 / 9.0,
             "vertical": 16.0 / 9.0,
         }.get(m, 9.0 / 16.0)
+
+    def _build_framing_filter(bw: int, bh: int, cfg_obj: dict) -> str:
+        fit_m = str(cfg_obj.get("fit_mode") or "cover").lower()
+        cz = max(1.0, min(3.0, float(cfg_obj.get("crop_zoom") or 1.0)))
+        cx_f = max(0.0, min(1.0, float(cfg_obj.get("crop_x") if cfg_obj.get("crop_x") is not None else 50.0) / 100.0))
+        cy_f = max(0.0, min(1.0, float(cfg_obj.get("crop_y") if cfg_obj.get("crop_y") is not None else 50.0) / 100.0))
+        sw = max(bw, int(round(bw * cz)))
+        sh = max(bh, int(round(bh * cz)))
+        sw -= sw % 2
+        sh -= sh % 2
+        if fit_m == "contain":
+            return (
+                f"scale={sw}:{sh}:force_original_aspect_ratio=decrease:flags={scale_flags},"
+                f"pad={sw}:{sh}:(ow-iw)/2:(oh-ih)/2:color=#00000000,"
+                f"crop={bw}:{bh}:x='(iw-{bw})*{cx_f:.4f}':y='(ih-{bh})*{cy_f:.4f}',format=rgba"
+            )
+        return (
+            f"scale={sw}:{sh}:force_original_aspect_ratio=increase:flags={scale_flags},"
+            f"crop={bw}:{bh}:x='(iw-{bw})*{cx_f:.4f}':y='(ih-{bh})*{cy_f:.4f}',format=rgba"
+        )
 
     def _safe_xy_expr(x_pct: float, y_pct: float, margin_pct: float = 4.0):
         mx = int(round(w_even * max(0.0, min(18.0, float(margin_pct))) / 100.0))
@@ -1973,7 +2045,7 @@ def render_video(
             if lay == "custom":
                 sc_p = max(16.0, min(92.0, float(b_cfg.get("scale") if b_cfg.get("scale") is not None else 42.0))) / 100.0
                 bw = max(120, int(w_even * sc_p))
-                bh = max(96, int(bw * _aspect_h_ratio(b_cfg.get("aspect") or "16/9")))
+                bh = max(96, int(bw * _aspect_h_ratio(b_cfg.get("aspect") or "16/9", b_cfg.get("path"))))
                 rad = max(0, min(60, int(b_cfg.get("radius") if b_cfg.get("radius") is not None else 22)))
                 marg = float(b_cfg.get("margin") if b_cfg.get("margin") is not None else 4.0)
                 b_rot = max(-30.0, min(30.0, float(b_cfg.get("rotation") or 0.0)))
@@ -1996,9 +2068,10 @@ def render_video(
             bh -= bh % 2
             rad_expr = f"{b_rot * 3.14159265 / 180.0:.5f}"
             rot_f = f",rotate={rad_expr}:c=none:ow='rotw({rad_expr})':oh='roth({rad_expr})'" if abs(b_rot) > 0.25 else ""
+            src_st = max(0.0, float(b_cfg.get("src_start") or 0.0))
             fc_parts.append(
-                f"[{b_idx}:v]trim=start=0:end={b_dur:.3f},setpts=PTS-STARTPTS,"
-                f"scale={bw}:{bh}:force_original_aspect_ratio=increase:flags={scale_flags},crop={bw}:{bh},format=rgba[vbr_{bi}]"
+                f"[{b_idx}:v]trim=start={src_st:.3f}:end={src_st + b_dur:.3f},setpts=PTS-STARTPTS,"
+                f"{_build_framing_filter(bw, bh, b_cfg)}[vbr_{bi}]"
             )
             if rad > 0:
                 rmask = ensure_rounded_mask(Path(out_path).parent / f"rmask_{bw}x{bh}_r{rad}.png", bw, bh, radius=rad)

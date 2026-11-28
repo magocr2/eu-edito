@@ -346,8 +346,8 @@
       const sh = (Number(comp.shadow) ?? 60) / 100;
       brollLayer.style.boxShadow = `0 12px 28px rgba(0,0,0,${(0.75 * sh).toFixed(2)})`;
       brollLayer.hidden = false;
-      if (m0.isImage) { brollVid.hidden = true; brollVid.pause?.(); brollImg.src = m0.previewUrl; brollImg.hidden = false; }
-      else { brollImg.hidden = true; brollVid.src = m0.previewUrl; brollVid.hidden = false; brollVid.currentTime = 0; brollVid.play?.().catch(() => {}); }
+      if (m0.isImage) { brollVid.hidden = true; brollVid.pause?.(); brollImg.src = m0.previewUrl; brollImg.hidden = false; applyInternalFraming(brollImg, comp); }
+      else { brollImg.hidden = true; brollVid.src = m0.previewUrl; brollVid.hidden = false; brollVid.currentTime = Number(comp.src_start || 0); brollVid.play?.().catch(() => {}); applyInternalFraming(brollVid, comp); }
       animateElementInOut(brollLayer, comp.anim_in || 'scale-in', comp.anim_out || 'fade-out', dur, inten);
       return;
     }
@@ -398,29 +398,45 @@
     }
   }
 
-  function aspectHRatio(aspect) {
+  function aspectHRatio(aspect, natHRatio) {
     const a = String(aspect || '16/9').toLowerCase();
+    if (a === 'original' && Number.isFinite(natHRatio) && natHRatio > 0) return natHRatio;
     if (a === '4/3') return 0.75;
     if (a === '1/1' || a === 'square') return 1.0;
+    if (a === '4/5') return 1.25;
     if (a === '9/16' || a === 'vertical') return 16 / 9;
     if (a === 'portrait') return 1.45;
     return 9 / 16;
   }
 
-  function aspectRatioCSS(aspect) {
+  function aspectRatioCSS(aspect, natAspectCss) {
     const a = String(aspect || '16/9').toLowerCase();
+    if (a === 'original' && natAspectCss) return natAspectCss;
     if (a === '4/3') return '4 / 3';
     if (a === '1/1' || a === 'square') return '1 / 1';
+    if (a === '4/5') return '4 / 5';
     if (a === '9/16' || a === 'vertical') return '9 / 16';
     if (a === 'portrait') return '2 / 3';
     return '16 / 9';
+  }
+
+  function applyInternalFraming(mediaEl, item) {
+    if (!mediaEl || !item) return;
+    const fit = item.fit_mode === 'contain' ? 'contain' : 'cover';
+    const cz = Math.max(1.0, Math.min(3.0, Number(item.crop_zoom) || 1.0));
+    const cx = Math.max(0, Math.min(100, Number(item.crop_x ?? 50)));
+    const cy = Math.max(0, Math.min(100, Number(item.crop_y ?? 50)));
+    mediaEl.style.objectFit = fit;
+    mediaEl.style.objectPosition = `${cx}% ${cy}%`;
+    mediaEl.style.transformOrigin = `${cx}% ${cy}%`;
+    mediaEl.style.transform = cz > 1.01 ? `scale(${cz.toFixed(3)})` : '';
   }
 
   function computeBoxCss(wrapEl, item, intrinsicHRatio) {
     const wrapW = Math.max(120, wrapEl?.clientWidth || 208);
     const wrapH = Math.max(160, wrapEl?.clientHeight || 370);
     const wPct = Math.max(16, Math.min(92, Number(item?.scale ?? 42)));
-    const hRatio = Number.isFinite(intrinsicHRatio) && intrinsicHRatio > 0 ? intrinsicHRatio : aspectHRatio(item?.aspect);
+    const hRatio = Number.isFinite(intrinsicHRatio) && intrinsicHRatio > 0 ? intrinsicHRatio : aspectHRatio(item?.aspect, item?.natHRatio);
     const hPct = Math.min(90, wPct * hRatio * (wrapW / wrapH));
     const marginPct = Math.max(0, Math.min(18, Number(item?.margin ?? 4)));
     const xPct = Math.max(0, Math.min(100, Number(item?.x ?? 8)));
@@ -428,7 +444,7 @@
     const rotDeg = Math.max(-30, Math.min(30, Number(item?.rotation ?? 0)));
     const leftPct = marginPct + Math.max(0, 100 - wPct - 2 * marginPct) * (xPct / 100);
     const topPct = marginPct + Math.max(0, 100 - hPct - 2 * marginPct) * (yPct / 100);
-    return { leftPct, topPct, widthPct: wPct, heightPct: hPct, marginPct, aspectCss: aspectRatioCSS(item?.aspect), rotDeg };
+    return { leftPct, topPct, widthPct: wPct, heightPct: hPct, marginPct, aspectCss: aspectRatioCSS(item?.aspect, item?.natAspectCss), rotDeg };
   }
 
   async function detectVideoFaceZone(videoEl) {
@@ -524,7 +540,7 @@
   global.EuEditoPreview = {
     EXAMPLES, STYLE_DEFAULTS, FONT_CSS_MAP,
     animateElementInOut, triggerCinematicDim, injectGraphicEffect,
-    buildCaptionHtmlFromData, renderCompositionStage,
+    buildCaptionHtmlFromData, renderCompositionStage, applyInternalFraming,
     computeBoxCss, aspectRatioCSS, detectVideoFaceZone, computeOverlapWarnings, pickSmartSafeSlot,
   };
 })(window);

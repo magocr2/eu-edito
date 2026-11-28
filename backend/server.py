@@ -355,6 +355,12 @@ def _run_render_pipeline(job_id, opts):
                 "radius": b_obj.get("radius"),
                 "anim_in": b_obj.get("anim_in"),
                 "anim_out": b_obj.get("anim_out"),
+                "fit_mode": b_obj.get("fit_mode", "cover"),
+                "crop_zoom": b_obj.get("crop_zoom", 1.0),
+                "crop_x": b_obj.get("crop_x", 50),
+                "crop_y": b_obj.get("crop_y", 50),
+                "src_start": b_obj.get("src_start", 0),
+                "src_end": b_obj.get("src_end", ""),
             }
 
         broll_items = []

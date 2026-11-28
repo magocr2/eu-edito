@@ -33,6 +33,7 @@ let activePreviewCompIdx = -1;
 let activePreviewBrollIdx = -1;
 let activePreviewCardIdx = -1;
 let activePosTarget = null; // { kind: 'broll'|'comp'|'card', idx: number }
+let brollDragMode = 'window'; // 'window' | 'crop'
 let detectedFaceZone = { x: 24, y: 12, w: 52, h: 42, detected: false };
 let activePreviewCaptionIdx = -1;
 let pendingCompUploadIdx = -1;
@@ -205,7 +206,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   ov.style.setProperty('--text-col', $('textColor')?.value || '#FFFFFF');
   ov.style.setProperty('--cap-ls', ($('letterSpacing')?.value || 0) + 'px');
   ov.style.setProperty('--cap-ws', Math.round((wSp - 1.0) * 8) + 'px');
-  ov.style.setProperty('--cap-line-gap', Math.max(0, Math.round((Number($('lineSpacing')?.value || 1) - 1) * 14 + 2)) + 'px');
+  ov.style.setProperty('--cap-line-gap', Math.max(0, Math.round((Number($('lineSpacing')?.value || 1) - 1) * 10)) + 'px');
   ov.style.setProperty('--cap-shad', ($('shadowVal')?.value || 2) + 'px');
   ov.style.removeProperty('--cap-fit');
 
@@ -468,6 +469,22 @@ function updatePosStudioUI() {
   if ($('posMarginRange')) { $('posMarginRange').value = mg; $('posMarginVal').textContent = mg + '%'; }
   if ($('posRotRange')) { $('posRotRange').value = rot; $('posRotVal').textContent = rot + '°'; }
   if ($('posRadiusRange')) { $('posRadiusRange').value = rad; $('posRadiusVal').textContent = rad + 'px'; }
+  // Enquadramento Interno
+  const cz = Number(item.crop_zoom ?? 1.0);
+  const cx = Math.round(Number(item.crop_x ?? 50));
+  const cy = Math.round(Number(item.crop_y ?? 50));
+  const fit = item.fit_mode === 'contain' ? 'contain' : 'cover';
+  if ($('cropZoomRange')) { $('cropZoomRange').value = cz; $('cropZoomVal').textContent = cz.toFixed(2).replace(/\.00$/, '.0') + 'x'; }
+  if ($('cropFitSel')) $('cropFitSel').value = fit;
+  if ($('cropXRange')) { $('cropXRange').value = cx; $('cropXVal').textContent = cx + '%'; }
+  if ($('cropYRange')) { $('cropYRange').value = cy; $('cropYVal').textContent = cy + '%'; }
+  if ($('brollCropBox')) $('brollCropBox').hidden = !isAspectItem;
+  const isVidBroll = (kind === 'broll' && !item.isImage) || (kind === 'comp' && item.type === 'floating-media' && item.media?.[0] && !item.media[0].isImage);
+  if ($('brollVideoTrimRow')) $('brollVideoTrimRow').hidden = !isVidBroll;
+  if (isVidBroll) {
+    if ($('brollSrcStart')) $('brollSrcStart').value = item.src_start ?? 0;
+    if ($('brollSrcEnd')) $('brollSrcEnd').value = item.src_end ?? '';
+  }
   $('posGrid9')?.querySelectorAll('button').forEach((btn) => {
     btn.classList.toggle('is-active', Math.abs(Number(btn.dataset.ax) - x) <= 6 && Math.abs(Number(btn.dataset.ay) - y) <= 6);
   });
@@ -678,8 +695,15 @@ function previewBrollInStage(idx, editable = false) {
   const canEdit = editable && !b.confirmed && !['top', 'bottom', 'full'].includes(b.layout);
   bl.classList.toggle('is-editable', canEdit);
   const rh = bl.querySelector('.pv-resize-handle'); if (rh) rh.hidden = !canEdit;
-  if (b.isImage) { $('pvBrollVid').hidden = true; $('pvBrollImg').src = b.previewUrl; $('pvBrollImg').hidden = false; }
-  else { $('pvBrollImg').hidden = true; $('pvBrollVid').src = b.previewUrl; $('pvBrollVid').hidden = false; $('pvBrollVid').play?.().catch(() => {}); }
+  if (b.isImage) {
+    $('pvBrollVid').hidden = true; $('pvBrollImg').src = b.previewUrl; $('pvBrollImg').hidden = false;
+    PV.applyInternalFraming($('pvBrollImg'), b);
+  } else {
+    $('pvBrollImg').hidden = true; $('pvBrollVid').src = b.previewUrl; $('pvBrollVid').hidden = false;
+    if (b.src_start != null && !isNaN(Number(b.src_start))) { try { $('pvBrollVid').currentTime = Number(b.src_start); } catch {} }
+    $('pvBrollVid').play?.().catch(() => {});
+    PV.applyInternalFraming($('pvBrollVid'), b);
+  }
   if ($('clearPreviewMediaBtn')) $('clearPreviewMediaBtn').hidden = false;
   syncGuidesAndOverlap();
 }
@@ -814,6 +838,31 @@ $('cardFile')?.addEventListener('change', async (e) => {
     const slot = PV.pickSmartSafeSlot($('previewWrap'), getAllPlacedBoxes(activePosTarget), detectedFaceZone, Number($('posY')?.value || 74), it);
     it.x = slot.x; it.y = slot.y;
   }));
+  $('cropZoomRange')?.addEventListener('input', () => applyChange((it) => { it.crop_zoom = Number($('cropZoomRange').value); }));
+  $('cropFitSel')?.addEventListener('change', () => applyChange((it) => { it.fit_mode = $('cropFitSel').value; }));
+  $('cropXRange')?.addEventListener('input', () => applyChange((it) => { it.crop_x = Number($('cropXRange').value); }));
+  $('cropYRange')?.addEventListener('input', () => applyChange((it) => { it.crop_y = Number($('cropYRange').value); }));
+  $('brollSrcStart')?.addEventListener('input', () => applyChange((it) => { it.src_start = Number($('brollSrcStart').value || 0); }));
+  $('brollSrcEnd')?.addEventListener('input', () => applyChange((it) => { it.src_end = $('brollSrcEnd').value === '' ? '' : Number($('brollSrcEnd').value); }));
+  document.querySelectorAll('[data-crop-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.cropPreset;
+      applyChange((it) => {
+        if (p === 'cover') { it.fit_mode = 'cover'; }
+        else if (p === 'contain') { it.fit_mode = 'contain'; it.crop_zoom = 1.0; it.crop_x = 50; it.crop_y = 50; }
+        else if (p === 'center') { it.crop_x = 50; it.crop_y = 50; }
+        else if (p === 'reset') { it.fit_mode = 'cover'; it.crop_zoom = 1.0; it.crop_x = 50; it.crop_y = 50; }
+      });
+    });
+  });
+  $('dragModeWindowBtn')?.addEventListener('click', () => {
+    brollDragMode = 'window';
+    $('dragModeWindowBtn').classList.add('is-active'); $('dragModeCropBtn')?.classList.remove('is-active');
+  });
+  $('dragModeCropBtn')?.addEventListener('click', () => {
+    brollDragMode = 'crop';
+    $('dragModeCropBtn').classList.add('is-active'); $('dragModeWindowBtn')?.classList.remove('is-active');
+  });
   $('brollInternalDesc')?.addEventListener('input', () => {
     const it = getPosItemByTarget(activePosTarget); if (!it) return;
     it.internal_desc = $('brollInternalDesc').value;
@@ -862,6 +911,7 @@ $('cardFile')?.addEventListener('change', async (e) => {
     dragMode = e.target.closest('.pv-resize-handle') ? 'resize' : 'move';
     sx = e.clientX; sy = e.clientY;
     startX = Number(item.x ?? 8); startY = Number(item.y ?? 10); startSc = Number(item.scale ?? 42);
+    item._startCX = Number(item.crop_x ?? 50); item._startCY = Number(item.crop_y ?? 50);
   };
   $('pvBrollLayer')?.addEventListener('pointerdown', onDown);
   $('pvCardStage')?.addEventListener('pointerdown', onDown);
@@ -873,6 +923,9 @@ $('cardFile')?.addEventListener('change', async (e) => {
     const dx = e.clientX - sx, dy = e.clientY - sy;
     if (dragMode === 'resize') {
       item.scale = Math.round(Math.max(18, Math.min(88, startSc + ((dx + dy * 0.5) / Math.max(120, r.width)) * 100)));
+    } else if (brollDragMode === 'crop' && (activePosTarget?.kind === 'broll' || (activePosTarget?.kind === 'comp' && item.type === 'floating-media'))) {
+      item.crop_x = Math.round(Math.max(0, Math.min(100, (item._startCX ?? 50) - (dx / 120) * 100)));
+      item.crop_y = Math.round(Math.max(0, Math.min(100, (item._startCY ?? 50) - (dy / 120) * 100)));
     } else {
       const box = PV.computeBoxCss(wrap, item);
       const spanX = Math.max(12, 100 - box.widthPct - 2 * box.marginPct);
@@ -1459,103 +1512,27 @@ function renderCaptionEditor(captions) {
     }
     renderChipsAndSummary();
 
-    // Painel expansível "ADICIONAR ELEMENTOS" dentro do card
+    // Atalhos limpos para aplicar Efeito (Etapa 4) ou B-roll (Etapa 5) usando esta seleção
     const elPanel = document.createElement('div'); elPanel.className = 'cap-add-elements-box'; elPanel.hidden = true;
     elPanel.innerHTML = `
-      <div class="cap-el-tabs">
-        <button type="button" class="cap-el-tab is-active" data-tab="cap">💬 Legenda</button>
-        <button type="button" class="cap-el-tab" data-tab="fx">✏️ Efeitos</button>
-        <button type="button" class="cap-el-tab" data-tab="broll">🎞️ B-roll</button>
-      </div>
-      <div class="cap-el-pane" data-pane="cap">
-        <div class="row-2">
-          <label class="field"><span>Modelo do bloco</span>
-            <select data-k="style_id">
-              <option value="">Herdar global</option>
-              <option value="classic">Impacto Bold</option>
-              <option value="editorial-serif">Editorial Serif</option>
-              <option value="big-word">Big Word</option>
-              <option value="highlight-words">Highlight Words</option>
-              <option value="pink-highlight">Pink Highlight</option>
-              <option value="clean-dynamic">Clean Dynamic</option>
-            </select>
-          </label>
-          <label class="field"><span>Cor destaque</span><input type="color" data-k="accent_color" value="${cap.accent_color || ($('accentColor')?.value || '#22C55E')}"></label>
-        </div>
-      </div>
-      <div class="cap-el-pane" data-pane="fx" hidden>
-        <div class="row-2">
-          <label class="field"><span>Efeito gráfico</span>
-            <select data-k="graphic_fx">
-              <option value="">Padrão global</option>
-              <option value="none">Nenhum</option>
-              <option value="underline">Sublinhado animado</option>
-              <option value="underline-double">Sublinhado duplo</option>
-              <option value="strike">Riscado horizontal</option>
-              <option value="strike-diag">Riscado diagonal</option>
-              <option value="circle">Círculo completo</option>
-              <option value="circle-open">Círculo incompleto</option>
-              <option value="hand-circle">Círculo à mão</option>
-              <option value="hand-underline">Sublinhado manual</option>
-              <option value="hand-mark">Grifo pincel</option>
-              <option value="arrow-curved">Seta curva</option>
-              <option value="arrow-straight">Seta reta</option>
-              <option value="arrow-angled">Seta angular</option>
-            </select>
-          </label>
-          <label class="field"><span>Cor do efeito</span><input type="color" data-k="fx_color" value="${cap.gfx_cfg?.color || ($('gfxColor')?.value || '#FACC15')}"></label>
-        </div>
-        <div class="row-2">
-          <button type="button" class="mini-pill-btn" data-act="bind-fx">🔗 Vincular às palavras selecionadas</button>
-          <button type="button" class="mini-pill-btn" data-act="cine-block">🎬 Holofote no bloco todo</button>
-        </div>
-      </div>
-      <div class="cap-el-pane" data-pane="broll" hidden>
-        <p class="step-hint">Adicione imagem ou vídeo exatamente entre <b>${fmtMMSS(cap.s)}</b> e <b>${fmtMMSS(cap.e)}</b>. Só entra na composição após confirmar.</p>
-        <button type="button" class="primary-btn" data-act="add-broll" style="padding:9px;font-size:12px">＋ Escolher mídia &amp; posicionar B-roll</button>
+      <div class="row-2">
+        <button type="button" class="mini-pill-btn" data-act="go-fx">✨ Aplicar Efeito nesta seleção →</button>
+        <button type="button" class="mini-pill-btn" data-act="go-broll">🎞️ Adicionar B-roll neste trecho →</button>
       </div>
     `;
-
-    elPanel.querySelectorAll('.cap-el-tab').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        elPanel.querySelectorAll('.cap-el-tab').forEach((t) => t.classList.remove('is-active'));
-        tab.classList.add('is-active');
-        elPanel.querySelectorAll('.cap-el-pane').forEach((p) => { p.hidden = (p.dataset.pane !== tab.dataset.tab); });
-      });
+    elPanel.querySelector('[data-act="go-fx"]')?.addEventListener('click', () => {
+      focusCaptionCard(idx, false);
+      goToStep(4);
     });
-    const selStyle = elPanel.querySelector('[data-k="style_id"]');
-    if (selStyle) { selStyle.value = cap.style_id || ''; selStyle.addEventListener('change', () => { currentCaptions[idx].style_id = selStyle.value || ''; renderChipsAndSummary(); markDirtyAfterRender(); }); }
-    const selAcc = elPanel.querySelector('[data-k="accent_color"]');
-    if (selAcc) selAcc.addEventListener('change', () => { currentCaptions[idx].accent_color = selAcc.value; markDirtyAfterRender(); });
-    const selFx = elPanel.querySelector('[data-k="graphic_fx"]');
-    if (selFx) {
-      selFx.value = cap.graphic_fx || '';
-      selFx.addEventListener('change', () => {
-        currentCaptions[idx].graphic_fx = selFx.value || '';
-        if (!currentCaptions[idx].fx_indices?.length) currentCaptions[idx].fx_indices = [...(currentCaptions[idx].main_indices || [0])];
-        renderChipsAndSummary(); renderSyncTimeline(); markDirtyAfterRender();
-      });
-    }
-    const selFxCol = elPanel.querySelector('[data-k="fx_color"]');
-    if (selFxCol) selFxCol.addEventListener('change', () => { currentCaptions[idx].gfx_cfg = { ...(currentCaptions[idx].gfx_cfg || {}), color: selFxCol.value }; markDirtyAfterRender(); });
-    elPanel.querySelector('[data-act="bind-fx"]')?.addEventListener('click', () => {
-      currentCaptions[idx].fx_indices = [...(currentCaptions[idx].main_indices || [0])];
-      if (!currentCaptions[idx].graphic_fx) currentCaptions[idx].graphic_fx = selFx?.value || 'underline';
-      renderChipsAndSummary(); renderSyncTimeline(); markDirtyAfterRender();
-    });
-    elPanel.querySelector('[data-act="cine-block"]')?.addEventListener('click', () => {
-      currentCaptions[idx].cine_block = !currentCaptions[idx].cine_block;
-      if ($('cineModeSelect') && $('cineModeSelect').value === 'off') $('cineModeSelect').value = 'manual';
-      renderChipsAndSummary(); renderSyncTimeline(); markDirtyAfterRender();
-    });
-    elPanel.querySelector('[data-act="add-broll"]')?.addEventListener('click', () => {
+    elPanel.querySelector('[data-act="go-broll"]')?.addEventListener('click', () => {
+      focusCaptionCard(idx, false);
       pendingCardBrollIdx = idx;
-      $('brollFile')?.click();
+      goToStep(5);
     });
 
     elToggleBtn.addEventListener('click', () => {
       elPanel.hidden = !elPanel.hidden;
-      elToggleBtn.textContent = elPanel.hidden ? '＋ Elementos' : '− Fechar';
+      elToggleBtn.textContent = elPanel.hidden ? '＋ Ações' : '− Fechar';
       focusCaptionCard(idx, false);
     });
 
@@ -1625,6 +1602,8 @@ function buildRenderPayload() {
     brolls: selectedBrolls.filter((b) => b.confirmed).map((b) => ({
       id: b.id, layout: b.layout, start: b.start, end: b.end,
       x: b.x, y: b.y, scale: b.scale, aspect: b.aspect, rotation: b.rotation, margin: b.margin, radius: b.radius,
+      fit_mode: b.fit_mode || 'cover', crop_zoom: b.crop_zoom ?? 1.0, crop_x: b.crop_x ?? 50, crop_y: b.crop_y ?? 50,
+      src_start: b.src_start ?? 0, src_end: b.src_end ?? '',
     })),
     cards: selectedCards.filter((c) => c.confirmed).map((c) => ({
       id: c.id, anim: c.anim, start: c.start, end: c.end,
