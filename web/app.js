@@ -1833,7 +1833,9 @@ function renderFxMiniPreview() {
   const fxSel = getFxSelection();
   const cap = (fxSel && currentCaptions[fxSel.cardIdx]) ? currentCaptions[fxSel.cardIdx] : null;
   const upper = PV.STYLE_DEFAULTS[selectedStyle]?.upper ?? true;
-  mini.className = 'live-overlay style-' + selectedStyle + ' fx-mini-overlay';
+  const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
+  const hasColorAcc = (accentCol || '#FFFFFF').toUpperCase() !== '#FFFFFF';
+  mini.className = 'live-overlay style-' + selectedStyle + (hasColorAcc ? ' has-color-accent' : '') + ' fx-mini-overlay';
   if ($('customColorToggle')?.checked) mini.style.setProperty('--accent', $('accentColor').value);
   else mini.style.removeProperty('--accent');
   mini.style.setProperty('--text-col', $('textColor')?.value || '#FFFFFF');

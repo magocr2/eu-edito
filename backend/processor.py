@@ -1154,7 +1154,7 @@ def generate_ass(
     _BOLD_REAL_MAP = {
         "CreatoDisplay-Light.otf": ("Creato Display", "CreatoDisplay-ExtraBold.otf", -1, 0),
         "CreatoDisplay-Regular.otf": ("Creato Display", "CreatoDisplay-ExtraBold.otf", -1, 0),
-        "CreatoDisplay-Medium.otf": ("Creato Display", "CreatoDisplay-Bold.otf", -1, 0),
+        "CreatoDisplay-Medium.otf": ("Creato Display", "CreatoDisplay-ExtraBold.otf", -1, 0),
         "AppleGaramond-LightItalic.ttf": ("Apple Garamond", "AppleGaramond-BoldItalic.ttf", -1, -1),
         "AppleGaramond-Italic.ttf": ("Apple Garamond", "AppleGaramond-BoldItalic.ttf", -1, -1),
     }
@@ -1214,11 +1214,11 @@ def generate_ass(
     text_ass = _hex_to_ass_bgr((text_color or "").strip() or cfg.get("default_color", "#FFFFFF"))
     chosen_hex = (accent_hex or "").strip() or cfg["default_accent"]
     accent_ass = _hex_to_ass_bgr(chosen_hex)
-    glow_blur = round(max(12.0, 22.0 * scale_f), 1)
-    glow_bord = 0
+    glow_blur = round(max(12.0, 20.0 * scale_f), 1)
+    glow_bord = round(max(2.0, 3.6 * scale_f), 1)
     has_color_accent = chosen_hex.upper() not in ("#FFFFFF", "FFFFFF")
     use_soft_glow = has_color_accent or cfg["id"] in ("highlight-words", "model-07", "clean-14", "big-word", "layered-type", "clean-dynamic")
-    glow_alpha = "&H8A&" if has_color_accent else "&HA2&"
+    glow_alpha = "&H62&" if has_color_accent else "&H84&"
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -1336,7 +1336,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         exit_tag = f"\\t({exit_s},{dur_ms},0.55,\\alpha&HFF&)" if (out_anim != "none" and dur_ms > (t0 + fade_ms + 80)) else ""
         start_alpha = "\\alpha&H00&" if in_anim == "none" else "\\alpha&HFF&"
         if is_glow:
-            return f"\\1a{glow_alpha}\\3a&HFF&\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a{glow_alpha}\\3a&HFF&\\4a&HFF&){exit_tag}"
+            return f"\\1a{glow_alpha}\\3a&H86&\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a{glow_alpha}\\3a&H86&\\4a&HFF&){exit_tag}"
         if is_main_tok:
             return f"\\1a&H00&\\3a&HF4&\\4a&HC8&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HF4&\\4a&HC8&){exit_tag}"
         return f"\\1a&H00&\\3a&HE4&\\4a&H9E&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HE4&\\4a&H9E&){exit_tag}"
