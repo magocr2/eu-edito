@@ -86,9 +86,9 @@ def detect_hardware():
                 pass
 
     if os.name != "nt":
-        # Respect Railway / Render container limits even when host /proc/meminfo looks larger
-        if os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RENDER"):
-            ram_gb = min(ram_gb, 1.0)
+        # Respect Railway / Render container limits only when cgroup limit was unreadable
+        if (os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RENDER")) and ram_gb > 12.0:
+            ram_gb = 1.5
         try:
             env_mb = float(os.environ.get("RAILWAY_MEMORY_LIMIT_MB") or 0)
             if env_mb > 64:
@@ -216,7 +216,7 @@ def concat_videos(take_paths, take_names, out_path, hw=None):
     base_w = max(360, int(infos[0].get("width") or 1080))
     base_h = max(360, int(infos[0].get("height") or 1920))
     # Cap target size on low-RAM containers so concat stays fast and stable
-    max_side = 720 if (hw and hw.get("ram_gb", 8.0) <= 1.2) else 1080
+    max_side = 1080 if (hw and hw.get("ram_gb", 8.0) <= 0.65) else 1920
     if max(base_w, base_h) > max_side:
         scale_r = max_side / max(base_w, base_h)
         base_w = int(round(base_w * scale_r))
@@ -1277,28 +1277,28 @@ def generate_ass(
     lum = _hex_luminance(chosen_hex)
     finish_norm = (highlight_finish or "balanced").strip().lower()
 
-    # Luminance-aware glow calibration: bright/high-luma colors stay crisp & readable without blown-out bloom
+    # Luminance-aware glow calibration: radial halo only (no offset double-letter shadow silhouette)
     if finish_norm == "crisp3d":
         use_soft_glow = False
-        glow_blur, glow_bord, glow_alpha, glow_bord_alpha = 6.0, 2.0, "&H98&", "&HAA&"
-        main_bord = round(max(1.2, 1.8 * scale_f), 1)
-        main_shadow = round(max(2.2, 3.2 * scale_f), 1)
+        glow_blur, glow_bord, glow_alpha, glow_bord_alpha = 6.0, 2.0, "&HFF&", "&HAA&"
+        main_bord = round(max(1.2, 1.75 * scale_f), 1)
+        main_shadow = round(max(1.4, 2.0 * scale_f), 1)
     elif finish_norm == "neon":
         use_soft_glow = (active_fx != "pill")
-        glow_blur = round(max(10.0, 15.0 * scale_f), 1)
-        glow_bord = round(max(3.6, (4.8 if lum > 0.62 else 5.8) * scale_f), 1)
-        glow_alpha = "&H54&" if lum > 0.62 else ("&H42&" if has_color_accent else "&H6C&")
-        glow_bord_alpha = "&H74&" if lum > 0.62 else ("&H62&" if has_color_accent else "&H8E&")
-        main_bord = round(max(0.75, 1.15 * scale_f), 1)
-        main_shadow = round(max(1.6, 2.4 * scale_f), 1)
+        glow_blur = round(max(9.5, 13.5 * scale_f), 1)
+        glow_bord = round(max(3.2, (4.0 if lum > 0.62 else 5.0) * scale_f), 1)
+        glow_alpha = "&HFF&"
+        glow_bord_alpha = "&H58&" if lum > 0.62 else ("&H42&" if has_color_accent else "&H6C&")
+        main_bord = round(max(0.85, 1.15 * scale_f), 1)
+        main_shadow = 0.0
     else:  # "balanced" (Smart Auto) & "glass"
         use_soft_glow = (active_fx != "pill") and (finish_norm != "glass")
-        glow_blur = round(max(8.5, 11.5 * scale_f), 1)
-        glow_bord = round(max(2.6, (3.2 if lum > 0.62 else 4.2) * scale_f), 1)
-        glow_alpha = "&H74&" if lum > 0.62 else ("&H5C&" if has_color_accent else "&H7E&")
-        glow_bord_alpha = "&H94&" if lum > 0.62 else ("&H7C&" if has_color_accent else "&H9C&")
-        main_bord = round(max(0.85, 1.25 * scale_f), 1)
-        main_shadow = round(max(1.8, 2.6 * scale_f), 1)
+        glow_blur = round(max(8.0, 10.5 * scale_f), 1)
+        glow_bord = round(max(2.2, (2.7 if lum > 0.62 else 3.5) * scale_f), 1)
+        glow_alpha = "&HFF&"
+        glow_bord_alpha = "&H82&" if lum > 0.62 else ("&H66&" if has_color_accent else "&H8A&")
+        main_bord = round(max(0.85, 1.15 * scale_f), 1)
+        main_shadow = 0.0
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -1361,11 +1361,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             clamped = max(int(height * 0.10), min(int(height * 0.89), int(base_y)))
             return [clamped]
         min_h = min(row_heights)
-        gap_px = min_h * 0.12 + fx_pad_px * 0.25
+        gap_px = min_h * 0.14 + fx_pad_px * 0.45
         if line_mult < 1.0:
-            gap_px = max(-min_h * 0.20, gap_px - (1.0 - line_mult) * min_h * 0.45)
+            gap_px = max(-min_h * 0.18, gap_px - (1.0 - line_mult) * min_h * 0.42)
         else:
             gap_px *= line_mult
+        if fx_pad_px > 0:
+            gap_px = max(gap_px, fx_pad_px * 0.74)
         total_h = sum(row_heights) + gap_px * (len(row_heights) - 1)
         top_edge = base_y - total_h / 2.0
         min_top, max_bot = height * 0.08, height * 0.90
@@ -1479,7 +1481,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         efx = eff_fx or active_fx
         if is_glow:
             if not is_main_tok and not is_cine:
-                return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b{ecfg['small_bold']}\\i{ecfg['small_italic']}\\alpha&HFF&"
+                return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b{ecfg['small_bold']}\\i{ecfg['small_italic']}\\1a&HFF&\\3a&HFF&\\4a&HFF&\\bord0\\shad0\\blur0"
             msz = main_sz_override or m_size
             gb = cine_glow_bord if (is_cine and cine_glow) else glow_bord
             gbl = cine_glow_blur if (is_cine and cine_glow) else glow_blur
@@ -1490,8 +1492,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             fg_c = "&H00FFFFFF&" if efx == "pill" else (cine_fg_ass if is_cine else eacc)
             b_flag = -1 if (is_cine and cine_bold) else ecfg["main_bold"]
             mb = main_bord if efx != "pill" else 0
-            return f"\\fn{ecfg['main_font']}\\fs{base_sz}\\b{b_flag}\\i{ecfg['main_italic']}\\1c{fg_c}\\3c&HAA000000&\\4c&H72000000&\\bord{mb}\\shad{main_shadow}\\blur0.35"
-        return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b{ecfg['small_bold']}\\i{ecfg['small_italic']}\\1c{text_ass}\\3c&HE4000000&\\4c&H9E000000&\\bord{outline}\\shad{shadow}\\blur0.7"
+            return f"\\fn{ecfg['main_font']}\\fs{base_sz}\\b{b_flag}\\i{ecfg['main_italic']}\\1c{fg_c}\\3c&HAA000000&\\4c&H72000000&\\bord{mb}\\shad{main_shadow}\\blur0"
+        return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b{ecfg['small_bold']}\\i{ecfg['small_italic']}\\1c{text_ass}\\3c&HE4000000&\\4c&H9E000000&\\bord{outline}\\shad{shadow}\\blur0"
 
     def _emit_mixed_line(tokens, x_center, y_row, cap_s, cap_e, t0s, t1s, main_local_set=None, inline_main_scale=1.0, row_fx="none", cine_local_set=None, fx_local_set=None, card_gfx_cfg=None, card_accent_ass=None, card_in_anim=None, card_out_anim=None, card_cfg=None, extra_fx_rows=None):
         if not tokens:
@@ -1620,7 +1622,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     g_chunks.append(f"{{{_inline_switch(False, is_glow=True)}}}{txt}")
             glow_text = _join_row(g_chunks, _inline_switch(False, is_glow=True)) if not solo_main_glow else g_chunks[0]
             if row_fx != "pill":
-                events.append(f"Dialogue: 1,{t0s},{t1s},{'MainGlow' if solo_main_glow else 'Small'},,0,0,0,,{{\\an{an_code}{glow_motion}\\blur{glow_blur}}}{glow_text}")
+                row_blur_tag = f"\\blur{glow_blur}" if solo_main_glow else "\\blur0\\shad0"
+                events.append(f"Dialogue: 1,{t0s},{t1s},{'MainGlow' if solo_main_glow else 'Small'},,0,0,0,,{{\\an{an_code}{glow_motion}{row_blur_tag}}}{glow_text}")
 
         solo_main = (has_main and len(tokens) == 1)
         motion = _entry_motion(safe_x, y_row, dur_ms, is_main=solo_main, target_scale=fit_pct, est_w_px=est_w, row_h_px=(inline_m_sz if has_main else s_size))
@@ -1766,7 +1769,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             bg_y = max(int(height * 0.14), pos_y - int(m_size * 0.10))
             events.append(f"Dialogue: 1,{t0s},{t1s},Main,,0,0,0,,{{\\an5\\pos({pos_x},{bg_y})\\fn{cfg['main_font']}\\fs{bg_sz}\\b-1\\1c&HFFFFFF&\\1a&HC4&\\bord0\\shad0\\blur2.4}}{bg_word}")
 
-        fx_extra = int(m_size * (0.18 if cap_fx in ("circle", "circle-open", "circle-ring", "hand-circle", "pill", "hand-mark", "arrow", "arrow-curved", "arrow-straight", "arrow-angled") else 0.10 if cap_fx in ("underline", "underline-double", "hand-underline") else 0.0))
+        all_card_fxs = ({cap_fx} - {"none", ""}) | {str(ef.get("fx") or "") for ef in card_effects if ef.get("fx")}
+        _wrap_fx_names = {"circle", "circle-open", "circle-ring", "hand-circle", "box-draw", "brackets", "glow-neon"}
+        _bar_fx_names = {"pill", "bar", "hand-mark", "top-bar-line", "underline", "underline-double", "underline-wave", "hand-underline", "arrow", "arrow-curved", "arrow-straight", "arrow-angled"}
+        if all_card_fxs & _wrap_fx_names:
+            fx_extra = int(m_size * 0.62)
+        elif all_card_fxs & _bar_fx_names:
+            fx_extra = int(m_size * 0.34)
+        else:
+            fx_extra = 0
 
         # Manual line breaks using '|' or newline
         if "|" in raw_text or "\n" in raw_text:
@@ -1793,21 +1804,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             _emit_mixed_line(words, pos_x, ry, cap_s, cap_e, t0s, t1s, main_local_set=m_set_all, inline_main_scale=0.88, row_fx=cap_fx, cine_local_set=cine_set_all, fx_local_set=fx_set_all, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(words)))
             continue
 
-        # Keep contiguous highlighted expression together as main_w when possible
+        # Keep contiguous highlighted expression together as main_w and strictly isolate highlights on their own row
         m_sorted = sorted(m_set_all)
         is_contig = len(m_sorted) > 1 and (m_sorted[-1] - m_sorted[0] == len(m_sorted) - 1) and len(m_sorted) <= 4
         m_lo = m_sorted[0] if m_sorted else main_idx
         m_hi = m_sorted[-1] if is_contig else m_lo
         before, main_w, after = words[:m_lo], words[m_lo:m_hi + 1], words[m_hi + 1:]
 
-        # Keep 2-word captions and 3-word middle-highlight captions on 1 compact line without orphan lines
-        if len(words) <= 2 or (not before and len(after) == 1) or (not after and len(before) == 1) or (len(before) == 1 and len(after) == 1):
-            [ry] = _stack_rows_y([_row_visual_h(words, m_set_all, int(m_size * 0.92))], pos_y, fx_extra)
-            _emit_mixed_line(words, pos_x, ry, cap_s, cap_e, t0s, t1s, main_local_set=m_set_all, inline_main_scale=0.92, row_fx=cap_fx, cine_local_set=cine_set_all, fx_local_set=fx_set_all, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(words)))
-            continue
-
-        # 3-line layout ONLY when BOTH before and after have >= 2 words (never leave a lone 1-word line)
-        if eff_req_lines >= 3 and len(before) >= 2 and len(after) >= 2:
+        if not before and not after:
+            [ry] = _stack_rows_y([_row_visual_h(main_w, set(range(len(main_w))), m_size)], pos_y, fx_extra)
+            _emit_mixed_line(main_w, pos_x, ry, cap_s, cap_e, t0s, t1s, main_local_set=set(range(len(main_w))), inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cine_set_all, fx_local_set=fx_set_all, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_lo, len(main_w)))
+        elif before and after:
             mb, ma = {i for i in m_set_all if i < len(before)}, {i - (m_hi + 1) for i in m_set_all if i > m_hi}
             cb, ca = {i for i in cine_set_all if i < len(before)}, {i - (m_hi + 1) for i in cine_set_all if i > m_hi}
             fb, fa = {i for i in fx_set_all if i < len(before)}, {i - (m_hi + 1) for i in fx_set_all if i > m_hi}
@@ -1818,17 +1825,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             _emit_mixed_line(before, pos_x, ys[0], cap_s, cap_e, t0s, t1s, main_local_set=mb, inline_main_scale=0.94 if mb else 1.0, row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(before)))
             _emit_mixed_line(main_w, pos_x, ys[1], cap_s, cap_e, t0s, t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_lo, len(main_w)))
             _emit_mixed_line(after, pos_x, ys[2], cap_s, cap_e, t0s, t1s, main_local_set=ma, inline_main_scale=0.94 if ma else 1.0, row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_hi + 1, len(after)))
-        elif eff_req_lines == 2 or (before and after):
-            r1, r2 = _split_two_balanced(words, main_idx, m_lo, m_hi)
-            m1, m2 = {i for i in m_set_all if i < len(r1)}, {i - len(r1) for i in m_set_all if i >= len(r1)}
-            c1, c2 = {i for i in cine_set_all if i < len(r1)}, {i - len(r1) for i in cine_set_all if i >= len(r1)}
-            f1, f2 = {i for i in fx_set_all if i < len(r1)}, {i - len(r1) for i in fx_set_all if i >= len(r1)}
-            mix_sc = max(0.68, min(0.84, (s_size * 1.24) / max(1, m_size)))
-            s1 = (mix_sc if (m1 and len(m1) < len(r1)) else (0.94 if m1 else 1.0))
-            s2 = (mix_sc if (m2 and len(m2) < len(r2)) else (0.94 if m2 else 1.0))
-            ys = _stack_rows_y([_row_visual_h(r1, m1, int(m_size * s1)), _row_visual_h(r2, m2, int(m_size * s2))], pos_y, fx_extra)
-            _emit_mixed_line(r1, pos_x, ys[0], cap_s, cap_e, t0s, t1s, main_local_set=m1, inline_main_scale=s1, row_fx=cap_fx, cine_local_set=c1, fx_local_set=f1, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(r1)))
-            _emit_mixed_line(r2, pos_x, ys[1], cap_s, cap_e, t0s, t1s, main_local_set=m2, inline_main_scale=s2, row_fx=cap_fx, cine_local_set=c2, fx_local_set=f2, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(len(r1), len(r2)))
         elif before:
             mb = {i for i in m_set_all if i < len(before)}
             cb = {i for i in cine_set_all if i < len(before)}
@@ -1861,6 +1857,8 @@ def resolve_export_size(src_w, src_h, resolution="1080p"):
     res = (resolution or "1080p").lower().strip()
     if res == "4k":
         tw, th = (2160, 3840) if portrait else (3840, 2160)
+    elif res in ("1440p", "2k"):
+        tw, th = (1440, 2560) if portrait else (2560, 1440)
     elif res == "1080p":
         tw, th = (1080, 1920) if portrait else (1920, 1080)
     elif res == "720p":
@@ -1918,13 +1916,12 @@ def render_video(
     # Build trim + concat filter if decupagem cut segments
     n_segs = len(keep_ranges)
     low_ram = hw.get("ram_gb", 8.0) <= 1.2
-
-    # Cap export resolution to 720p on <=1.2GB containers to prevent OOM
-    if low_ram and max(w_even, h_even) > 1280:
+    # Cap only above 1080p on ultra-tight containers (<= 0.65GB) so 1080p Full HD stays crisp everywhere
+    if hw.get("ram_gb", 8.0) <= 0.65 and max(w_even, h_even) > 1920:
         if h_even >= w_even:
-            w_even, h_even = 720, 1280
+            w_even, h_even = 1080, 1920
         else:
-            w_even, h_even = 1280, 720
+            w_even, h_even = 1920, 1080
     scale_flags = "bilinear" if low_ram else "lanczos"
     scale_base = f"scale={w_even}:{h_even}:force_original_aspect_ratio=decrease:flags={scale_flags},pad={w_even}:{h_even}:(ow-iw)/2:(oh-ih)/2:black"
 
@@ -2515,10 +2512,10 @@ def render_video(
         if low_ram:
             cpu_cmd = base_cmd + [
                 "-filter_threads", "1", "-filter_complex_threads", "1",
-                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "21",
-                "-maxrate", "4500k", "-bufsize", "2M",
-                "-rc-lookahead", "6", "-refs", "1", "-bf", "0",
-                "-threads", "1", str(out_path)
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+                "-maxrate", "6500k", "-bufsize", "3M",
+                "-rc-lookahead", "4", "-refs", "1", "-bf", "0",
+                "-threads", "2", str(out_path)
             ]
         else:
             cpu_preset = "fast" if hw.get("cpu_cores", 4) >= 4 else "veryfast"

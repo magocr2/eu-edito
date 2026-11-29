@@ -336,45 +336,40 @@
       return;
     }
 
-    if (fxKind === 'circle' || fxKind === 'circle-open' || fxKind === 'circle-ring' || fxKind === 'hand-circle' || fxKind === 'box-draw' || fxKind === 'brackets' || fxKind === 'glow-neon' || fxKind === 'sparkles' || fxKind === 'burst-lines') {
+      if (fxKind === 'circle' || fxKind === 'circle-open' || fxKind === 'circle-ring' || fxKind === 'hand-circle' || fxKind === 'box-draw' || fxKind === 'brackets' || fxKind === 'glow-neon') {
       const svg = document.createElementNS(svgNS, 'svg');
       svg.setAttribute('class', 'hl-svg-circle' + (fxKind === 'glow-neon' ? ' is-neon' : ''));
-      svg.style.transform = `translateY(${dy}px) scale(${(lenPct / 100).toFixed(2)})`;
-      svg.setAttribute('viewBox', '0 0 120 56');
+      svg.style.transform = `translateY(${dy}px) scale(${(Math.min(118, lenPct) / 100).toFixed(2)})`;
+      svg.setAttribute('viewBox', '0 0 120 46');
       svg.setAttribute('preserveAspectRatio', 'none');
-      const sw = Math.max(1.6, thick * 0.68);
+      const sw = Math.max(1.5, thick * 0.65);
       if (fxKind === 'circle-open') {
-        svg.appendChild(mkPath('M 18 48 C 2 38, 2 10, 60 5 C 110 3, 118 28, 108 44 C 98 54, 72 54, 52 52', sw));
+        svg.appendChild(mkPath('M 18 40 C 2 32, 2 8, 60 4 C 110 2, 118 22, 108 36 C 98 44, 72 44, 52 42', sw));
       } else if (fxKind === 'hand-circle') {
-        svg.appendChild(mkPath('M 26 6 C 72 1, 118 8, 116 29 C 114 49, 76 54, 48 52 C 12 50, 2 41, 4 27 C 6 12, 34 3, 68 9', sw));
+        svg.appendChild(mkPath('M 26 5 C 72 1, 118 7, 116 23 C 114 40, 76 44, 48 42 C 12 41, 2 34, 4 22 C 6 10, 34 3, 68 8', sw));
       } else if (fxKind === 'box-draw' || fxKind === 'glow-neon') {
         const r = document.createElementNS(svgNS, 'rect');
-        r.setAttribute('x', '4'); r.setAttribute('y', '4'); r.setAttribute('width', '112'); r.setAttribute('height', '48');
-        r.setAttribute('rx', '9'); r.setAttribute('pathLength', '100');
+        r.setAttribute('x', '4'); r.setAttribute('y', '4'); r.setAttribute('width', '112'); r.setAttribute('height', '38');
+        r.setAttribute('rx', '8'); r.setAttribute('pathLength', '100');
         r.style.stroke = col; r.style.strokeWidth = String(sw);
-        if (fxKind === 'glow-neon') r.style.filter = `drop-shadow(0 0 5px ${col})`;
+        if (fxKind === 'glow-neon') r.style.filter = `drop-shadow(0 0 4px ${col})`;
         r.style.animationDuration = durMs + 'ms';
         svg.appendChild(r);
       } else if (fxKind === 'brackets') {
-        svg.appendChild(mkPath('M 18 5 L 4 5 L 4 51 L 18 51', sw));
-        svg.appendChild(mkPath('M 102 5 L 116 5 L 116 51 L 102 51', sw, 60));
-      } else if (fxKind === 'sparkles') {
-        svg.appendChild(mkPath('M 105 2 L 107 9 L 114 11 L 107 13 L 105 20 L 103 13 L 96 11 L 103 9 Z', 1.6));
-        svg.appendChild(mkPath('M 12 36 L 13.5 41 L 18 42.5 L 13.5 44 L 12 49 L 10.5 44 L 6 42.5 L 10.5 41 Z', 1.5, 90));
-      } else if (fxKind === 'burst-lines') {
-        svg.appendChild(mkPath('M 22 8 L 12 -4 M 60 4 L 60 -7 M 98 8 L 108 -4', sw));
+        svg.appendChild(mkPath('M 18 4 L 4 4 L 4 42 L 18 42', sw));
+        svg.appendChild(mkPath('M 102 4 L 116 4 L 116 42 L 102 42', sw, 60));
       } else {
         const el = document.createElementNS(svgNS, 'ellipse');
-        el.setAttribute('cx', '60'); el.setAttribute('cy', '28');
-        el.setAttribute('rx', '56'); el.setAttribute('ry', '24');
+        el.setAttribute('cx', '60'); el.setAttribute('cy', '23');
+        el.setAttribute('rx', '55'); el.setAttribute('ry', '19');
         el.setAttribute('pathLength', '100');
         el.style.stroke = col; el.style.strokeWidth = String(sw);
         el.style.animationDuration = durMs + 'ms';
         svg.appendChild(el);
         if (fxKind === 'circle-ring') {
           const el2 = document.createElementNS(svgNS, 'ellipse');
-          el2.setAttribute('cx', '60'); el2.setAttribute('cy', '28');
-          el2.setAttribute('rx', '62'); el2.setAttribute('ry', '28');
+          el2.setAttribute('cx', '60'); el2.setAttribute('cy', '23');
+          el2.setAttribute('rx', '60'); el2.setAttribute('ry', '22');
           el2.setAttribute('pathLength', '100');
           el2.style.stroke = col; el2.style.opacity = '0.55';
           el2.style.strokeWidth = String(Math.max(1.2, sw * 0.65));
@@ -467,7 +462,7 @@
     const toks = raw.split(/\s+/).filter(Boolean);
     if (!toks.length) return EXAMPLES[fallbackStyle] || EXAMPLES.classic;
     const req = (fallbackStyle === 'clean-10') ? 1 : Math.max(1, Math.min(3, Number(lineMode || 3)));
-    if (req === 1 || toks.length <= 2) return renderRow(toks, 0);
+    if (req === 1 || toks.length === 1) return renderRow(toks, 0);
 
     const mSorted = [...mSet].filter((i) => i >= 0 && i < toks.length).sort((a, b) => a - b);
     const mLo = mSorted.length ? mSorted[0] : 0;
@@ -475,15 +470,10 @@
     const mHi = isContig ? mSorted[mSorted.length - 1] : mLo;
     const before = toks.slice(0, mLo), mainW = toks.slice(mLo, mHi + 1), after = toks.slice(mHi + 1);
 
-    if ((!before.length && after.length === 1) || (!after.length && before.length === 1) || (before.length === 1 && after.length === 1)) {
-      return renderRow(toks, 0);
-    }
-    if (req >= 3 && before.length >= 2 && after.length >= 2) {
+    // Regra rígida: palavra(s) em destaque sempre ficam isoladas em sua própria linha (em cima, no meio ou embaixo), nunca sobrando na lateral
+    if (!before.length && !after.length) return renderRow(mainW, mLo);
+    if (before.length && after.length) {
       return renderRow(before, 0) + renderRow(mainW, mLo) + renderRow(after, mHi + 1);
-    }
-    if (req === 2 || (before.length && after.length)) {
-      const [r1, r2] = splitTwoBalancedToks(toks, mLo, mHi);
-      return renderRow(r1, 0) + renderRow(r2, r1.length);
     }
     if (before.length) return renderRow(before, 0) + renderRow(mainW, mLo);
     return renderRow(mainW, mLo) + renderRow(after, mHi + 1);

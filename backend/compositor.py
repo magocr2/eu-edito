@@ -299,10 +299,10 @@ def emit_ass_graphic_fx(
         x0 = int(cx - bw // 2)
         direction = (cfg.get("direction") or "ltr").lower()
         if fx_kind == "top-bar-line":
-            y0 = int(cy_adj - box_h * 0.62)
+            y0 = int(cy_adj - box_h * 0.54)
             _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", direction)
         elif fx_kind in ("hand-underline", "underline-wave"):
-            y0 = int(cy_adj + box_h * 0.50)
+            y0 = int(cy_adj + box_h * 0.46)
             q1, q2, q3 = int(bw * 0.30), int(bw * 0.65), bw
             lh_w = max(2, int(lh * 1.15))
             if fx_kind == "underline-wave":
@@ -335,7 +335,7 @@ def emit_ass_graphic_fx(
                 )
                 _emit_line_clip(bw, int(lh_w * 2.2), x0, y0, w_path, direction)
         else:
-            y0 = int(cy_adj + box_h * 0.52)
+            y0 = int(cy_adj + box_h * 0.48)
             _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", direction)
             if fx_kind == "underline-double":
                 _emit_line_clip(int(bw * 0.86), max(2, lh), int(cx - bw * 0.43), y0 + lh + max(3, int(4 * scale_f)), f"m 0 0 l {int(bw*0.86)} 0 l {int(bw*0.86)} {max(2, lh)} l 0 {max(2, lh)}", direction)
@@ -359,9 +359,9 @@ def emit_ass_graphic_fx(
         return
 
     if fx_kind in ("box-draw", "brackets", "glow-neon"):
-        bw = max(86, int((box_w + 34 * scale_f) * len_mult))
-        bh = max(42, int(box_h * 1.18))
-        x0, y0 = int(cx - bw // 2), int(cy_adj - bh // 2)
+        bw = max(84, int((box_w + 30 * scale_f) * len_mult))
+        bh = max(38, int(box_h * 1.06))
+        x0, y0 = int(cx - bw // 2), int(cy_adj - bh // 2 + box_h * 0.05)
         stroke = round(max(1.8, thick_px * 0.85), 1)
         pad = int(stroke + 8)
         if fx_kind == "brackets":
@@ -417,12 +417,12 @@ def emit_ass_graphic_fx(
         return
 
     if fx_kind in ("circle", "circle-open", "circle-ring", "hand-circle"):
-        bw = max(92, int((box_w + 46 * scale_f) * len_mult))
-        bh = max(46, int(box_h * 1.30 * len_mult))
+        bw = max(86, int((box_w + 38 * scale_f) * len_mult))
+        bh = max(42, int(box_h * 1.12 * min(1.16, len_mult)))
         rx, ry = bw / 2.0, bh / 2.0
         k = 0.5523
         kx, ky = rx * k, ry * k
-        x0, y0 = int(cx - rx), int(cy_adj - ry)
+        x0, y0 = int(cx - rx), int(cy_adj - ry + box_h * 0.05)
         stroke = round(max(2.0, thick_px * 0.95), 1)
         pad = int(stroke + 10)
         complete = (fx_kind != "circle-open") and cfg.get("complete", True)

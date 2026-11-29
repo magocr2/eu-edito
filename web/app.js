@@ -51,9 +51,19 @@ let cachedShareFile = null;
 let currentJobId = '';
 let currentCaptions = [];
 let flowStage = 'transcribe';
-let maxExportRes = '1080p';
+let isQuickMode = false;
+let maxExportRes = '4k';
 let currentStep = 1;
 let videoUnlocked = false;
+
+const _WRAP_FX_SET = new Set(['circle', 'circle-open', 'circle-ring', 'hand-circle', 'box-draw', 'brackets', 'glow-neon']);
+const _LINE_FX_SET = new Set(['underline', 'underline-double', 'underline-wave', 'top-bar-line', 'hand-underline', 'pill', 'bar', 'hand-mark', 'arrow-curved', 'arrow-straight', 'arrow-angled', 'arrow']);
+function classifyFxGapClass(fxList) {
+  const list = (fxList || []).filter((x) => x && x !== 'none');
+  if (list.some((x) => _WRAP_FX_SET.has(x))) return ' has-wrap-fx';
+  if (list.some((x) => _LINE_FX_SET.has(x))) return ' has-line-fx';
+  return '';
+}
 
 function stageRefs() {
   return {
@@ -114,6 +124,7 @@ function goToStep(step) {
   if ($('wxpPct')) $('wxpPct').textContent = xpPct + '%';
   if ($('wxpFill')) $('wxpFill').style.width = xpPct + '%';
   if (s !== 4) { isDraftFxPreviewing = false; if (typeof closeFxWordEditor === 'function') closeFxWordEditor(); }
+  if ($('quickModeBar')) $('quickModeBar').hidden = !(isQuickMode && s === 3);
   if (s === 3 && typeof renderStep3HighlightPicker === 'function') renderStep3HighlightPicker();
   if (s === 4 && typeof syncSelectionUI === 'function') syncSelectionUI();
   if (s === 5 && typeof updateProjectSummary === 'function') updateProjectSummary();
@@ -138,19 +149,30 @@ function markDirtyAfterRender() {
 
 function setStickyVisible(vis) { if ($('stickyCta')) $('stickyCta').hidden = !vis; }
 
+function setResolutionChoice(resVal) {
+  selectedResolution = resVal || '1080p';
+  ['resGrid', 'quickResGrid'].forEach((gid) => {
+    $(gid)?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.res === selectedResolution));
+  });
+  updateResTagDisplay();
+}
+
 function updateResTagDisplay() {
-  let label = selectedResolution === '4k' ? '4K UHD' : selectedResolution === '1080p' ? '1080p HD' : 'Original';
-  if (maxExportRes === '720p' && (selectedResolution === '1080p' || selectedResolution === '4k')) label = '720p HD';
+  let label = selectedResolution === '4k' ? '4K Ultra HD' : selectedResolution === '1080p' ? '1080p Full HD' : selectedResolution === '720p' ? '720p HD' : 'Original';
+  if (maxExportRes === '1080p' && selectedResolution === '4k') label = '1080p Full HD';
   if ($('resTag')) $('resTag').textContent = label;
 }
 
 fetch('/api/hardware').then((r) => r.json()).then((hw) => {
-  if (hw && hw.max_export_res === '720p') {
-    maxExportRes = '720p';
-    const b1080 = $('resGrid')?.querySelector('[data-res="1080p"]');
-    if (b1080) { b1080.querySelector('strong').textContent = '720p HD'; b1080.querySelector('small').textContent = 'Nuvem rápida'; }
-    const b4k = $('resGrid')?.querySelector('[data-res="4k"]');
-    if (b4k) b4k.hidden = true;
+  if (hw && hw.max_export_res) {
+    maxExportRes = hw.max_export_res;
+    if (maxExportRes === '1080p') {
+      ['resGrid', 'quickResGrid'].forEach((gid) => {
+        const b4k = $(gid)?.querySelector('[data-res="4k"]');
+        if (b4k) b4k.hidden = true;
+      });
+      if (selectedResolution === '4k') setResolutionChoice('1080p');
+    }
     updateResTagDisplay();
   }
 }).catch(() => {});
@@ -205,8 +227,11 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   const isBold = !!$('boldToggle')?.checked;
   const activeCap = (activePreviewCaptionIdx >= 0 && currentCaptions[activePreviewCaptionIdx]) ? currentCaptions[activePreviewCaptionIdx] : null;
   const modelDefFx = PV.STYLE_DEFAULTS[selectedStyle]?.fx || 'none';
-  const activeFx = (currentStep === 4 && draftFx) ? draftFx : modelDefFx;
-  const fxCls = modelDefFx !== 'none' ? ` has-fx-${modelDefFx}` : '';
+  const activeCapFxs = (activeCap?.effects || []).map((ef) => ef.fx);
+  if (currentStep === 4 && isDraftFxPreviewing && draftFx) activeCapFxs.push(draftFx);
+  if (!activeCapFxs.length && modelDefFx !== 'none') activeCapFxs.push(modelDefFx);
+  const fxGapCls = classifyFxGapClass(activeCapFxs);
+  const fxCls = (modelDefFx !== 'none' ? ` has-fx-${modelDefFx}` : '') + fxGapCls;
   const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
   const hasColorAcc = (accentCol || '#FFFFFF').toUpperCase() !== '#FFFFFF';
   const modeCls = (lineMode === 1 ? ' is-one-line' : (lineMode === 2 ? ' is-two-line' : '')) + (isBold ? ' is-bold' : '') + (hasColorAcc ? ' has-color-accent' : '') + ` finish-${selectedFinish}` + fxCls + ` align-${selectedAlign}`;
@@ -1134,8 +1159,10 @@ $('cutsToggle')?.addEventListener('change', () => { $('rhythmBox').hidden = !$('
 $('rhythmGrid')?.querySelectorAll('.res-pill').forEach((btn) => {
   btn.addEventListener('click', () => { $('rhythmGrid').querySelectorAll('.res-pill').forEach((b) => b.classList.remove('is-active')); btn.classList.add('is-active'); selectedRhythm = btn.dataset.rhythm; });
 });
-$('resGrid')?.querySelectorAll('.res-pill').forEach((btn) => {
-  btn.addEventListener('click', () => { $('resGrid').querySelectorAll('.res-pill').forEach((b) => b.classList.remove('is-active')); btn.classList.add('is-active'); selectedResolution = btn.dataset.res; updateResTagDisplay(); });
+['resGrid', 'quickResGrid'].forEach((gid) => {
+  $(gid)?.querySelectorAll('.res-pill').forEach((btn) => {
+    btn.addEventListener('click', () => setResolutionChoice(btn.dataset.res));
+  });
 });
 
 /* ---------- Safe Zones, Timeline Playback & Review Editor ---------- */
@@ -1402,7 +1429,7 @@ $('videoFile')?.addEventListener('change', (e) => {
 });
 $('addMoreVideosBtn')?.addEventListener('click', () => { appendVideoMode = true; $('videoFile')?.click(); });
 $('clearVideosBtn')?.addEventListener('click', () => { selectedFiles = []; currentTakeRanges = []; renderVideoQueue(); });
-$('step1NextBtn')?.addEventListener('click', () => { if (selectedFiles.length) goToStep(2); });
+$('step1NextBtn')?.addEventListener('click', () => { if (selectedFiles.length) { isQuickMode = false; goToStep(2); } });
 
 (() => {
   const box = $('uploadBox');
@@ -1749,6 +1776,7 @@ async function runOneClickPipeline(mode) {
   $('progressBox').hidden = false; $('progressBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
   try {
     if (mode === 'auto') {
+      isQuickMode = false;
       selectedStyle = 'highlight-words';
       selectedLines = 3;
       if ($('accentColor')) $('accentColor').value = '#FACC15';
@@ -1756,10 +1784,11 @@ async function runOneClickPipeline(mode) {
       if ($('cineModeSelect')) $('cineModeSelect').value = 'auto';
       syncOverlay(true);
     } else if (mode === 'quick') {
-      selectedLines = 2;
+      isQuickMode = true;
+      selectedLines = 3;
       syncOverlay(true);
     }
-    $('progressText').textContent = mode === 'auto' ? '🤖 Modo Automático: enviando vídeo…' : '⚡ Modo Rápido: enviando vídeo…';
+    $('progressText').textContent = mode === 'auto' ? '🤖 Modo Automático: enviando vídeo…' : '⚡ Modo Rápido: preparando falas e cortes…';
     $('progressPct').textContent = '5%'; $('progressFill').style.width = '5%';
     const up = await uploadWithProgress(selectedFiles.length ? selectedFiles : [selectedFile]); currentJobId = up.job_id;
     currentTakeRanges = up.take_ranges || [];
@@ -1776,8 +1805,24 @@ async function runOneClickPipeline(mode) {
       const st = await safeJson(await fetch('/api/jobs/' + currentJobId));
       $('progressText').textContent = st.message || 'Analisando falas…'; $('progressPct').textContent = (st.progress || 0) + '%'; $('progressFill').style.width = (st.progress || 0) + '%';
       if (st.status === 'review') {
-        currentCaptions = (st.captions || []).map((c) => ({ ...c }));
-        analyzeCaptionsSmart(currentCaptions, true);
+        const freshCaps = (st.captions || []).map((c) => ({ ...c }));
+        analyzeCaptionsSmart(freshCaps, true);
+        if (mode === 'quick') {
+          renderCaptionEditor(freshCaps);
+          $('progressBox').hidden = true;
+          $('reviewCard').hidden = false;
+          flowStage = 'render';
+          videoUnlocked = true;
+          if ($('transcribeBtn')) { $('transcribeBtn').disabled = false; $('transcribeBtn').textContent = '🔄 Reprocessar Transcrição'; }
+          if ($('generateBtn')) { $('generateBtn').textContent = '🚀 Gerar Vídeo Pronto →'; $('generateBtn').disabled = false; }
+          syncStep2Nav();
+          syncSelectionUI();
+          renderAppliedEffectsList();
+          goToStep(3);
+          flash('⚡ Transcrição pronta! Escolha sua legenda, cor e acabamento e toque em Gerar.');
+          return;
+        }
+        currentCaptions = freshCaps;
         if (mode === 'auto' && ($('smartHarmonyToggle')?.checked ?? true)) {
           const harm = PV.pickSmartHarmonyForCaptions(currentCaptions, 'highlight-words');
           if (harm) {
@@ -1791,7 +1836,7 @@ async function runOneClickPipeline(mode) {
       }
       if (st.status === 'error') throw new Error(st.message || 'Erro na transcrição.');
     }
-    $('progressText').textContent = mode === 'auto' ? '🤖 Aplicando edição automática…' : '⚡ Gerando vídeo rápido…';
+    $('progressText').textContent = '🤖 Aplicando edição automática…';
     const ren = await safeJson(await fetch('/api/render', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(buildRenderPayload()),
@@ -1899,7 +1944,8 @@ function renderFxMiniPreview() {
   const upper = PV.STYLE_DEFAULTS[selectedStyle]?.upper ?? true;
   const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
   const hasColorAcc = (accentCol || '#FFFFFF').toUpperCase() !== '#FFFFFF';
-  mini.className = 'live-overlay style-' + selectedStyle + (hasColorAcc ? ' has-color-accent' : '') + ' fx-mini-overlay';
+  const miniFxGap = classifyFxGapClass([draftFx]);
+  mini.className = 'live-overlay style-' + selectedStyle + (hasColorAcc ? ' has-color-accent' : '') + ` finish-${selectedFinish}` + miniFxGap + ' fx-mini-overlay';
   if ($('customColorToggle')?.checked) mini.style.setProperty('--accent', $('accentColor').value);
   else mini.style.removeProperty('--accent');
   mini.style.setProperty('--text-col', $('textColor')?.value || '#FFFFFF');
@@ -2126,12 +2172,18 @@ function updateProjectSummary() {
   el.innerHTML = `🎬 Vídeos: <b>${selectedFiles.length || (selectedFile ? 1 : 0)}</b> · 📝 Blocos de legenda: <b>${currentCaptions.length || 'Automático'}</b> · ✨ Efeitos aplicados: <b>${fxCount}</b>`;
 }
 
-$('generateBtn').addEventListener('click', async () => {
+async function executeRenderFromCurrentState() {
   if (!selectedFile) return;
-  $('generateBtn').disabled = true; $('errorMsg').hidden = true; $('resultBox').hidden = true;
+  if ($('generateBtn')) $('generateBtn').disabled = true;
+  if ($('quickGenerateNowBtn')) $('quickGenerateNowBtn').disabled = true;
+  $('errorMsg').hidden = true; $('resultBox').hidden = true;
   if (flowStage === 'transcribe') {
     const ok = await runTranscribeOnly();
-    if (!ok) { $('generateBtn').disabled = false; return; }
+    if (!ok) {
+      if ($('generateBtn')) $('generateBtn').disabled = false;
+      if ($('quickGenerateNowBtn')) $('quickGenerateNowBtn').disabled = false;
+      return;
+    }
   }
   $('progressBox').hidden = false; $('progressBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
   try {
@@ -2142,8 +2194,20 @@ $('generateBtn').addEventListener('click', async () => {
     if (ren.error) throw new Error(ren.error);
     await pollRenderCompletion();
   } catch (err) {
-    $('progressBox').hidden = true; $('errorMsg').textContent = err?.message || 'Falha no processamento.'; $('errorMsg').hidden = false; $('generateBtn').disabled = false;
+    $('progressBox').hidden = true; $('errorMsg').textContent = err?.message || 'Falha no processamento.'; $('errorMsg').hidden = false;
+  } finally {
+    if ($('generateBtn')) $('generateBtn').disabled = false;
+    if ($('quickGenerateNowBtn')) $('quickGenerateNowBtn').disabled = false;
   }
+}
+
+$('generateBtn').addEventListener('click', executeRenderFromCurrentState);
+$('quickGenerateNowBtn')?.addEventListener('click', executeRenderFromCurrentState);
+$('quickSwitchFullBtn')?.addEventListener('click', () => {
+  isQuickMode = false;
+  if ($('quickModeBar')) $('quickModeBar').hidden = true;
+  goToStep(2);
+  flash('Modo completo ativado — ajuste falas, efeitos ou o que precisar!');
 });
 
 $('downloadMp4')?.addEventListener('click', () => { if ($('downloadMp4') && lastVideoUrl) $('downloadMp4').download = `eu-edito-${currentJobId || 'pronto'}.mp4`; });
