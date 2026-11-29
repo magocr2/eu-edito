@@ -2510,12 +2510,16 @@ def render_video(
                 return
 
         if low_ram:
+            ultra_lean = hw.get("ram_gb", 8.0) <= 0.65 and max(w_even, h_even) >= 1080
             cpu_cmd = base_cmd + [
                 "-filter_threads", "1", "-filter_complex_threads", "1",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-                "-maxrate", "6500k", "-bufsize", "3M",
-                "-rc-lookahead", "4", "-refs", "1", "-bf", "0",
-                "-threads", "2", str(out_path)
+                "-c:v", "libx264", "-preset", ("ultrafast" if ultra_lean else "veryfast"),
+                "-crf", ("20" if ultra_lean else "19"),
+                "-maxrate", ("5000k" if ultra_lean else "6500k"),
+                "-bufsize", ("1500k" if ultra_lean else "3M"),
+                "-rc-lookahead", ("0" if ultra_lean else "4"),
+                "-refs", "1", "-bf", "0",
+                "-threads", ("1" if ultra_lean else "2"), str(out_path)
             ]
         else:
             cpu_preset = "fast" if hw.get("cpu_cores", 4) >= 4 else "veryfast"

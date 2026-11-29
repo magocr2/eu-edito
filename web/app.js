@@ -227,6 +227,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   const isBold = !!$('boldToggle')?.checked;
   const activeCap = (activePreviewCaptionIdx >= 0 && currentCaptions[activePreviewCaptionIdx]) ? currentCaptions[activePreviewCaptionIdx] : null;
   const modelDefFx = PV.STYLE_DEFAULTS[selectedStyle]?.fx || 'none';
+  const activeFx = (currentStep === 4 && draftFx) ? draftFx : modelDefFx;
   const activeCapFxs = (activeCap?.effects || []).map((ef) => ef.fx);
   if (currentStep === 4 && isDraftFxPreviewing && draftFx) activeCapFxs.push(draftFx);
   if (!activeCapFxs.length && modelDefFx !== 'none') activeCapFxs.push(modelDefFx);
