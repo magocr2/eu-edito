@@ -181,6 +181,12 @@
       { opacity: 1, transform: 'scale(0.985)', offset: 0.82 },
       { opacity: 1, transform: 'scale(1)' },
     ];
+    if (k === 'bounce') return [
+      { opacity: 0, transform: `scale(${Math.max(0.68, 1 - 0.20 * s).toFixed(2)}) translateY(${Math.round(9 * s)}px)` },
+      { opacity: 1, transform: `scale(${(1 + 0.06 * s).toFixed(2)}) translateY(-2px)`, offset: 0.54 },
+      { opacity: 1, transform: 'scale(0.985) translateY(0px)', offset: 0.80 },
+      { opacity: 1, transform: 'scale(1) translateY(0px)' },
+    ];
     if (k === 'reveal') return [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.25, transform: 'translateX(-6px)' }, { clipPath: 'inset(0 0% 0 0)', opacity: 1, transform: 'translateX(0)' }];
     if (k === 'draw') return [{ opacity: 0.15, filter: 'blur(3px)', transform: 'scale(0.96)' }, { opacity: 1, filter: 'blur(0)', transform: 'scale(1)' }];
     if (k === 'stagger') return [
@@ -340,41 +346,31 @@
       const svg = document.createElementNS(svgNS, 'svg');
       svg.setAttribute('class', 'hl-svg-circle' + (fxKind === 'glow-neon' ? ' is-neon' : ''));
       svg.style.transform = `translateY(${dy}px) scale(${(Math.min(118, lenPct) / 100).toFixed(2)})`;
-      svg.setAttribute('viewBox', '0 0 120 46');
+      svg.setAttribute('viewBox', '0 0 140 56');
       svg.setAttribute('preserveAspectRatio', 'none');
       const sw = Math.max(1.5, thick * 0.65);
       if (fxKind === 'circle-open') {
-        svg.appendChild(mkPath('M 18 40 C 2 32, 2 8, 60 4 C 110 2, 118 22, 108 36 C 98 44, 72 44, 52 42', sw));
+        svg.appendChild(mkPath('M 22 48 C 3 40, 3 10, 70 4 C 126 3, 137 22, 128 42 C 118 52, 86 52, 62 50', sw));
       } else if (fxKind === 'hand-circle') {
-        svg.appendChild(mkPath('M 26 5 C 72 1, 118 7, 116 23 C 114 40, 76 44, 48 42 C 12 41, 2 34, 4 22 C 6 10, 34 3, 68 8', sw));
+        svg.appendChild(mkPath('M 30 5 C 86 1, 136 8, 135 28 C 134 46, 92 52, 54 50 C 12 49, 2 41, 4 27 C 6 12, 38 3, 80 8', sw));
       } else if (fxKind === 'box-draw' || fxKind === 'glow-neon') {
         const r = document.createElementNS(svgNS, 'rect');
-        r.setAttribute('x', '4'); r.setAttribute('y', '4'); r.setAttribute('width', '112'); r.setAttribute('height', '38');
-        r.setAttribute('rx', '8'); r.setAttribute('pathLength', '100');
+        r.setAttribute('x', '4'); r.setAttribute('y', '4'); r.setAttribute('width', '132'); r.setAttribute('height', '48');
+        r.setAttribute('rx', '10'); r.setAttribute('pathLength', '100');
         r.style.stroke = col; r.style.strokeWidth = String(sw);
         if (fxKind === 'glow-neon') r.style.filter = `drop-shadow(0 0 4px ${col})`;
         r.style.animationDuration = durMs + 'ms';
         svg.appendChild(r);
       } else if (fxKind === 'brackets') {
-        svg.appendChild(mkPath('M 18 4 L 4 4 L 4 42 L 18 42', sw));
-        svg.appendChild(mkPath('M 102 4 L 116 4 L 116 42 L 102 42', sw, 60));
+        svg.appendChild(mkPath('M 20 4 L 4 4 L 4 52 L 20 52', sw));
+        svg.appendChild(mkPath('M 120 4 L 136 4 L 136 52 L 120 52', sw, 60));
       } else {
-        const el = document.createElementNS(svgNS, 'ellipse');
-        el.setAttribute('cx', '60'); el.setAttribute('cy', '23');
-        el.setAttribute('rx', '55'); el.setAttribute('ry', '19');
-        el.setAttribute('pathLength', '100');
-        el.style.stroke = col; el.style.strokeWidth = String(sw);
-        el.style.animationDuration = durMs + 'ms';
-        svg.appendChild(el);
+        // Super-oval curves wide outside all 4 corners so letters inside are never clipped
+        svg.appendChild(mkPath('M 70 3 C 122 3, 136 11, 136 28 C 136 45, 122 53, 70 53 C 18 53, 4 45, 4 28 C 4 11, 18 3, 70 3 Z', sw));
         if (fxKind === 'circle-ring') {
-          const el2 = document.createElementNS(svgNS, 'ellipse');
-          el2.setAttribute('cx', '60'); el2.setAttribute('cy', '23');
-          el2.setAttribute('rx', '60'); el2.setAttribute('ry', '22');
-          el2.setAttribute('pathLength', '100');
-          el2.style.stroke = col; el2.style.opacity = '0.55';
-          el2.style.strokeWidth = String(Math.max(1.2, sw * 0.65));
-          el2.style.animationDuration = (durMs + 140) + 'ms';
-          svg.appendChild(el2);
+          const p2 = mkPath('M 70 1 C 126 1, 139 10, 139 28 C 139 46, 126 55, 70 55 C 14 55, 1 46, 1 28 C 1 10, 14 1, 70 1 Z', Math.max(1.2, sw * 0.65), 140);
+          p2.style.opacity = '0.52';
+          svg.appendChild(p2);
         }
       }
       mainNode.appendChild(svg);
@@ -430,22 +426,57 @@
     return [toks.slice(0, bestK), toks.slice(bestK)];
   }
 
-  function buildCaptionHtmlFromData(cap, fallbackStyle, defaultUpper, lineMode = 3) {
+  function buildCaptionHtmlFromData(cap, fallbackStyle, defaultUpper, lineMode = 3, curTimeSec = null) {
     if (!cap || !cap.text) return EXAMPLES[fallbackStyle] || EXAMPLES.classic;
     const raw = cap.text.trim();
-    const mSet = new Set(Array.isArray(cap.main_indices) && cap.main_indices.length ? cap.main_indices : [Number(cap.main_idx ?? 0)]);
-    const renderTok = (w, absI) => {
-      const esc = w.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      return mSet.has(absI)
-        ? `<strong data-widx="${absI}">${defaultUpper ? esc.toUpperCase() : esc}</strong>`
-        : `<small data-widx="${absI}">${esc}</small>`;
-    };
-    const renderRow = (toks, startIdx) => {
-      if (!toks.length) return '';
-      const hasHl = toks.some((_, i) => mSet.has(startIdx + i));
-      const hasSmall = toks.some((_, i) => !mSet.has(startIdx + i));
-      const mixCls = (hasHl && hasSmall) ? ' is-mixed-row' : '';
-      return `<div class="row-wrap${mixCls}">${toks.map((w, i) => renderTok(w, startIdx + i)).join(' ')}</div>`;
+    const baseMSet = new Set(Array.isArray(cap.main_indices) && cap.main_indices.length ? cap.main_indices : [Number(cap.main_idx ?? 0)]);
+
+    const renderIsolatedSeg = (segToks, segMSet, absOffset, reqLines) => {
+      if (!segToks.length) return '';
+      const renderTok = (w, localI) => {
+        const absI = absOffset + localI;
+        const esc = w.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return segMSet.has(localI)
+          ? `<strong data-widx="${absI}">${defaultUpper ? esc.toUpperCase() : esc}</strong>`
+          : `<small data-widx="${absI}">${esc}</small>`;
+      };
+      const renderRow = (rowToks, rowLocalStart) => {
+        if (!rowToks.length) return '';
+        const hasHl = rowToks.some((_, i) => segMSet.has(rowLocalStart + i));
+        const hasSmall = rowToks.some((_, i) => !segMSet.has(rowLocalStart + i));
+        const mixCls = (hasHl && hasSmall) ? ' is-mixed-row' : '';
+        return `<div class="row-wrap${mixCls}">${rowToks.map((w, i) => renderTok(w, rowLocalStart + i)).join(' ')}</div>`;
+      };
+      if (reqLines === 1 || segToks.length === 1) return renderRow(segToks, 0);
+      const mSorted = [...segMSet].filter((i) => i >= 0 && i < segToks.length).sort((a, b) => a - b);
+      const mLo = mSorted.length ? mSorted[0] : 0;
+      const isContig = mSorted.length > 1 && (mSorted[mSorted.length - 1] - mLo === mSorted.length - 1) && mSorted.length <= 4;
+      const mHi = isContig ? mSorted[mSorted.length - 1] : mLo;
+      const before = segToks.slice(0, mLo), mainW = segToks.slice(mLo, mHi + 1), after = segToks.slice(mHi + 1);
+      if (!before.length && !after.length) return renderRow(mainW, mLo);
+      if (before.length && after.length) {
+        if (reqLines === 2) {
+          const wordsArr = Array.isArray(cap.words) ? cap.words : [];
+          const capS = Number(cap.orig_s ?? cap.s ?? 0), capE = Number(cap.orig_e ?? cap.e ?? capS + 1);
+          const tSplit = Number(wordsArr[absOffset + mHi]?.orig_s != null ? wordsArr[absOffset + mHi].e : (wordsArr[absOffset + mHi]?.e ?? (capS + capE) * 0.5));
+          if (curTimeSec != null && curTimeSec > tSplit) {
+            const partBM = new Set([...segMSet].filter((x) => x > mHi).map((x) => x - (mHi + 1)));
+            if (!partBM.size && after.length) {
+              let bestJ = 0, bestSc = -1;
+              after.forEach((tk, j) => {
+                const sc = tk.replace(/[^\p{L}\p{N}]/gu, '').length + ((j === 0 || j === after.length - 1) ? 3 : 0);
+                if (sc > bestSc) { bestSc = sc; bestJ = j; }
+              });
+              partBM.add(bestJ);
+            }
+            return renderIsolatedSeg(after, partBM, absOffset + mHi + 1, 2);
+          }
+          return renderRow(before, 0) + renderRow(mainW, mLo);
+        }
+        return renderRow(before, 0) + renderRow(mainW, mLo) + renderRow(after, mHi + 1);
+      }
+      if (before.length) return renderRow(before, 0) + renderRow(mainW, mLo);
+      return renderRow(mainW, mLo) + renderRow(after, mHi + 1);
     };
 
     if (raw.includes('|') || raw.includes('\n')) {
@@ -453,30 +484,26 @@
       if (parts.length > 3) parts = [parts[0], parts[1], parts.slice(2).flat()];
       let cursor = 0;
       return parts.map((p) => {
-        const html = renderRow(p, cursor);
+        const localM = new Set([...baseMSet].filter((i) => i >= cursor && i < cursor + p.length).map((i) => i - cursor));
+        const hasHl = localM.size > 0;
+        const hasSmall = localM.size < p.length;
+        const mixCls = (hasHl && hasSmall) ? ' is-mixed-row' : '';
+        const inner = p.map((w, i) => {
+          const absI = cursor + i;
+          const esc = w.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          return localM.has(i)
+            ? `<strong data-widx="${absI}">${defaultUpper ? esc.toUpperCase() : esc}</strong>`
+            : `<small data-widx="${absI}">${esc}</small>`;
+        }).join(' ');
         cursor += p.length;
-        return html;
+        return `<div class="row-wrap${mixCls}">${inner}</div>`;
       }).join('');
     }
 
     const toks = raw.split(/\s+/).filter(Boolean);
     if (!toks.length) return EXAMPLES[fallbackStyle] || EXAMPLES.classic;
     const req = (fallbackStyle === 'clean-10') ? 1 : Math.max(1, Math.min(3, Number(lineMode || 3)));
-    if (req === 1 || toks.length === 1) return renderRow(toks, 0);
-
-    const mSorted = [...mSet].filter((i) => i >= 0 && i < toks.length).sort((a, b) => a - b);
-    const mLo = mSorted.length ? mSorted[0] : 0;
-    const isContig = mSorted.length > 1 && (mSorted[mSorted.length - 1] - mLo === mSorted.length - 1) && mSorted.length <= 4;
-    const mHi = isContig ? mSorted[mSorted.length - 1] : mLo;
-    const before = toks.slice(0, mLo), mainW = toks.slice(mLo, mHi + 1), after = toks.slice(mHi + 1);
-
-    // Regra rígida: palavra(s) em destaque sempre ficam isoladas em sua própria linha (em cima, no meio ou embaixo), nunca sobrando na lateral
-    if (!before.length && !after.length) return renderRow(mainW, mLo);
-    if (before.length && after.length) {
-      return renderRow(before, 0) + renderRow(mainW, mLo) + renderRow(after, mHi + 1);
-    }
-    if (before.length) return renderRow(before, 0) + renderRow(mainW, mLo);
-    return renderRow(mainW, mLo) + renderRow(after, mHi + 1);
+    return renderIsolatedSeg(toks, baseMSet, 0, req);
   }
 
   function renderCompositionStage(comp, refs) {

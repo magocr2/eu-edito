@@ -359,9 +359,9 @@ def emit_ass_graphic_fx(
         return
 
     if fx_kind in ("box-draw", "brackets", "glow-neon"):
-        bw = max(84, int((box_w + 30 * scale_f) * len_mult))
-        bh = max(38, int(box_h * 1.06))
-        x0, y0 = int(cx - bw // 2), int(cy_adj - bh // 2 + box_h * 0.05)
+        bw = max(100, int((box_w + 48 * scale_f) * len_mult))
+        bh = max(48, int(box_h * 1.26))
+        x0, y0 = int(cx - bw // 2), int(cy_adj - bh // 2 + box_h * 0.04)
         stroke = round(max(1.8, thick_px * 0.85), 1)
         pad = int(stroke + 8)
         if fx_kind == "brackets":
@@ -417,12 +417,13 @@ def emit_ass_graphic_fx(
         return
 
     if fx_kind in ("circle", "circle-open", "circle-ring", "hand-circle"):
-        bw = max(86, int((box_w + 38 * scale_f) * len_mult))
-        bh = max(42, int(box_h * 1.12 * min(1.16, len_mult)))
+        bw = max(116, int((box_w * 1.24 + 56 * scale_f) * len_mult))
+        bh = max(56, int(box_h * 1.40 * min(1.16, len_mult)))
         rx, ry = bw / 2.0, bh / 2.0
-        k = 0.5523
+        # Fuller superellipse k=0.68 curves generously outside first/last letter corners
+        k = 0.68
         kx, ky = rx * k, ry * k
-        x0, y0 = int(cx - rx), int(cy_adj - ry + box_h * 0.05)
+        x0, y0 = int(cx - rx), int(cy_adj - ry + box_h * 0.04)
         stroke = round(max(2.0, thick_px * 0.95), 1)
         pad = int(stroke + 10)
         complete = (fx_kind != "circle-open") and cfg.get("complete", True)

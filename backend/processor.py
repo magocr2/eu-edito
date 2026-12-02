@@ -216,7 +216,8 @@ def concat_videos(take_paths, take_names, out_path, hw=None):
     base_w = max(360, int(infos[0].get("width") or 1080))
     base_h = max(360, int(infos[0].get("height") or 1920))
     # Cap target size on low-RAM containers so concat stays fast and stable
-    max_side = 1080 if (hw and hw.get("ram_gb", 8.0) <= 0.65) else 1920
+    # Preserve up to 4K source resolution when merging multiple takes so 1080p/4K exports never blur
+    max_side = 2160 if (hw and hw.get("ram_gb", 8.0) <= 0.65) else 3840
     if max(base_w, base_h) > max_side:
         scale_r = max_side / max(base_w, base_h)
         base_w = int(round(base_w * scale_r))
@@ -255,8 +256,8 @@ def concat_videos(take_paths, take_names, out_path, hw=None):
     cmd += [
         "-filter_complex", ";".join(filter_parts),
         "-map", "[outv]", "-map", "[outa]",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
-        "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "15", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
         str(out_path),
     ]
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
@@ -1411,17 +1412,29 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     cine_sc_pct = max(100, min(145, int(cine_scale or 116)))
 
     def _word_reveal(rel_ms, dur_ms, is_glow=False, is_main_tok=False):
-        fade_ms = 40 if in_anim == "none" else min(200, max(85, int(in_ms * 0.58)))
-        t0 = min(max(0, dur_ms - fade_ms - 80), max(0, int(rel_ms))) if in_anim != "none" else 0
-        exit_dur = 40 if out_anim == "none" else min(210, max(90, int(dur_ms * 0.18)))
+        fade_ms = 36 if in_anim == "none" else min(260, max(135, int(in_ms * 0.75)))
+        t0 = min(max(0, dur_ms - fade_ms - 80), max(0, int(rel_ms) - 30)) if in_anim != "none" else 0
+        exit_dur = 40 if out_anim == "none" else min(220, max(100, int(dur_ms * 0.18)))
         exit_s = max(t0 + fade_ms + 30, dur_ms - exit_dur)
         exit_tag = f"\\t({exit_s},{dur_ms},0.55,\\alpha&HFF&)" if (out_anim != "none" and dur_ms > (t0 + fade_ms + 80)) else ""
         start_alpha = "\\alpha&H00&" if in_anim == "none" else "\\alpha&HFF&"
+        # Soft cushioned per-token bounce on reveal without jerky snaps
+        b_tag = ""
+        if in_anim == "bounce" and not is_glow and dur_ms > t0 + 180:
+            bm1 = t0 + max(95, int(fade_ms * 0.55))
+            bm2 = t0 + max(165, int(fade_ms * 0.92))
+            bm3 = min(max(bm2 + 40, exit_s - 20), t0 + max(230, int(fade_ms * 1.25)))
+            b_tag = (
+                f"\\fscx84\\fscy84"
+                f"\\t({t0},{bm1},0.34,\\fscx106\\fscy106)"
+                f"\\t({bm1},{bm2},0.52,\\fscx98\\fscy98)"
+                f"\\t({bm2},{bm3},0.68,\\fscx100\\fscy100)"
+            )
         if is_glow:
-            return f"\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&){exit_tag}"
+            return f"\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.38,\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&){exit_tag}"
         if is_main_tok:
-            return f"\\1a&H00&\\3a&HAA&\\4a&H72&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HAA&\\4a&H72&){exit_tag}"
-        return f"\\1a&H00&\\3a&HE4&\\4a&H9E&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.25,\\1a&H00&\\3a&HE4&\\4a&H9E&){exit_tag}"
+            return f"\\1a&H00&\\3a&HAA&\\4a&H72&{exit_tag}" if in_anim == "none" else f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.38,\\1a&H00&\\3a&HAA&\\4a&H72&){exit_tag}"
+        return f"\\1a&H00&\\3a&HE4&\\4a&H9E&{exit_tag}" if in_anim == "none" else f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.38,\\1a&H00&\\3a&HE4&\\4a&H9E&){exit_tag}"
 
     def _entry_motion(x, y, dur_ms, is_main=False, target_scale=100, est_w_px=300.0, row_h_px=90.0):
         d = int(26 * scale_f * inten)
@@ -1467,6 +1480,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             return f"\\move({x + int(d * 1.35)},{y},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
         if in_anim == "slide-right":
             return f"\\move({x - int(d * 1.35)},{y},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
+        if in_anim == "bounce":
+            s_lo = max(68, int(target_scale * (0.82 if is_main else 0.90)))
+            s_hi = int(target_scale * (1.06 if is_main else 1.03))
+            s_dn = int(target_scale * 0.985)
+            t_b1 = int(in_ms * 0.50)
+            t_b2 = int(in_ms * 0.78)
+            dy_b = max(4, int(10 * scale_f))
+            return f"\\move({x},{y + dy_b},{x},{y},0,{t_b1})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_b1},0.30,\\fscx{s_hi}\\fscy{s_hi})\\t({t_b1},{t_b2},0.50,\\fscx{s_dn}\\fscy{s_dn})\\t({t_b2},{in_ms},0.68,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
         if in_anim == "pop":
             s_lo = max(58, int(target_scale * (0.76 if is_main else 0.88)))
             s_hi = int(target_scale * (1.07 if is_main else 1.03))
@@ -1773,9 +1794,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         _wrap_fx_names = {"circle", "circle-open", "circle-ring", "hand-circle", "box-draw", "brackets", "glow-neon"}
         _bar_fx_names = {"pill", "bar", "hand-mark", "top-bar-line", "underline", "underline-double", "underline-wave", "hand-underline", "arrow", "arrow-curved", "arrow-straight", "arrow-angled"}
         if all_card_fxs & _wrap_fx_names:
-            fx_extra = int(m_size * 0.62)
+            fx_extra = int(m_size * 0.88)
         elif all_card_fxs & _bar_fx_names:
-            fx_extra = int(m_size * 0.34)
+            fx_extra = int(m_size * 0.36)
         else:
             fx_extra = 0
 
@@ -1799,52 +1820,77 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 _emit_mixed_line(rtok, pos_x, ry, cap_s, cap_e, t0s, t1s, main_local_set=rm, inline_main_scale=sc_inline, row_fx=cap_fx, cine_local_set=rc, fx_local_set=rf, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(rtok)))
             continue
 
-        if eff_req_lines == 1 or len(words) == 1:
-            [ry] = _stack_rows_y([_row_visual_h(words, m_set_all, int(m_size * 0.88))], pos_y, 0)
-            _emit_mixed_line(words, pos_x, ry, cap_s, cap_e, t0s, t1s, main_local_set=m_set_all, inline_main_scale=0.88, row_fx=cap_fx, cine_local_set=cine_set_all, fx_local_set=fx_set_all, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(words)))
-            continue
+        def _emit_isolated_caption(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset=0, depth=0):
+            if not seg_words:
+                return
+            if eff_req_lines == 1 or len(seg_words) == 1:
+                [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.88))], pos_y, fx_extra if eff_req_lines != 1 else 0)
+                _emit_mixed_line(seg_words, pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=seg_m_set, inline_main_scale=0.88, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)))
+                return
+            ms_local = sorted(seg_m_set) if seg_m_set else [0]
+            contig_l = len(ms_local) > 1 and (ms_local[-1] - ms_local[0] == len(ms_local) - 1) and len(ms_local) <= 4
+            s_lo = ms_local[0]
+            s_hi = ms_local[-1] if contig_l else s_lo
+            s_bef, s_main, s_aft = seg_words[:s_lo], seg_words[s_lo:s_hi + 1], seg_words[s_hi + 1:]
+            if not s_bef and not s_aft:
+                [ry] = _stack_rows_y([_row_visual_h(s_main, set(range(len(s_main))), m_size)], pos_y, fx_extra)
+                _emit_mixed_line(s_main, pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(range(len(s_main))), inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)))
+            elif s_bef and s_aft:
+                # Respect strict 2-line limit cleanly by sequentially splitting [before + main] and [after]
+                if eff_req_lines == 2 and depth < 2:
+                    t_mid = float(seg_words[s_hi].get("e", (seg_s + seg_e) * 0.5))
+                    t_split = max(seg_s + 0.14, min(seg_e - 0.14, t_mid))
+                    ts_split = _fmt_ass_time(t_split - 0.01)
+                    ts_part2 = _fmt_ass_time(t_split)
+                    part_a_words = seg_words[:s_hi + 1]
+                    part_a_m = {i for i in seg_m_set if i <= s_hi}
+                    part_a_c = {i for i in seg_c_set if i <= s_hi}
+                    part_a_fx = {i for i in seg_fx_set if i <= s_hi}
+                    _emit_isolated_caption(part_a_words, part_a_m, part_a_c, part_a_fx, seg_s, t_split - 0.01, seg_t0s, ts_split, tok_offset=tok_offset, depth=depth + 1)
 
-        # Keep contiguous highlighted expression together as main_w and strictly isolate highlights on their own row
-        m_sorted = sorted(m_set_all)
-        is_contig = len(m_sorted) > 1 and (m_sorted[-1] - m_sorted[0] == len(m_sorted) - 1) and len(m_sorted) <= 4
-        m_lo = m_sorted[0] if m_sorted else main_idx
-        m_hi = m_sorted[-1] if is_contig else m_lo
-        before, main_w, after = words[:m_lo], words[m_lo:m_hi + 1], words[m_hi + 1:]
+                    part_b_words = seg_words[s_hi + 1:]
+                    part_b_m = {i - (s_hi + 1) for i in seg_m_set if i > s_hi}
+                    if not part_b_m and part_b_words:
+                        # Prefer edge anchor when <= 4 words so Part B renders cleanly in <= 2 rows
+                        best_edge = max(range(len(part_b_words)), key=lambda j: _word_score(part_b_words[j]) + (3 if j in (0, len(part_b_words) - 1) else 0))
+                        part_b_m = {best_edge}
+                    part_b_c = {i - (s_hi + 1) for i in seg_c_set if i > s_hi}
+                    part_b_fx = {i - (s_hi + 1) for i in seg_fx_set if i > s_hi} or set(part_b_m)
+                    _emit_isolated_caption(part_b_words, part_b_m, part_b_c, part_b_fx, t_split, seg_e, ts_part2, seg_t1s, tok_offset=tok_offset + s_hi + 1, depth=depth + 1)
+                    return
 
-        if not before and not after:
-            [ry] = _stack_rows_y([_row_visual_h(main_w, set(range(len(main_w))), m_size)], pos_y, fx_extra)
-            _emit_mixed_line(main_w, pos_x, ry, cap_s, cap_e, t0s, t1s, main_local_set=set(range(len(main_w))), inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cine_set_all, fx_local_set=fx_set_all, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_lo, len(main_w)))
-        elif before and after:
-            mb, ma = {i for i in m_set_all if i < len(before)}, {i - (m_hi + 1) for i in m_set_all if i > m_hi}
-            cb, ca = {i for i in cine_set_all if i < len(before)}, {i - (m_hi + 1) for i in cine_set_all if i > m_hi}
-            fb, fa = {i for i in fx_set_all if i < len(before)}, {i - (m_hi + 1) for i in fx_set_all if i > m_hi}
-            mm = set(range(len(main_w)))
-            cm = {i - m_lo for i in cine_set_all if m_lo <= i <= m_hi}
-            fm = {i - m_lo for i in fx_set_all if m_lo <= i <= m_hi}
-            ys = _stack_rows_y([_row_visual_h(before, mb, int(m_size * 0.94)), _row_visual_h(main_w, mm, m_size), _row_visual_h(after, ma, int(m_size * 0.94))], pos_y, fx_extra)
-            _emit_mixed_line(before, pos_x, ys[0], cap_s, cap_e, t0s, t1s, main_local_set=mb, inline_main_scale=0.94 if mb else 1.0, row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(before)))
-            _emit_mixed_line(main_w, pos_x, ys[1], cap_s, cap_e, t0s, t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_lo, len(main_w)))
-            _emit_mixed_line(after, pos_x, ys[2], cap_s, cap_e, t0s, t1s, main_local_set=ma, inline_main_scale=0.94 if ma else 1.0, row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_hi + 1, len(after)))
-        elif before:
-            mb = {i for i in m_set_all if i < len(before)}
-            cb = {i for i in cine_set_all if i < len(before)}
-            fb = {i for i in fx_set_all if i < len(before)}
-            mm = set(range(len(main_w)))
-            cm = {i - m_lo for i in cine_set_all if m_lo <= i <= m_hi}
-            fm = {i - m_lo for i in fx_set_all if m_lo <= i <= m_hi}
-            ys = _stack_rows_y([_row_visual_h(before, mb, int(m_size * 0.94)), _row_visual_h(main_w, mm, m_size)], pos_y, fx_extra)
-            _emit_mixed_line(before, pos_x, ys[0], cap_s, cap_e, t0s, t1s, main_local_set=mb, row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(before)))
-            _emit_mixed_line(main_w, pos_x, ys[1], cap_s, cap_e, t0s, t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_lo, len(main_w)))
-        else:
-            ma = {i - (m_hi + 1) for i in m_set_all if i > m_hi}
-            ca = {i - (m_hi + 1) for i in cine_set_all if i > m_hi}
-            fa = {i - (m_hi + 1) for i in fx_set_all if i > m_hi}
-            mm = set(range(len(main_w)))
-            cm = {i - m_lo for i in cine_set_all if m_lo <= i <= m_hi}
-            fm = {i - m_lo for i in fx_set_all if m_lo <= i <= m_hi}
-            ys = _stack_rows_y([_row_visual_h(main_w, mm, m_size), _row_visual_h(after, ma, int(m_size * 0.94))], pos_y, fx_extra)
-            _emit_mixed_line(main_w, pos_x, ys[0], cap_s, cap_e, t0s, t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_lo, len(main_w)))
-            _emit_mixed_line(after, pos_x, ys[1], cap_s, cap_e, t0s, t1s, main_local_set=ma, row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(m_hi + 1, len(after)))
+                mb, ma = {i for i in seg_m_set if i < len(s_bef)}, {i - (s_hi + 1) for i in seg_m_set if i > s_hi}
+                cb, ca = {i for i in seg_c_set if i < len(s_bef)}, {i - (s_hi + 1) for i in seg_c_set if i > s_hi}
+                fb, fa = {i for i in seg_fx_set if i < len(s_bef)}, {i - (s_hi + 1) for i in seg_fx_set if i > s_hi}
+                mm = set(range(len(s_main)))
+                cm = {i - s_lo for i in seg_c_set if s_lo <= i <= s_hi}
+                fm = {i - s_lo for i in seg_fx_set if s_lo <= i <= s_hi}
+                ys = _stack_rows_y([_row_visual_h(s_bef, mb, int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size), _row_visual_h(s_aft, ma, int(m_size * 0.94))], pos_y, fx_extra)
+                _emit_mixed_line(s_bef, pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mb, inline_main_scale=0.94 if mb else 1.0, row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(s_bef)))
+                _emit_mixed_line(s_main, pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)))
+                _emit_mixed_line(s_aft, pos_x, ys[2], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=ma, inline_main_scale=0.94 if ma else 1.0, row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1, len(s_aft)))
+            elif s_bef:
+                mb = {i for i in seg_m_set if i < len(s_bef)}
+                cb = {i for i in seg_c_set if i < len(s_bef)}
+                fb = {i for i in seg_fx_set if i < len(s_bef)}
+                mm = set(range(len(s_main)))
+                cm = {i - s_lo for i in seg_c_set if s_lo <= i <= s_hi}
+                fm = {i - s_lo for i in seg_fx_set if s_lo <= i <= s_hi}
+                ys = _stack_rows_y([_row_visual_h(s_bef, mb, int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size)], pos_y, fx_extra)
+                _emit_mixed_line(s_bef, pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mb, row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(s_bef)))
+                _emit_mixed_line(s_main, pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)))
+            else:
+                ma = {i - (s_hi + 1) for i in seg_m_set if i > s_hi}
+                ca = {i - (s_hi + 1) for i in seg_c_set if i > s_hi}
+                fa = {i - (s_hi + 1) for i in seg_fx_set if i > s_hi}
+                mm = set(range(len(s_main)))
+                cm = {i - s_lo for i in seg_c_set if s_lo <= i <= s_hi}
+                fm = {i - s_lo for i in seg_fx_set if s_lo <= i <= s_hi}
+                ys = _stack_rows_y([_row_visual_h(s_main, mm, m_size), _row_visual_h(s_aft, ma, int(m_size * 0.94))], pos_y, fx_extra)
+                _emit_mixed_line(s_main, pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)))
+                _emit_mixed_line(s_aft, pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=ma, row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1, len(s_aft)))
+
+        _emit_isolated_caption(words, m_set_all, cine_set_all, fx_set_all, cap_s, eff_end, t0s, t1s)
 
     Path(out_path).write_text(header + "\n".join(events) + "\n", encoding="utf-8")
 
@@ -1916,14 +1962,10 @@ def render_video(
     # Build trim + concat filter if decupagem cut segments
     n_segs = len(keep_ranges)
     low_ram = hw.get("ram_gb", 8.0) <= 1.2
-    # Cap only above 1080p on ultra-tight containers (<= 0.65GB) so 1080p Full HD stays crisp everywhere
-    if hw.get("ram_gb", 8.0) <= 0.65 and max(w_even, h_even) > 1920:
-        if h_even >= w_even:
-            w_even, h_even = 1080, 1920
-        else:
-            w_even, h_even = 1920, 1080
-    scale_flags = "bilinear" if low_ram else "lanczos"
-    scale_base = f"scale={w_even}:{h_even}:force_original_aspect_ratio=decrease:flags={scale_flags},pad={w_even}:{h_even}:(ow-iw)/2:(oh-ih)/2:black"
+    # Keep true 1080p Full HD and 4K Ultra HD dimensions intact; use lanczos + subtle optical crispness
+    scale_flags = "lanczos"
+    sharp_filter = ",unsharp=5:5:0.38:3:3:0.0" if max(w_even, h_even) >= 2160 else (",unsharp=3:3:0.28:3:3:0.0" if max(w_even, h_even) >= 1920 else "")
+    scale_base = f"scale={w_even}:{h_even}:force_original_aspect_ratio=decrease:flags={scale_flags},pad={w_even}:{h_even}:(ow-iw)/2:(oh-ih)/2:black{sharp_filter}"
 
     total_keep_dur = max(0.5, sum(max(0.1, float(seg["e"]) - float(seg["s"])) for seg in keep_ranges))
     fc_parts = []
@@ -2510,16 +2552,17 @@ def render_video(
                 return
 
         if low_ram:
-            ultra_lean = hw.get("ram_gb", 8.0) <= 0.65 and max(w_even, h_even) >= 1080
+            is_4k_out = max(w_even, h_even) >= 2560
+            is_hd_out = max(w_even, h_even) >= 1920
+            maxr = "28000k" if is_4k_out else ("14000k" if is_hd_out else "7500k")
+            bufs = "6M" if is_4k_out else ("4M" if is_hd_out else "2M")
             cpu_cmd = base_cmd + [
                 "-filter_threads", "1", "-filter_complex_threads", "1",
-                "-c:v", "libx264", "-preset", ("ultrafast" if ultra_lean else "veryfast"),
-                "-crf", ("20" if ultra_lean else "19"),
-                "-maxrate", ("5000k" if ultra_lean else "6500k"),
-                "-bufsize", ("1500k" if ultra_lean else "3M"),
-                "-rc-lookahead", ("0" if ultra_lean else "4"),
-                "-refs", "1", "-bf", "0",
-                "-threads", ("1" if ultra_lean else "2"), str(out_path)
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", ("17" if is_4k_out else "16"),
+                "-maxrate", maxr, "-bufsize", bufs,
+                "-rc-lookahead", ("0" if is_4k_out else "4"),
+                "-refs", "1", "-bf", ("0" if is_4k_out else "1"),
+                "-threads", "2", str(out_path)
             ]
         else:
             cpu_preset = "fast" if hw.get("cpu_cores", 4) >= 4 else "veryfast"

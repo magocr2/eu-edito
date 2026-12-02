@@ -40,7 +40,7 @@ app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 600 * 1024 * 1024  # 600 MB
 
 HW_PROFILE = detect_hardware()
-HW_PROFILE["max_export_res"] = "1080p" if HW_PROFILE.get("ram_gb", 8.0) <= 0.65 else "4k"
+HW_PROFILE["max_export_res"] = "4k"
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 
@@ -263,8 +263,6 @@ def _run_render_pipeline(job_id, opts):
         out_mp4 = jdir / "eu_edito_pronto.mp4"
 
         res_choice = opts.get("resolution", "1080p")
-        if HW_PROFILE.get("ram_gb", 8.0) <= 0.65 and res_choice == "4k":
-            res_choice = "1080p"
         out_w, out_h = resolve_export_size(info["width"], info["height"], res_choice)
 
         # Resolve subtitles, shared typography/animation overrides, vector graphic FX & media compositions
