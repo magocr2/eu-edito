@@ -16,6 +16,7 @@ from processor import (
     _prepare_card_png,
     apply_manual_caption_cuts,
     build_captions,
+    collect_backdrop_timeline,
     compute_keep_ranges,
     concat_videos,
     detect_hardware,
@@ -29,7 +30,12 @@ from processor import (
     sync_edited_captions,
     transcribe_video,
 )
-from face_tracker import compute_dynamic_caption_layout, extract_face_timeline, pick_contrast_cut_indices
+from face_tracker import (
+    compute_dynamic_caption_layout,
+    extract_face_timeline,
+    pick_blur_focus_indices,
+    pick_contrast_cut_indices,
+)
 from storage import BROLLS_DIR, CARDS_DIR, STORAGE_ROOT, cleanup_stale_jobs
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -255,9 +261,12 @@ def _run_transcribe_pipeline(job_id, opts):
         is_portrait = int(info.get("height") or 1920) >= int(info.get("width") or 1080)
         captions = compute_dynamic_caption_layout(captions, face_timeline, is_portrait=is_portrait)
         contrast_idxs = pick_contrast_cut_indices(captions)
+        blur_idxs = pick_blur_focus_indices(captions, exclude_indices=contrast_idxs)
         for ci, cap in enumerate(captions):
             if ci in contrast_idxs:
                 cap["auto_contrast_cut"] = True
+            if ci in blur_idxs:
+                cap["auto_blur_focus"] = True
 
         _set_job(
             job_id,
@@ -477,6 +486,7 @@ def _run_render_pipeline(job_id, opts):
 
         # B-rolls & Cards already resolved above; skip duplicate motion resolution block
         _set_job(job_id, status="rendering", progress=78, message=f"Renderizando vídeo em alta qualidade ({out_w}x{out_h})…")
+        backdrop_windows = collect_backdrop_timeline(captions, style_id=opts.get("style", "classic"))
         render_video(
             src_path,
             out_mp4,
@@ -493,6 +503,7 @@ def _run_render_pipeline(job_id, opts):
             color_filter=str(opts.get("color_filter", "none")),
             card_items=card_items,
             compositions=resolved_compositions,
+            backdrop_windows=backdrop_windows,
         )
 
         edited_dur = round(sum(s["e"] - s["s"] for s in keep_ranges), 1)

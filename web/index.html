@@ -273,8 +273,8 @@
 
           <!-- Dinâmicas -->
           <button type="button" class="style-pill" data-cat="dynamic" data-style="editorial-motion" hidden>
-            <span class="mini-sample"><small style="font-family:'MontserratLight',sans-serif;font-weight:300">se torne</small> <b style="font-family:'MontserratExtraBold',sans-serif;color:#fff">mais valioso</b></span>
-            <strong>Editorial Dinâmico</strong><small class="pill-sub">Segue rosto + Preto/Branco</small>
+            <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif;font-weight:300;letter-spacing:-0.04em">se torne</small> <b style="font-family:'SwitzerBold',sans-serif;font-weight:800;color:#fff;letter-spacing:-0.04em">mais valioso</b></span>
+            <strong>Editorial Dinâmico</strong><small class="pill-sub">Switzer · Rosto/Corpo + Blur/P&amp;B</small>
           </button>
           <button type="button" class="style-pill" data-cat="dynamic" data-style="big-word" hidden>
             <span class="mini-sample"><small>muda</small> <b style="font-size:14px;color:#facc15">TUDO</b></span>
@@ -418,6 +418,8 @@
               <label class="field"><span>Fonte do destaque</span>
                 <select id="fontSelect">
                   <option value="">Padrão do modelo</option>
+                  <option value="switzer-bold">Switzer Bold (Suíça Editorial)</option>
+                  <option value="switzer-extrabold">Switzer ExtraBold</option>
                   <option value="creato-extrabold">Creato ExtraBold</option>
                   <option value="montserrat-extrabold">Montserrat ExtraBold</option>
                   <option value="poppins-extrabold">Poppins ExtraBold</option>
@@ -447,6 +449,8 @@
               <label class="field"><span>Fonte normal</span>
                 <select id="smallFontSelect">
                   <option value="">Padrão do modelo</option>
+                  <option value="switzer-light">Switzer Light (Editorial)</option>
+                  <option value="switzer-extralight">Switzer ExtraLight (Ultrafina)</option>
                   <option value="montserrat-thin">Montserrat Thin (Ultrafina)</option>
                   <option value="montserrat-light">Montserrat Light (Fina)</option>
                   <option value="montserrat-light-italic">Montserrat Light Itálico</option>
@@ -564,11 +568,12 @@
 
           <div class="guide-box" style="margin-top:10px">
             <strong style="display:block;font-size:12.5px;color:var(--green-bright);margin-bottom:6px">Escolha o efeito animado:</strong>
-            <div class="cat-tabs cat-tabs-4" id="gfxCatTabs">
+            <div class="cat-tabs cat-tabs-5" id="gfxCatTabs">
               <button type="button" class="cat-tab is-active" data-gcat="lines">➖ Linhas</button>
               <button type="button" class="cat-tab" data-gcat="circles">⭕ Caixas</button>
               <button type="button" class="cat-tab" data-gcat="handdrawn">✨ À Mão</button>
               <button type="button" class="cat-tab" data-gcat="arrows">➡️ Setas</button>
+              <button type="button" class="cat-tab" data-gcat="backdrops">🎬 Cenas &amp; Emoções</button>
             </div>
             <div class="style-grid" id="highlightFxGrid">
               <!-- Linhas (Sublinhado Fino, Riscado Limpo & Faixa) -->
@@ -587,7 +592,6 @@
               <button type="button" class="style-pill" data-gcat="circles" data-fx="brackets" hidden><span class="mini-sample"><b style="color:#38bdf8">[ texto ]</b></span><strong>Colchetes</strong></button>
 
               <!-- À Mão & Destaque -->
-              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="contrast-flash" hidden><span class="mini-sample"><b class="ms-contrast">Preto/Branco</b></span><strong>Tela P&amp;B Contraste</strong></button>
               <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-circle" hidden><span class="mini-sample"><b class="ms-hand-c">À mão</b></span><strong>Círculo à Mão</strong></button>
               <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-underline" hidden><span class="mini-sample"><b class="ms-hand-u">Caneta</b></span><strong>Caneta Fina</strong></button>
               <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-mark" hidden><span class="mini-sample"><b class="ms-hand-m">Grifo</b></span><strong>Marca-Texto</strong></button>
@@ -597,6 +601,15 @@
               <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-curved" hidden><span class="mini-sample"><span style="color:#f472b6">↪</span> <b>Curva</b></span><strong>Seta Curva</strong></button>
               <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-straight" hidden><span class="mini-sample"><span style="color:#38bdf8">→</span> <b>Reta</b></span><strong>Seta Reta</strong></button>
               <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-angled" hidden><span class="mini-sample"><span style="color:#facc15">↳</span> <b>Angular</b></span><strong>Seta Angular</strong></button>
+
+              <!-- Cenas, Desfoque & Emoções -->
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="blur-focus" hidden><span class="mini-sample"><b class="ms-blur-fx">Desfoque</b></span><strong>Desfoque Cinema</strong><small class="pill-sub">Desfoca vídeo atrás</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="contrast-flash" hidden><span class="mini-sample"><b class="ms-contrast">Preto/Branco</b></span><strong>Clímax P&amp;B</strong><small class="pill-sub">Tela cheia alternada</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="spotlight-dim" hidden><span class="mini-sample"><b class="ms-spot-fx">Holofote</b></span><strong>Holofote Escuro</strong><small class="pill-sub">Escurece cena</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="obsidian-gold" hidden><span class="mini-sample"><b class="ms-gold-fx">Dourado</b></span><strong>Impacto Dourado</strong><small class="pill-sub">Luxo e autoridade</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="crimson-alert" hidden><span class="mini-sample"><b class="ms-alert-fx">Alerta</b></span><strong>Alerta &amp; Urgência</strong><small class="pill-sub">Atenção / Erro</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="emerald-win" hidden><span class="mini-sample"><b class="ms-em-fx">Virada</b></span><strong>Virada &amp; Conquista</strong><small class="pill-sub">Resultado / Solução</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="editorial-paper" hidden><span class="mini-sample"><b class="ms-paper-fx">Editorial</b></span><strong>Papel Editorial</strong><small class="pill-sub">Claro + Serifa</small></button>
             </div>
 
             <div id="gfxPropsBox" class="props-panel">

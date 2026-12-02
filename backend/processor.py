@@ -20,7 +20,7 @@ from compositor import (
     ensure_split_mask,
     motion_overlay_expr,
 )
-from library_catalog import resolve_caption_model
+from library_catalog import BACKDROP_FX_SPECS, resolve_caption_model
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FONTS_DIR = BASE_DIR / "fonts"
@@ -472,18 +472,18 @@ def compute_keep_ranges(words, duration, cuts_enabled=True, rhythm="natural"):
         return [{"s": 0.0, "e": round(duration, 3)}]
 
     is_firm = (rhythm or "natural").lower() in ("firm", "firme")
-    min_gap = 0.24 if is_firm else 0.45
-    pad_l = 0.05 if is_firm else 0.09
-    pad_r = 0.07 if is_firm else 0.11
+    min_gap = 0.34 if is_firm else 0.62
+    pad_l = 0.08 if is_firm else 0.13
+    pad_r = 0.10 if is_firm else 0.15
 
     cut_regions = []
-    # 1. Remove leading/trailing long silences
-    if words[0]["s"] > (0.25 if is_firm else 0.40):
+    # 1. Remove leading/trailing long silences softly without chopping breaths
+    if words[0]["s"] > (0.30 if is_firm else 0.48):
         cut_regions.append((0.0, max(0.0, words[0]["s"] - pad_l)))
-    if duration - words[-1]["e"] > (0.35 if is_firm else 0.50):
+    if duration - words[-1]["e"] > (0.40 if is_firm else 0.58):
         cut_regions.append((min(duration, words[-1]["e"] + pad_r), duration))
 
-    # 2. Remove fillers and inter-word pauses >= min_gap
+    # 2. Remove fillers and genuinely dead pauses >= min_gap
     for i, w in enumerate(words):
         clean = re.sub(r"[^\wà-úÀ-Ú]", "", w["w"].lower())
         if clean in _FILLERS:
@@ -493,7 +493,7 @@ def compute_keep_ranges(words, duration, cuts_enabled=True, rhythm="natural"):
             if gap >= min_gap:
                 cs = w["e"] + pad_l
                 ce = words[i + 1]["s"] - pad_r
-                if ce - cs >= 0.08:
+                if ce - cs >= (0.14 if is_firm else 0.24):
                     cut_regions.append((cs, ce))
 
     if not cut_regions:
@@ -503,7 +503,7 @@ def compute_keep_ranges(words, duration, cuts_enabled=True, rhythm="natural"):
     cut_regions.sort()
     merged = [list(cut_regions[0])]
     for s, e in cut_regions[1:]:
-        if s <= merged[-1][1] + 0.04:
+        if s <= merged[-1][1] + 0.06:
             merged[-1][1] = max(merged[-1][1], e)
         else:
             merged.append([s, e])
@@ -512,11 +512,22 @@ def compute_keep_ranges(words, duration, cuts_enabled=True, rhythm="natural"):
     keep = []
     cursor = 0.0
     for cs, ce in merged:
-        if cs - cursor >= 0.20:
+        if cs - cursor >= 0.24:
             keep.append({"s": round(cursor, 3), "e": round(cs, 3)})
         cursor = max(cursor, ce)
-    if duration - cursor >= 0.20:
+    if duration - cursor >= 0.24:
         keep.append({"s": round(cursor, 3), "e": round(duration, 3)})
+
+    # Prevent choppy micro-cuts by folding tiny deleted intervals back into fluid speech
+    if len(keep) > 1:
+        min_dropped = 0.22 if is_firm else 0.48
+        smoothed = [dict(keep[0])]
+        for seg in keep[1:]:
+            if (seg["s"] - smoothed[-1]["e"]) < min_dropped:
+                smoothed[-1]["e"] = seg["e"]
+            else:
+                smoothed.append(dict(seg))
+        keep = smoothed
 
     return keep or [{"s": 0.0, "e": round(duration, 3)}]
 
@@ -857,6 +868,8 @@ def sync_edited_captions(edited_captions):
             item["contrast_cut"] = True
         if cap.get("auto_contrast_cut"):
             item["auto_contrast_cut"] = True
+        if cap.get("auto_blur_focus"):
+            item["auto_blur_focus"] = True
         if isinstance(cap.get("dyn_pos"), dict):
             item["dyn_pos"] = dict(cap["dyn_pos"])
         if cap.get("cine_idx") is not None and "cine_indices" not in item:
@@ -1172,6 +1185,96 @@ def pick_cinematic_moments(captions, min_gap_s=6.0, max_moments=3):
     return chosen
 
 
+def resolve_caption_backdrop_state(captions, style_id="classic"):
+    """Resolve backdrop/climax FX (blur, spotlight, P&B, emotional plates) consistently for ASS & video filters."""
+    cfg = resolve_caption_model(style_id)
+    backdrop_map = {}
+    has_manual_contrast = False
+    has_manual_blur = False
+
+    for cap_idx, c in enumerate(captions or []):
+        card_effects = c.get("effects") if isinstance(c.get("effects"), list) else []
+        cap_fx = (c.get("graphic_fx") or "").strip().lower()
+        found_fx = None
+        fx_idxs = []
+        fx_gfx = c.get("gfx_cfg") if isinstance(c.get("gfx_cfg"), dict) else None
+        fx_acc = c.get("accent_color") or ""
+        for ef in card_effects:
+            ef_id = (ef.get("fx") or "").strip().lower()
+            if ef_id in BACKDROP_FX_SPECS:
+                found_fx = ef_id
+                fx_idxs = [int(i) for i in (ef.get("fx_indices") or [])]
+                fx_gfx = ef.get("gfx_cfg") if isinstance(ef.get("gfx_cfg"), dict) else fx_gfx
+                fx_acc = ef.get("accent_color") or fx_acc
+                break
+        if not found_fx and cap_fx in BACKDROP_FX_SPECS:
+            found_fx = cap_fx
+            fx_idxs = [int(i) for i in (c.get("fx_indices") or [])]
+        if not found_fx and c.get("contrast_cut"):
+            found_fx = "contrast-flash"
+
+        if found_fx:
+            backdrop_map[cap_idx] = (found_fx, fx_idxs, fx_gfx, fx_acc)
+            if found_fx == "contrast-flash":
+                has_manual_contrast = True
+            if found_fx in ("blur-focus", "spotlight-dim"):
+                has_manual_blur = True
+
+    if cfg.get("auto_contrast_cut") and not has_manual_contrast:
+        flagged = {i for i, c in enumerate(captions or []) if c.get("auto_contrast_cut") and i not in backdrop_map}
+        if not flagged:
+            try:
+                from face_tracker import pick_contrast_cut_indices
+                flagged = pick_contrast_cut_indices(captions)
+            except Exception:
+                flagged = set()
+        for ci in flagged:
+            if ci not in backdrop_map:
+                backdrop_map[ci] = ("contrast-flash", [], None, "")
+
+    if cfg.get("auto_blur_focus") and not has_manual_blur:
+        excl = set(backdrop_map.keys())
+        flagged_b = {i for i, c in enumerate(captions or []) if c.get("auto_blur_focus") and i not in excl}
+        if not flagged_b:
+            try:
+                from face_tracker import pick_blur_focus_indices
+                flagged_b = pick_blur_focus_indices(captions, exclude_indices=excl)
+            except Exception:
+                flagged_b = set()
+        for bi in flagged_b:
+            if bi not in backdrop_map:
+                backdrop_map[bi] = ("blur-focus", [], None, "")
+
+    return backdrop_map
+
+
+def collect_backdrop_timeline(captions, style_id="classic"):
+    """Extract time windows where the underlying video needs cinematic blur/dim filters."""
+    bmap = resolve_caption_backdrop_state(captions, style_id=style_id)
+    windows = []
+    n = len(captions or [])
+    for idx, c in enumerate(captions or []):
+        info = bmap.get(idx)
+        if not info:
+            continue
+        fx_id = info[0]
+        spec = BACKDROP_FX_SPECS.get(fx_id)
+        if not spec or spec.get("kind") not in ("video_blur", "video_dim"):
+            continue
+        s = max(0.0, float(c.get("s", 0.0)))
+        next_s = float(captions[idx + 1]["s"]) if idx + 1 < n else 9999.0
+        e = min(float(c.get("e", s + 0.8)) + 0.14, max(float(c.get("e", s + 0.8)) + 0.04, next_s - 0.02))
+        if e > s + 0.08:
+            windows.append((
+                round(s, 3),
+                round(e, 3),
+                fx_id,
+                float(spec.get("blur_sigma", 7.5)),
+                float(spec.get("brightness", -0.18)),
+            ))
+    return windows
+
+
 def generate_ass(
     captions,
     out_path,
@@ -1232,6 +1335,9 @@ def generate_ass(
         "geist": ("Geist", "Geist.ttf", -1, 0),
         "dm-sans": ("DM Sans 9pt", "DMSans.ttf", -1, 0),
         "montserrat-extrabold": ("Montserrat ExtraBold", "Montserrat-ExtraBold.ttf", -1, 0),
+        "switzer-bold": ("Switzer Bold", "Switzer-Bold.ttf", -1, 0),
+        "switzer-extrabold": ("Switzer Extrabold", "Switzer-Extrabold.ttf", -1, 0),
+        "switzer-bold-italic": ("Switzer Bold Italic", "Switzer-BoldItalic.ttf", -1, -1),
         "poppins-extrabold": ("Poppins ExtraBold", "Poppins-ExtraBold.ttf", -1, 0),
         "outfit-extrabold": ("Outfit", "Outfit-ExtraBold.ttf", -1, 0),
         "jakarta-extrabold": ("Plus Jakarta Sans", "PlusJakartaSans-ExtraBold.ttf", -1, 0),
@@ -1255,6 +1361,8 @@ def generate_ass(
         "AppleGaramond-Italic.ttf": ("Apple Garamond", "AppleGaramond-BoldItalic.ttf", -1, -1),
         "Montserrat-Light.ttf": ("Montserrat ExtraBold", "Montserrat-ExtraBold.ttf", -1, 0),
         "Montserrat-Thin.ttf": ("Montserrat ExtraBold", "Montserrat-ExtraBold.ttf", -1, 0),
+        "Switzer-Extralight.ttf": ("Switzer Bold", "Switzer-Bold.ttf", -1, 0),
+        "Switzer-Light.ttf": ("Switzer Bold", "Switzer-Bold.ttf", -1, 0),
         "Poppins-Light.ttf": ("Poppins ExtraBold", "Poppins-ExtraBold.ttf", -1, 0),
         "Outfit-ExtraLight.ttf": ("Outfit", "Outfit-ExtraBold.ttf", -1, 0),
         "PlusJakartaSans-Light.ttf": ("Plus Jakarta Sans", "PlusJakartaSans-ExtraBold.ttf", -1, 0),
@@ -1280,6 +1388,9 @@ def generate_ass(
         "montserrat-thin": ("Montserrat ExtraLight", "Montserrat-Thin.ttf", 0, 0),
         "montserrat-light": ("Montserrat Light", "Montserrat-Light.ttf", 0, 0),
         "montserrat-light-italic": ("Montserrat Light", "Montserrat-LightItalic.ttf", 0, -1),
+        "switzer-extralight": ("Switzer Extralight", "Switzer-Extralight.ttf", 0, 0),
+        "switzer-light": ("Switzer Light", "Switzer-Light.ttf", 0, 0),
+        "switzer-light-italic": ("Switzer Light Italic", "Switzer-LightItalic.ttf", 0, -1),
         "poppins-light": ("Poppins Light", "Poppins-Light.ttf", 0, 0),
         "outfit-extralight": ("Outfit ExtraLight", "Outfit-ExtraLight.ttf", 0, 0),
         "jakarta-light": ("Plus Jakarta Sans Light", "PlusJakartaSans-Light.ttf", 0, 0),
@@ -1331,7 +1442,7 @@ def generate_ass(
     shadow = round(max(1.2, 2.2 * scale_f), 1) if is_ed_contrast else round(max(0.0, float(shadow_val if shadow_val is not None else 2.0) * scale_f), 1)
     main_shadow = round(max(1.6, 2.8 * scale_f), 1) if is_ed_contrast else round(max(0.0, shadow * 0.55), 1)
     if float(letter_spacing or 0) == 0.0 and cfg.get("tight_tracking"):
-        fsp_base = round(-1.8 * scale_f, 1)
+        fsp_base = round(-3.4 * scale_f, 1)
     else:
         fsp_base = round(float(letter_spacing or 0) * scale_f, 1)
     w_space_mult = max(0.28, min(2.2, float(word_spacing or 1.0)))
@@ -1448,7 +1559,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             clamped = max(int(height * 0.10), min(int(height * 0.89), int(base_y)))
             return [clamped]
         min_h = min(row_heights)
-        base_gap = (-min_h * 0.05) if (is_ed_contrast and fx_pad_px == 0) else (min_h * 0.12)
+        base_gap = (-min_h * 0.14) if (is_ed_contrast and fx_pad_px == 0) else (min_h * 0.12)
         gap_px = base_gap + fx_pad_px * 0.36
         if line_mult < 1.0:
             gap_px = max(-min_h * 0.18, gap_px - (1.0 - line_mult) * min_h * 0.42)
@@ -1485,21 +1596,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             sc += 12
         return sc
 
-    # Cinematic Word Highlight preparation (moderately selects 1..3 key moments in Auto mode)
+    # Cinematic Word Highlight + unified Backdrop/Climax FX resolution
     c_mode = (cine_mode or "off").strip().lower()
     auto_cine_map = pick_cinematic_moments(captions, min_gap_s=6.0, max_moments=3) if c_mode == "auto" else {}
-    auto_contrast_indices = set()
-    if cfg.get("auto_contrast_cut"):
-        has_user_contrast = any(
-            c.get("contrast_cut") or c.get("graphic_fx") == "contrast-flash" or any(ef.get("fx") == "contrast-flash" for ef in (c.get("effects") or []))
-            for c in captions
-        )
-        if not has_user_contrast:
-            try:
-                from face_tracker import pick_contrast_cut_indices
-                auto_contrast_indices = pick_contrast_cut_indices(captions)
-            except Exception:
-                auto_contrast_indices = set()
+    backdrop_map = resolve_caption_backdrop_state(captions, style_id=style_id)
     cine_dim_pct = max(15, min(80, int(cine_intensity or 45)))
     dim_alpha_byte = max(20, min(230, int(255 * (1.0 - cine_dim_pct / 100.0))))
     dim_ass_alpha = f"&H{dim_alpha_byte:02X}&"
@@ -1796,59 +1896,217 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         fg_text = _join_row(fg_chunks, _inline_switch(False, is_glow=False, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=row_fx)) if (has_main and not solo_main) else " ".join(fg_chunks)
         events.append(f"Dialogue: {layer_id},{t0s},{t1s},{style_name},,0,0,0,,{{\\an{r_an}{motion}}}{fg_text}")
 
-    def _emit_contrast_cutaway(c_words, seg_s, seg_e, card_gfx=None):
-        """Emit reference-style full-screen Black (white text) -> White (black text) typography cutaway."""
+    def _emit_backdrop_card(c_words, seg_s, seg_e, fx_id, card_m_set=None, fx_idxs=None, card_gfx=None, inline_acc_hex=""):
+        """Emit upgraded full-screen P&B, emotional backdrop plates, or video-blur typography with full keyword emphasis."""
         if not c_words:
             return
-        total_dur = max(0.55, seg_e - seg_s)
-        font_sz = max(36, int(68 * scale_f * user_scale))
-        tr_fsp = round(-1.8 * scale_f, 1)
-        dir_mode = ((card_gfx or {}).get("direction") or "auto").strip().lower()
+        spec = BACKDROP_FX_SPECS.get(fx_id) or BACKDROP_FX_SPECS["contrast-flash"]
+        total_dur = max(0.50, seg_e - seg_s)
         n_w = len(c_words)
 
-        def _render_card_phase(sub_words, ps, pe, bg_ass, fg_ass):
+        # Resolve which tokens receive the big Bold hero highlight
+        m_local = set(card_m_set or [])
+        fx_sub = {int(i) for i in (fx_idxs or []) if 0 <= int(i) < n_w}
+        if 0 < len(fx_sub) < n_w:
+            emph_set = fx_sub
+        elif 0 < len(m_local) < n_w:
+            emph_set = m_local
+        else:
+            best_i = max(range(n_w), key=lambda k: _word_score(c_words[k]))
+            emph_set = {best_i}
+
+        s_font = spec.get("small_font", "Switzer Light")
+        m_font = spec.get("main_font", "Switzer Bold")
+        m_bold = spec.get("main_bold", -1)
+        m_italic = spec.get("main_italic", 0)
+        ctx_sz = max(36, int(62 * scale_f * user_scale))
+        hero_sz = max(52, int(ctx_sz * float(spec.get("main_scale", 1.48))))
+        tr_fsp = round(-3.2 * scale_f, 1)
+        dir_mode = ((card_gfx or {}).get("direction") or "auto").strip().lower()
+        anim_kind = spec.get("anim", "elastic-pop")
+
+        def _render_card_phase(sub_words, sub_offset, ps, pe, bg_hex, fg_hex, acc_hex, edge_hex=None):
             if not sub_words or pe <= ps + 0.08:
                 return
             pt0, pt1 = _fmt_ass_time(ps), _fmt_ass_time(pe)
-            events.append(
-                f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                f"{{\\an7\\pos(0,0)\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
-                f"m 0 0 l {width} 0 l {width} {height} l 0 {height}{{\\p0}}"
-            )
-            phase_txt = " ".join(w["w"] for w in sub_words)
-            if len(sub_words) >= 2 and _measure(phase_txt, is_main=False, custom_sz=font_sz) > width * 0.78:
-                k_sp = max(1, len(sub_words) // 2)
-                rows_p = [sub_words[:k_sp], sub_words[k_sp:]]
-            else:
-                rows_p = [sub_words]
-            row_h_c = font_sz * 1.04
-            start_cy = height * 0.50 - (len(rows_p) * row_h_c) * 0.5 + row_h_c * 0.5
-            for ri, r_toks in enumerate(rows_p):
-                ry_c = int(round(start_cy + ri * row_h_c))
-                rw_est = sum(_measure(t["w"], is_main=False, custom_sz=font_sz) for t in r_toks) + space_unit_px * max(0, len(r_toks) - 1)
-                fit_c = min(100, max(45, int((width * 0.82 / max(rw_est, 1.0)) * 100)))
-                w_tags = []
-                for wi, wt in enumerate(r_toks):
-                    raw_rel = max(0, int(round((max(ps, float(wt.get("s", ps))) - ps) * 1000)))
-                    r0 = min(max(0, int(round((pe - ps) * 1000)) - 130), int(raw_rel * 0.55) if wi > 0 else 0)
-                    f_d = 95
-                    w_tags.append(f"{{\\alpha&HFF&\\blur2.4\\fscx{fit_c}\\fscy{fit_c}\\t({r0},{r0 + f_d},0.25,\\1a&H00&\\blur0)}}{wt['w']}")
-                row_tag = f"\\fnMontserrat Light\\fs{font_sz}\\b0\\i0\\fsp{tr_fsp}\\1c{fg_ass}\\3c&HFF000000&\\4c&HFF000000&\\bord0\\shad0\\fscx{fit_c}\\fscy{fit_c}"
-                events.append(
-                    f"Dialogue: 5,{pt0},{pt1},Small,,0,0,0,,"
-                    f"{{\\an5\\pos({width // 2},{ry_c}){row_tag}}}{' '.join(w_tags)}"
-                )
+            dur_ms_p = max(160, int(round((pe - ps) * 1000)))
+            fg_ass = _hex_to_ass_bgr(fg_hex or "#FFFFFF")
+            acc_ass = _hex_to_ass_bgr(acc_hex or inline_acc_hex or "#FFFFFF")
+            is_light_bg = bool(bg_hex and fg_hex and fg_hex.lower().startswith(("#0", "#1", "#2")))
 
-        if dir_mode == "ltr" or n_w == 1:
-            _render_card_phase(c_words, seg_s, seg_e, "&H000000&", "&H00FFFFFF&")
-        elif dir_mode == "rtl":
-            _render_card_phase(c_words, seg_s, seg_e, "&HFFFFFF&", "&H00000000&")
+            # Layer 4: Fullscreen backdrop plate + radial studio depth + delicate accent hairline
+            if bg_hex:
+                bg_ass = _hex_to_ass_bgr(bg_hex)
+                events.append(
+                    f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
+                    f"{{\\an7\\pos(0,0)\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
+                    f"m 0 0 l {width} 0 l {width} {height} l 0 {height}{{\\p0}}"
+                )
+                if edge_hex:
+                    edge_ass = _hex_to_ass_bgr(edge_hex)
+                    rw, rh = int(width * 0.42), int(height * 0.22)
+                    cx_e, cy_e = width // 2, height // 2
+                    events.append(
+                        f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
+                        f"{{\\an7\\pos(0,0)\\p1\\1c{edge_ass}\\1a&H64&\\bord0\\shad0\\blur95}}"
+                        f"m {cx_e} {cy_e - rh} b {cx_e + rw} {cy_e - rh} {cx_e + rw} {cy_e + rh} {cx_e} {cy_e + rh} "
+                        f"b {cx_e - rw} {cy_e + rh} {cx_e - rw} {cy_e - rh} {cx_e} {cy_e - rh}{{\\p0}}"
+                    )
+                    bar_w = int(width * 0.24)
+                    bar_y = int(height * 0.38)
+                    bar_b = int(height * 0.62)
+                    bar_h = max(2, int(2.5 * scale_f))
+                    bx_0 = (width - bar_w) // 2
+                    bar_a = "&HB8&" if is_light_bg else "&HAA&"
+                    events.append(
+                        f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
+                        f"{{\\an7\\pos(0,0)\\p1\\1c{acc_ass}\\1a{bar_a}\\bord0\\shad0\\fscx20\\t(0,220,0.28,\\fscx100)}}"
+                        f"m {bx_0} {bar_y} l {bx_0 + bar_w} {bar_y} l {bx_0 + bar_w} {bar_y + bar_h} l {bx_0} {bar_y + bar_h} "
+                        f"m {bx_0} {bar_b} l {bx_0 + bar_w} {bar_b} l {bx_0 + bar_w} {bar_b + bar_h} l {bx_0} {bar_b + bar_h}{{\\p0}}"
+                    )
+
+            # Split phase cleanly into stacked hierarchy: non-focal context rows + highlighted focal hero row
+            local_emph = [i for i in range(len(sub_words)) if (sub_offset + i) in emph_set]
+            if not local_emph:
+                best_li = max(range(len(sub_words)), key=lambda k: _word_score(sub_words[k]))
+                local_emph = [best_li]
+            e_lo, e_hi = local_emph[0], local_emph[-1]
+            # Keep contiguous focal span as hero row when practical
+            bef = sub_words[:e_lo]
+            mid_hero = sub_words[e_lo:e_hi + 1]
+            aft = sub_words[e_hi + 1:]
+
+            row_defs = []
+            if len(sub_words) <= 2 and len(local_emph) == len(sub_words):
+                row_defs.append((sub_words, True, 0))
+            else:
+                if bef:
+                    row_defs.append((bef, False, 0))
+                if mid_hero:
+                    row_defs.append((mid_hero, True, e_lo))
+                if aft:
+                    row_defs.append((aft, False, e_hi + 1))
+
+            # Wrap wide context rows >3 words cleanly onto 2 short balanced lines
+            final_rows = []
+            for r_toks, is_hero_row, r_off in row_defs:
+                sz_probe = hero_sz if is_hero_row else ctx_sz
+                est_row = sum(_measure(t["w"], is_main=is_hero_row, custom_sz=sz_probe) for t in r_toks) + space_unit_px * max(0, len(r_toks) - 1)
+                if len(r_toks) >= 3 and est_row > width * 0.78:
+                    p1, p2 = _split_two_balanced(r_toks, len(r_toks))
+                    if p1 and p2:
+                        final_rows.append((p1, is_hero_row, r_off))
+                        final_rows.append((p2, is_hero_row, r_off + len(p1)))
+                        continue
+                final_rows.append((r_toks, is_hero_row, r_off))
+
+            row_hs = [(hero_sz * 1.02 if is_h else ctx_sz * 1.02) for _, is_h, _ in final_rows]
+            gap_c = -min(row_hs) * 0.08 if len(final_rows) > 1 else 0.0
+            tot_h = sum(row_hs) + gap_c * max(0, len(row_hs) - 1)
+            cur_y = height * 0.50 - tot_h * 0.5
+            exit_ms = min(100, max(65, int(dur_ms_p * 0.11)))
+            exit_s_p = max(120, dur_ms_p - exit_ms)
+
+            for r_toks, is_hero_row, r_off in final_rows:
+                rh = hero_sz * 1.02 if is_hero_row else ctx_sz * 1.02
+                ry_c = int(round(cur_y + rh * 0.5))
+                cur_y += rh + gap_c
+                sz_r = hero_sz if is_hero_row else ctx_sz
+                rw_est = sum(_measure(t["w"], is_main=is_hero_row, custom_sz=sz_r) for t in r_toks) + space_unit_px * max(0, len(r_toks) - 1)
+                fit_c = min(100, max(44, int((width * 0.84 / max(rw_est, 1.0)) * 100)))
+
+                fg_tags = []
+                glow_tags = []
+                hero_word_ms = []
+                for wi, wt in enumerate(r_toks):
+                    g_idx = sub_offset + r_off + wi
+                    is_tok_emph = is_hero_row or (g_idx in emph_set)
+                    raw_rel = max(0, int(round((max(ps, float(wt.get("s", ps))) - ps) * 1000)))
+                    r0 = min(max(0, exit_s_p - 120), int(raw_rel * 0.72)) if wi > 0 or is_hero_row else 0
+                    ex_tag = f"\\t({exit_s_p},{dur_ms_p},0.45,\\alpha&HFF&\\blur2.2)" if dur_ms_p > exit_s_p + 40 else ""
+
+                    if is_tok_emph:
+                        s_lo = max(36, int(round(fit_c * (0.82 if anim_kind == "elastic-pop" else (1.16 if anim_kind == "impact-punch" else 0.88)))))
+                        s_pk = int(round(fit_c * (1.09 if anim_kind == "elastic-pop" else (0.97 if anim_kind == "impact-punch" else 1.04))))
+                        t1 = r0 + 135
+                        t2 = min(exit_s_p - 25, t1 + 110)
+                        if t2 > t1 + 25:
+                            anim_t = (
+                                f"\\alpha&HFF&\\blur2.4\\fscx{s_lo}\\fscy{s_lo}"
+                                f"\\t({r0},{t1},0.25,\\alpha&H00&\\blur0\\fscx{s_pk}\\fscy{s_pk})"
+                                f"\\t({t1},{t2},0.55,\\fscx{fit_c}\\fscy{fit_c}){ex_tag}"
+                            )
+                        else:
+                            anim_t = f"\\alpha&HFF&\\blur2.2\\fscx{s_lo}\\fscy{s_lo}\\t({r0},{min(dur_ms_p - 30, r0 + 120)},0.25,\\alpha&H00&\\blur0\\fscx{fit_c}\\fscy{fit_c}){ex_tag}"
+                        fg_tags.append(f"{{{anim_t}}}{wt['w']}")
+                        glow_tags.append(f"{{\\alpha&HFF&\\fscx{fit_c}\\fscy{fit_c}\\t({r0},{t1},0.25,\\1a&H96&\\3a&H8E&\\4a&HFF&){ex_tag}}}{wt['w']}")
+                        hero_word_ms.append((r0, t1))
+                    else:
+                        s_ctx0 = max(36, int(round(fit_c * 0.95)))
+                        t1_c = min(dur_ms_p - 40, r0 + 115)
+                        fg_tags.append(
+                            f"{{\\alpha&HFF&\\blur2.6\\fscx{s_ctx0}\\fscy{s_ctx0}"
+                            f"\\t({r0},{t1_c},0.26,\\1a&H00&\\blur0\\fscx{fit_c}\\fscy{fit_c}){ex_tag}}}{wt['w']}"
+                        )
+
+                if is_hero_row:
+                    shad_hero = "0" if bg_hex else f"{round(max(1.8, 3.0 * scale_f), 1)}"
+                    if spec.get("glow") and not is_light_bg:
+                        g_bord = round(max(3.5, 6.0 * scale_f), 1)
+                        g_blur = round(max(10.0, 15.0 * scale_f), 1)
+                        g_style = f"\\fn{m_font}\\fs{sz_r}\\b{m_bold}\\i{m_italic}\\fsp{tr_fsp}\\1c{acc_ass}\\3c{acc_ass}\\4c&HFF000000&\\bord{g_bord}\\shad0\\blur{g_blur}\\fscx{fit_c}\\fscy{fit_c}"
+                        events.append(
+                            f"Dialogue: 5,{pt0},{pt1},MainGlow,,0,0,0,,"
+                            f"{{\\an5\\pos({width // 2},{ry_c}){g_style}}}{' '.join(glow_tags)}"
+                        )
+                    elif is_light_bg:
+                        # Subtle crisp editorial underline beneath hero word on white/paper frames
+                        uw = max(60, int(rw_est * (fit_c / 100.0) * 0.94))
+                        ux0 = (width - uw) // 2
+                        uy0 = int(ry_c + sz_r * (fit_c / 100.0) * 0.44)
+                        uh = max(3, int(4.5 * scale_f))
+                        r_st = hero_word_ms[0][0] if hero_word_ms else 0
+                        r_en = min(exit_s_p, r_st + 210)
+                        events.append(
+                            f"Dialogue: 5,{pt0},{pt1},Main,,0,0,0,,"
+                            f"{{\\an7\\pos(0,0)\\p1\\1c{acc_ass}\\1a&H22&\\bord0\\shad0\\clip({ux0},{uy0},{ux0 + 4},{uy0 + uh})\\t({r_st},{r_en},0.25,\\clip({ux0},{uy0},{ux0 + uw},{uy0 + uh}))}}"
+                            f"m {ux0} {uy0} l {ux0 + uw} {uy0} l {ux0 + uw} {uy0 + uh} l {ux0} {uy0 + uh}{{\\p0}}"
+                        )
+                    row_tag = f"\\fn{m_font}\\fs{sz_r}\\b{m_bold}\\i{m_italic}\\fsp{tr_fsp}\\1c{acc_ass}\\3c&HFF000000&\\4c&H84000000&\\bord0\\shad{shad_hero}\\fscx{fit_c}\\fscy{fit_c}"
+                    events.append(
+                        f"Dialogue: 6,{pt0},{pt1},Main,,0,0,0,,"
+                        f"{{\\an5\\pos({width // 2},{ry_c}){row_tag}}}{' '.join(fg_tags)}"
+                    )
+                else:
+                    shad_ctx = "0" if bg_hex else f"{round(max(1.4, 2.4 * scale_f), 1)}"
+                    row_tag = f"\\fn{s_font}\\fs{sz_r}\\b0\\i0\\fsp{tr_fsp}\\1c{fg_ass}\\3c&HFF000000&\\4c&H8C000000&\\bord0\\shad{shad_ctx}\\fscx{fit_c}\\fscy{fit_c}"
+                    events.append(
+                        f"Dialogue: 6,{pt0},{pt1},Small,,0,0,0,,"
+                        f"{{\\an5\\pos({width // 2},{ry_c}){row_tag}}}{' '.join(fg_tags)}"
+                    )
+
+        if spec.get("kind") == "fullscreen_flip":
+            if dir_mode == "ltr" or n_w == 1:
+                _render_card_phase(c_words, 0, seg_s, seg_e, spec["bg1"], spec["fg1"], spec["acc1"])
+            elif dir_mode == "rtl":
+                _render_card_phase(c_words, 0, seg_s, seg_e, spec["bg2"], spec["fg2"], spec["acc2"])
+            else:
+                flip_i = max(1, (n_w + 1) // 2)
+                t_flip_raw = float(c_words[flip_i].get("s", seg_s + total_dur * 0.5))
+                t_flip = max(seg_s + 0.28, min(seg_e - 0.34, t_flip_raw))
+                _render_card_phase(c_words[:flip_i], 0, seg_s, t_flip, spec["bg1"], spec["fg1"], spec["acc1"])
+                _render_card_phase(c_words[flip_i:], flip_i, t_flip, seg_e, spec["bg2"], spec["fg2"], spec["acc2"])
         else:
-            flip_i = max(1, (n_w + 1) // 2)
-            t_flip_raw = float(c_words[flip_i].get("s", seg_s + total_dur * 0.5))
-            t_flip = max(seg_s + 0.28, min(seg_e - 0.34, t_flip_raw))
-            _render_card_phase(c_words[:flip_i], seg_s, t_flip, "&H000000&", "&H00FFFFFF&")
-            _render_card_phase(c_words[flip_i:], t_flip, seg_e, "&HFFFFFF&", "&H00000000&")
+            _render_card_phase(
+                c_words,
+                0,
+                seg_s,
+                seg_e,
+                spec.get("bg1"),
+                spec.get("fg1", "#FFFFFF"),
+                inline_acc_hex or spec.get("accent", "#FFFFFF"),
+                edge_hex=spec.get("edge"),
+            )
 
     _CONNECTORS_PT = {
         "a", "o", "e", "de", "da", "do", "em", "um", "uma", "uns", "umas",
@@ -1961,15 +2219,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         eff_req_lines = 1 if (card_cfg or cfg).get("force_single_line") else req_lines
         card_effects = c.get("effects") if isinstance(c.get("effects"), list) else []
 
-        has_contrast = (
-            cap_fx == "contrast-flash"
-            or any(ef.get("fx") == "contrast-flash" for ef in card_effects)
-            or (cap_idx in auto_contrast_indices)
-            or bool(c.get("contrast_cut"))
-        )
-        if has_contrast:
-            c_gfx = next((ef.get("gfx_cfg") for ef in card_effects if ef.get("fx") == "contrast-flash"), card_gfx)
-            _emit_contrast_cutaway(words, cap_s, eff_end, card_gfx=c_gfx)
+        if cap_idx in backdrop_map:
+            bd_fx, bd_idxs, bd_gfx, bd_acc = backdrop_map[cap_idx]
+            _emit_backdrop_card(
+                words,
+                cap_s,
+                eff_end,
+                bd_fx,
+                card_m_set=m_set_all,
+                fx_idxs=bd_idxs,
+                card_gfx=bd_gfx or card_gfx,
+                inline_acc_hex=bd_acc or c.get("accent_color") or "",
+            )
             continue
 
         dp = c.get("dyn_pos") if isinstance(c.get("dyn_pos"), dict) else None
@@ -2171,6 +2432,7 @@ def render_video(
     card_dur=3.2,
     card_items=None,
     compositions=None,
+    backdrop_windows=None,
 ):
     ffmpeg, _ = find_ffmpeg()
     ass_escaped = str(ass_path).replace("\\", "/").replace(":", "\\:")
@@ -2202,29 +2464,55 @@ def render_video(
     scale_base = f"scale={w_even}:{h_even}:force_original_aspect_ratio=decrease:flags={scale_flags},pad={w_even}:{h_even}:(ow-iw)/2:(oh-ih)/2:black{sharp_filter}"
 
     total_keep_dur = max(0.5, sum(max(0.1, float(seg["e"]) - float(seg["s"])) for seg in keep_ranges))
+    cut_seams = []
+    acc_seam = 0.0
+    for si, seg in enumerate(keep_ranges):
+        seg_len = max(0.05, float(seg["e"]) - float(seg["s"]))
+        if si < n_segs - 1:
+            cut_seams.append(round(acc_seam + seg_len, 3))
+        acc_seam += seg_len
+
     fc_parts = []
     concat_v = []
     concat_a = []
     if n_segs == 1 and keep_ranges[0]["s"] == 0.0 and float(keep_ranges[0]["e"]) >= float(src_info.get("duration") or 0.0) - 0.15:
         v_chain = "[0:v]"
         a_chain = "[0:a]" if has_src_audio else None
-    elif n_segs > 6 or (low_ram and n_segs > 2):
+        pre_scaled_done = False
+    elif n_segs > 8 or (low_ram and n_segs > 2):
         # Single-decoder CFR selection avoids N simultaneous trim decoders blowing container RAM!
         sel_expr = "+".join(f"between(t,{float(seg['s']):.3f},{float(seg['e']):.3f})" for seg in keep_ranges)
-        fc_parts.append(f"[0:v]fps=30,{scale_base},select='{sel_expr}',setpts=N/(30*TB)[vsel]")
+        fc_parts.append(f"[0:v]fps=30,{scale_base},setsar=1,select='{sel_expr}',setpts=N/(30*TB)[vsel]")
         v_chain = "[vsel]"
         if has_src_audio:
             fc_parts.append(f"[0:a]aresample=44100,aselect='{sel_expr}',asetpts=N/(44100*TB)[asel]")
             a_chain = "[asel]"
         else:
             a_chain = None
+        pre_scaled_done = True
     else:
         for i, seg in enumerate(keep_ranges):
             s, e = seg["s"], seg["e"]
-            fc_parts.append(f"[0:v]trim=start={s}:end={e},setpts=PTS-STARTPTS[v{i}]")
+            seg_len = max(0.05, float(e) - float(s))
+            # Disguise jump-cuts organically: subtle 1.065x two-camera framing switch on non-punch cuts
+            use_alt_cam = (n_segs >= 2 and (i % 2 == 1) and seg_len >= 0.45 and not low_ram)
+            if use_alt_cam:
+                fc_parts.append(
+                    f"[0:v]trim=start={s}:end={e},setpts=PTS-STARTPTS,{scale_base},"
+                    f"crop=w='trunc(iw/1.065/2)*2':h='trunc(ih/1.065/2)*2':x='(iw-ow)/2':y='(ih-oh)*0.20',"
+                    f"scale={w_even}:{h_even}:flags={scale_flags},setsar=1[v{i}]"
+                )
+            else:
+                fc_parts.append(f"[0:v]trim=start={s}:end={e},setpts=PTS-STARTPTS,{scale_base},setsar=1[v{i}]")
             concat_v.append(f"[v{i}]")
             if has_src_audio:
-                fc_parts.append(f"[0:a]atrim=start={s}:end={e},asetpts=PTS-STARTPTS[a{i}]")
+                af_edges = []
+                if i > 0 and seg_len > 0.08:
+                    af_edges.append("afade=t=in:st=0:d=0.018")
+                if i < n_segs - 1 and seg_len > 0.08:
+                    af_edges.append(f"afade=t=out:st={max(0.02, seg_len - 0.018):.3f}:d=0.018")
+                af_join = ("," + ",".join(af_edges)) if af_edges else ""
+                fc_parts.append(f"[0:a]atrim=start={s}:end={e},asetpts=PTS-STARTPTS{af_join}[a{i}]")
                 concat_a.append(f"[a{i}]")
         if has_src_audio:
             pairs = "".join(f"{concat_v[i]}{concat_a[i]}" for i in range(n_segs))
@@ -2234,8 +2522,7 @@ def render_video(
             fc_parts.append("".join(concat_v) + f"concat=n={n_segs}:v=1:a=0[vcat]")
             a_chain = None
         v_chain = "[vcat]"
-
-    pre_scaled_done = (v_chain == "[vsel]")
+        pre_scaled_done = True
 
     # Zoom dinâmico removido conforme solicitação do usuário
     zoom_filter = ""
@@ -2457,7 +2744,9 @@ def render_video(
 
     cf_norm = (color_filter or "none").strip().lower()
     cf_expr = _CAMERA_FILTERS.get(cf_norm, "")
-    use_fc = bool(fc_parts or broll_inputs or card_inputs or comp_stages or color_grade or cf_expr)
+    bd_list = list(backdrop_windows or [])
+    bridge_terms = [f"between(t,{max(0.0, tc - 0.068):.3f},{(tc + 0.068):.3f})" for ci, tc in enumerate(cut_seams[:14]) if (ci % 3 != 2)]
+    use_fc = bool(fc_parts or broll_inputs or card_inputs or comp_stages or color_grade or cf_expr or bd_list or bridge_terms)
     af_chain = "highpass=f=65,acompressor=threshold=-22dB:ratio=1.7:attack=12:release=140:makeup=1.2,alimiter=limit=0.95" if (studio_audio and has_src_audio) else ""
     base_scale_step = "" if pre_scaled_done else scale_base
 
@@ -2469,6 +2758,11 @@ def render_video(
             cur_v = "[vprep]"
         else:
             cur_v = v_chain
+
+        # Smooth optical micro-blur bridge across ~2/3 of decupagem cut seams (preserving intentional crisp punch cuts)
+        if bridge_terms and not low_ram:
+            fc_parts.append(f"{cur_v}gblur=sigma=4.2:enable='{'+'.join(bridge_terms)}'[vbridge]")
+            cur_v = "[vbridge]"
 
         if has_bokeh:
             fc_parts.append(
@@ -2759,6 +3053,22 @@ def render_video(
                 else:
                     fc_parts.append(f"[spstep2_{csi}]null[vcmpout{csi}]")
                 cur_v = f"[vcmpout{csi}]"
+
+        if bd_list:
+            blur_wins = [(ws, we) for (ws, we, _fxk, bsig, _bri) in bd_list if float(bsig) >= 4.0]
+            dim_wins = [(ws, we) for (ws, we, _fxk, bsig, _bri) in bd_list if float(bsig) < 4.0]
+            for bi_g, (wins, sig_v, bri_v) in enumerate([(blur_wins, 8.0, -0.18), (dim_wins, 2.2, -0.34)]):
+                if not wins:
+                    continue
+                en_bd = "+".join(f"between(t,{ws:.3f},{we:.3f})" for ws, we in wins)
+                blur_step = (
+                    f"scale=w=trunc(iw/3/2)*2:h=trunc(ih/3/2)*2,gblur=sigma={sig_v:.1f},"
+                    f"scale=w={w_even}:h={h_even}:flags=bilinear,eq=brightness={bri_v:.2f}:contrast=1.06"
+                ) if sig_v >= 4.0 else f"gblur=sigma={sig_v:.1f},eq=brightness={bri_v:.2f}:contrast=1.08"
+                fc_parts.append(f"{cur_v}split=2[vbd_a{bi_g}][vbd_b{bi_g}]")
+                fc_parts.append(f"[vbd_b{bi_g}]{blur_step}[vbd_fx{bi_g}]")
+                fc_parts.append(f"[vbd_a{bi_g}][vbd_fx{bi_g}]overlay=0:0:enable='{en_bd}'[vbd_out{bi_g}]")
+                cur_v = f"[vbd_out{bi_g}]"
 
         fc_parts.append(f"{cur_v}subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'[vout]")
 

@@ -46,7 +46,7 @@
     'editorial-serif': { fx: 'underline', animIn: 'reveal', accent: '#FFFFFF', posY: 24, upper: true },
     'layered-type': { fx: 'none', animIn: 'stagger', accent: '#FFD66C', posY: 54, upper: true },
     'pink-highlight': { fx: 'pill', animIn: 'slide-right', accent: '#F472B6', posY: 72, upper: false },
-    'editorial-motion': { fx: 'none', animIn: 'blur-fade', accent: '#FFFFFF', posY: 56, upper: false, faceTrack: true, autoContrastCut: true },
+    'editorial-motion': { fx: 'none', animIn: 'blur-fade', accent: '#FFFFFF', posY: 56, upper: false, faceTrack: true, autoContrastCut: true, autoBlurFocus: true },
     'clean-dynamic': { fx: 'none', animIn: 'fade-in', accent: '#22C55E', posY: 74, upper: false },
     'clean-12': { fx: 'none', animIn: 'pop', accent: '#FFFFFF', posY: 74, upper: true },
     'clean-13': { fx: 'none', animIn: 'slide-left', accent: '#FFFFFF', posY: 74, upper: true },
@@ -63,6 +63,16 @@
     'playfair-lux': { fx: 'none', animIn: 'scale-in', accent: '#FDE047', posY: 74, upper: false },
     'anton-impact': { fx: 'none', animIn: 'pop', accent: '#FACC15', posY: 74, upper: true },
     'oswald-clean': { fx: 'none', animIn: 'slide-up', accent: '#38BDF8', posY: 74, upper: true },
+  };
+
+  const BACKDROP_FX = {
+    'blur-focus': { cls: 'is-bfx-blur-focus', fg: '#FFFFFF', acc: '#FFFFFF', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 18px rgba(255,255,255,0.48), 0 2px 10px rgba(0,0,0,0.65)', sShad: '0 2px 8px rgba(0,0,0,0.65)', lightBg: false, anim: 'blur-pop' },
+    'spotlight-dim': { cls: 'is-bfx-spotlight-dim', fg: '#F8FAFC', acc: '#FACC15', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 18px rgba(250,204,21,0.55), 0 2px 10px rgba(0,0,0,0.75)', sShad: '0 2px 8px rgba(0,0,0,0.70)', lightBg: false, anim: 'blur-pop' },
+    'contrast-flash': { cls: 'is-bfx-contrast-black', flipCls: 'is-bfx-contrast-white', fg: '#F4F4F5', acc: '#FFFFFF', flipFg: '#18181B', flipAcc: '#050505', sFont: "'SwitzerExtraLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(255,255,255,0.55)', flipGlow: 'none', sShad: 'none', lightBg: false, flipLightBg: true, anim: 'elastic-pop' },
+    'obsidian-gold': { cls: 'is-bfx-obsidian-gold', fg: '#F5F3EE', acc: '#FACC15', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(250,204,21,0.60)', sShad: 'none', lightBg: false, anim: 'elastic-pop' },
+    'crimson-alert': { cls: 'is-bfx-crimson-alert', fg: '#FFFFFF', acc: '#FF4D5A', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(255,77,90,0.62)', sShad: 'none', lightBg: false, anim: 'impact-punch' },
+    'emerald-win': { cls: 'is-bfx-emerald-win', fg: '#F3FAF6', acc: '#34D399', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(52,211,153,0.55)', sShad: 'none', lightBg: false, anim: 'elastic-pop' },
+    'editorial-paper': { cls: 'is-bfx-editorial-paper', fg: '#1C1917', acc: '#DC2626', sFont: "'SwitzerLight', sans-serif", mFont: "'AppleGaramondBold', Georgia, serif", mStyle: 'italic', glow: 'none', sShad: 'none', lightBg: true, anim: 'blur-pop' },
   };
 
   const FONT_CSS_MAP = {
@@ -85,6 +95,12 @@
     'montserrat-light': ["'MontserratLight', sans-serif", 'normal', '300'],
     'montserrat-light-italic': ["'MontserratLightItalic', sans-serif", 'italic', '300'],
     'montserrat-extrabold': ["'MontserratExtraBold', sans-serif", 'normal', '800'],
+    'switzer-extralight': ["'SwitzerExtraLight', sans-serif", 'normal', '200'],
+    'switzer-light': ["'SwitzerLight', sans-serif", 'normal', '300'],
+    'switzer-light-italic': ["'SwitzerLightItalic', sans-serif", 'italic', '300'],
+    'switzer-bold': ["'SwitzerBold', sans-serif", 'normal', '700'],
+    'switzer-bold-italic': ["'SwitzerBoldItalic', sans-serif", 'italic', '700'],
+    'switzer-extrabold': ["'SwitzerExtraBold', sans-serif", 'normal', '800'],
     'poppins-light': ["'PoppinsLight', sans-serif", 'normal', '300'],
     'poppins-extrabold': ["'PoppinsExtraBold', sans-serif", 'normal', '800'],
     'outfit-extralight': ["'OutfitExtraLight', sans-serif", 'normal', '200'],
@@ -255,8 +271,64 @@
     });
   }
 
+  function animateBackdropStage(rootOv, animKind = 'elastic-pop', cap = null, dSec = 0.34) {
+    if (!rootOv) return;
+    const durScale = Math.max(0.65, Math.min(1.6, Number(dSec || 0.34) / 0.32));
+    const tokens = [...rootOv.querySelectorAll('[data-widx]')];
+    const capWords = cap?.words || [];
+    const capS = Number(cap?.orig_s ?? cap?.s ?? 0);
+    tokens.forEach((node, idx) => {
+      node.getAnimations?.().forEach((a) => a.cancel());
+      const wi = Number(node.dataset.widx ?? idx);
+      const ws = capWords[wi]?.orig_s ?? capWords[wi]?.s;
+      const delayMs = (ws != null && capWords.length)
+        ? Math.min(900, Math.max(0, Math.round((Number(ws) - capS) * 720)))
+        : idx * 95;
+      const isHero = node.tagName === 'STRONG';
+      if (isHero) {
+        let frames;
+        if (animKind === 'impact-punch') {
+          frames = [
+            { opacity: 0, transform: 'scale(1.26)', filter: 'blur(3px)' },
+            { opacity: 1, transform: 'scale(0.96)', filter: 'blur(0px)', offset: 0.58 },
+            { opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' },
+          ];
+        } else if (animKind === 'blur-pop') {
+          frames = [
+            { opacity: 0, transform: 'translateY(6px) scale(0.86)', filter: 'blur(6px)' },
+            { opacity: 1, transform: 'translateY(-1px) scale(1.05)', filter: 'blur(0px)', offset: 0.65 },
+            { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+        } else {
+          frames = [
+            { opacity: 0, transform: 'translateY(8px) scale(0.76)', filter: 'blur(3px)' },
+            { opacity: 1, transform: 'translateY(-2px) scale(1.11)', filter: 'blur(0px)', offset: 0.58 },
+            { opacity: 1, transform: 'scale(0.97)', filter: 'blur(0px)', offset: 0.80 },
+            { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+        }
+        node.animate(frames, {
+          duration: Math.round(420 * durScale),
+          delay: delayMs,
+          fill: 'both',
+          easing: 'cubic-bezier(.16,1,.3,1)',
+        });
+      } else {
+        node.animate([
+          { opacity: 0, transform: 'translateY(5px) scale(0.94)', filter: 'blur(4px)' },
+          { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+        ], {
+          duration: Math.round(280 * durScale),
+          delay: delayMs,
+          fill: 'both',
+          easing: 'cubic-bezier(.22,1,.36,1)',
+        });
+      }
+    });
+  }
+
   function injectGraphicEffect(mainNode, fxKind, gfxCfg, fallbackAccent) {
-    if (!mainNode || !fxKind || fxKind === 'none' || fxKind === 'contrast-flash') return;
+    if (!mainNode || !fxKind || fxKind === 'none' || BACKDROP_FX[fxKind]) return;
     const cfg = gfxCfg || {};
     const col = cfg.color || fallbackAccent || '#FACC15';
     const thick = Math.max(1.0, Math.min(6, Number(cfg.thickness) || 2.0));
@@ -429,10 +501,11 @@
     return [toks.slice(0, bestK), toks.slice(bestK)];
   }
 
-  function buildCaptionHtmlFromData(cap, fallbackStyle, defaultUpper, lineMode = 3, curTimeSec = null) {
+  function buildCaptionHtmlFromData(cap, fallbackStyle, defaultUpper, lineMode = 3, curTimeSec = null, overrideMainIndices = null) {
     if (!cap || !cap.text) return EXAMPLES[fallbackStyle] || EXAMPLES.classic;
     const raw = cap.text.trim();
-    const baseMSet = new Set(Array.isArray(cap.main_indices) && cap.main_indices.length ? cap.main_indices : [Number(cap.main_idx ?? 0)]);
+    const hasOvr = Array.isArray(overrideMainIndices) && overrideMainIndices.length > 0;
+    const baseMSet = new Set(hasOvr ? overrideMainIndices : (Array.isArray(cap.main_indices) && cap.main_indices.length ? cap.main_indices : [Number(cap.main_idx ?? 0)]));
 
     const renderIsolatedSeg = (segToks, segMSet, absOffset, reqLines) => {
       if (!segToks.length) return '';
@@ -755,8 +828,8 @@
   }
 
   global.EuEditoPreview = {
-    EXAMPLES, STYLE_DEFAULTS, FONT_CSS_MAP, HARMONY_PAIRS, pickSmartHarmonyForCaptions,
-    animateElementInOut, triggerCinematicDim, injectGraphicEffect,
+    EXAMPLES, STYLE_DEFAULTS, BACKDROP_FX, FONT_CSS_MAP, HARMONY_PAIRS, pickSmartHarmonyForCaptions,
+    animateElementInOut, animateBackdropStage, triggerCinematicDim, injectGraphicEffect,
     buildCaptionHtmlFromData, renderCompositionStage, applyInternalFraming,
     computeBoxCss, aspectRatioCSS, detectVideoFaceZone, computeOverlapWarnings, pickSmartSafeSlot,
   };

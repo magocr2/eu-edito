@@ -249,8 +249,13 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   const upper = PV.STYLE_DEFAULTS[selectedStyle]?.upper ?? true;
   const pvVid = $('previewVideo');
   const curPlayT = (pvVid && !pvVid.paused) ? Number(pvVid.currentTime || 0) : null;
+  const bdInfo = getCapBackdropFx(activeCap);
+  const activeCapWordsCnt = (activeCap?.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean).length;
+  const overrideMainIdxs = (bdInfo && Array.isArray(bdInfo.fxIndices) && bdInfo.fxIndices.length > 0 && bdInfo.fxIndices.length < activeCapWordsCnt)
+    ? bdInfo.fxIndices
+    : null;
   if (activeCap) {
-    ov.innerHTML = PV.buildCaptionHtmlFromData(activeCap, selectedStyle, upper, lineMode, curPlayT);
+    ov.innerHTML = PV.buildCaptionHtmlFromData(activeCap, selectedStyle, upper, lineMode, curPlayT, overrideMainIdxs);
   } else {
     ov.innerHTML = PV.EXAMPLES[selectedStyle] || PV.EXAMPLES.classic;
   }
@@ -291,8 +296,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   ov.style.left = '';
   ov.style.right = '';
   ov.style.transformOrigin = '';
-  const isContrastActive = getCapContrastMode(activeCap);
-  if (isDynMotion && !isContrastActive && activeCap?.dyn_pos) {
+  if (isDynMotion && !bdInfo && activeCap?.dyn_pos) {
     const dp = activeCap.dyn_pos;
     ov.style.top = (dp.y ?? 62) + '%';
     if (dp.align === 'right') {
@@ -311,7 +315,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   } else {
     ov.style.top = ($('posY')?.value || 74) + '%';
   }
-  syncContrastOverlayPhase(activeCap, curPlayT);
+  syncBackdropOverlayPhase(activeCap, curPlayT, animate && !isLivePlaying);
   const sc = Number($('capScale')?.value || 100);
   const wSp = Number($('wordSpacing')?.value || 1.0);
   const lSp = Number($('lineSpacing')?.value || 1.0);
@@ -377,7 +381,10 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
     const outKind = $('animOutSelect')?.value || 'fade-out';
     const dSec = Number($('animDur')?.value || 0.28);
     const inten = Number($('animIntensity')?.value || 1.0);
-    if (previewExit) {
+    if (bdInfo && typeof PV.animateBackdropStage === 'function') {
+      const bSpec = PV.BACKDROP_FX?.[bdInfo.fx];
+      PV.animateBackdropStage(ov, bSpec?.anim || 'elastic-pop', activeCap, dSec);
+    } else if (previewExit) {
       const tokens = [...ov.querySelectorAll('[data-widx]')];
       const capWords = activeCap?.words || [];
       const capS = Number(activeCap?.orig_s ?? activeCap?.s ?? 0);
@@ -506,6 +513,11 @@ $('highlightFxGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
     $('highlightFxGrid').querySelectorAll('.style-pill').forEach((b) => b.classList.remove('is-active'));
     btn.classList.add('is-active');
     draftFx = btn.dataset.fx || 'underline';
+    const bSpec = PV.BACKDROP_FX?.[draftFx];
+    if (bSpec && $('gfxColor')) {
+      $('gfxColor').value = bSpec.acc || '#FFFFFF';
+      $('gfxSwatches')?.querySelectorAll('.swatch-btn').forEach((s) => s.classList.toggle('is-active', s.dataset.col?.toUpperCase() === (bSpec.acc || '').toUpperCase()));
+    }
     isDraftFxPreviewing = true;
     syncOverlay(true);
     if (typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
@@ -625,10 +637,10 @@ function clearMediaPreview() {
   if ($('pvFaceBox')) $('pvFaceBox').hidden = true;
   if ($('pvCapBox')) $('pvCapBox').hidden = true;
   if ($('pvFullscreenBg')) {
+    clearBackdropClasses($('pvFullscreenBg'));
     $('pvFullscreenBg').hidden = true;
-    $('pvFullscreenBg').classList.remove('is-contrast-black', 'is-contrast-white');
   }
-  $('liveOverlay')?.classList.remove('is-contrast-black', 'is-contrast-white');
+  clearBackdropClasses($('liveOverlay'));
   if ($('clearPreviewMediaBtn')) $('clearPreviewMediaBtn').hidden = true;
 }
 $('clearPreviewMediaBtn')?.addEventListener('click', () => { activePosTarget = null; if ($('brollPosStudio')) $('brollPosStudio').hidden = true; clearMediaPreview(); });
@@ -1226,7 +1238,7 @@ function _pvTickLoop() {
   if (!vid || vid.paused || vid.ended) {
     _pvRafId = 0;
     syncPlaybackWords();
-    syncContrastOverlayPhase(activePreviewCaptionIdx >= 0 ? currentCaptions[activePreviewCaptionIdx] : null, null);
+    syncBackdropOverlayPhase(activePreviewCaptionIdx >= 0 ? currentCaptions[activePreviewCaptionIdx] : null, null);
     return;
   }
   const t = vid.currentTime || 0;
@@ -1238,14 +1250,17 @@ function _pvTickLoop() {
       if (selectedLines === 2 && capIdx >= 0) {
         const cap = currentCaptions[capIdx];
         const firstRendered = $('liveOverlay')?.querySelector('[data-widx]')?.dataset?.widx;
-        const expectedHtml = PV.buildCaptionHtmlFromData(cap, selectedStyle, PV.STYLE_DEFAULTS[selectedStyle]?.upper ?? true, 2, t);
+        const bdCur = getCapBackdropFx(cap);
+        const capWLen = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean).length;
+        const ovrM = (bdCur && bdCur.fxIndices?.length && bdCur.fxIndices.length < capWLen) ? bdCur.fxIndices : null;
+        const expectedHtml = PV.buildCaptionHtmlFromData(cap, selectedStyle, PV.STYLE_DEFAULTS[selectedStyle]?.upper ?? true, 2, t, ovrM);
         const mTmp = expectedHtml.match(/data-widx="(\d+)"/);
         if (mTmp && firstRendered != null && mTmp[1] !== firstRendered) {
           syncOverlay(true);
         }
       }
       syncPlaybackWords();
-      syncContrastOverlayPhase(capIdx >= 0 ? currentCaptions[capIdx] : null, t);
+      syncBackdropOverlayPhase(capIdx >= 0 ? currentCaptions[capIdx] : null, t);
     }
   }
   _pvRafId = requestAnimationFrame(_pvTickLoop);
@@ -1257,11 +1272,11 @@ $('previewVideo')?.addEventListener('play', () => {
 $('previewVideo')?.addEventListener('pause', () => {
   if ($('pvPlayPauseBtn')) $('pvPlayPauseBtn').textContent = '▶ Reproduzir';
   syncPlaybackWords();
-  syncContrastOverlayPhase(activePreviewCaptionIdx >= 0 ? currentCaptions[activePreviewCaptionIdx] : null, null);
+  syncBackdropOverlayPhase(activePreviewCaptionIdx >= 0 ? currentCaptions[activePreviewCaptionIdx] : null, null);
 });
 $('previewVideo')?.addEventListener('seeked', () => {
   syncPlaybackWords();
-  syncContrastOverlayPhase(activePreviewCaptionIdx >= 0 ? currentCaptions[activePreviewCaptionIdx] : null, $('previewVideo')?.currentTime);
+  syncBackdropOverlayPhase(activePreviewCaptionIdx >= 0 ? currentCaptions[activePreviewCaptionIdx] : null, $('previewVideo')?.currentTime);
 });
 
 $('previewVideo')?.addEventListener('timeupdate', () => {
@@ -1812,8 +1827,8 @@ async function pollRenderCompletion() {
       if ($('previewCard')) $('previewCard').hidden = false;
       $('previewVideo').src = st.video_url; $('previewVideo').muted = false; $('previewVideo').hidden = false;
       $('emptyStage').hidden = true; $('liveOverlay').hidden = true;
-      if ($('pvFullscreenBg')) { $('pvFullscreenBg').hidden = true; $('pvFullscreenBg').classList.remove('is-contrast-black', 'is-contrast-white'); }
-      $('liveOverlay')?.classList.remove('is-contrast-black', 'is-contrast-white');
+      if ($('pvFullscreenBg')) { clearBackdropClasses($('pvFullscreenBg')); $('pvFullscreenBg').hidden = true; }
+      clearBackdropClasses($('liveOverlay'));
       $('downloadMp4').href = st.video_url + '?dl=1'; $('downloadMp4').download = `eu-edito-${currentJobId || 'pronto'}.mp4`;
       $('downloadSrt').href = st.srt_url; $('downloadSrt').download = `eu-edito-${currentJobId || 'pronto'}.srt`;
       $('shareBtn').hidden = !(navigator.share || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
@@ -2006,8 +2021,10 @@ function getFxSelection() {
 }
 
 let _fxMiniLoopTimer = null;
+let _fxMiniStepCount = 0;
 function stopFxMiniLoop() {
   if (_fxMiniLoopTimer) { clearInterval(_fxMiniLoopTimer); _fxMiniLoopTimer = null; }
+  _fxMiniStepCount = 0;
 }
 function renderFxMiniPreview() {
   const mini = $('fxMiniOverlay');
@@ -2018,21 +2035,49 @@ function renderFxMiniPreview() {
   const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
   const hasColorAcc = (accentCol || '#FFFFFF').toUpperCase() !== '#FFFFFF';
   const miniFxGap = classifyFxGapClass([draftFx]);
-  mini.className = 'live-overlay style-' + selectedStyle + (hasColorAcc ? ' has-color-accent' : '') + ` finish-${selectedFinish}` + miniFxGap + (draftFx === 'contrast-flash' ? ' is-contrast-black' : '') + ' fx-mini-overlay';
-  if (mini.parentElement) mini.parentElement.style.background = (draftFx === 'contrast-flash') ? '#000000' : '';
+  const bSpec = PV.BACKDROP_FX?.[draftFx];
+  const stg = mini.parentElement;
+
+  mini.className = 'live-overlay style-' + selectedStyle + (hasColorAcc ? ' has-color-accent' : '') + ` finish-${selectedFinish}` + miniFxGap + ' fx-mini-overlay';
+  clearBackdropClasses(stg);
+  clearBackdropClasses(mini);
+  if (stg) stg.style.background = '';
+
+  if (bSpec) {
+    const isFlipWhite = (bSpec.flipCls && (_fxMiniStepCount % 2 === 1));
+    if (stg) stg.classList.add('is-backdrop-stage', isFlipWhite ? bSpec.flipCls : bSpec.cls);
+    const chosenAcc = $('gfxColor')?.value || '';
+    const effAcc = isFlipWhite ? bSpec.flipAcc : ((chosenAcc && draftFx !== 'contrast-flash') ? chosenAcc : bSpec.acc);
+    mini.classList.add('is-backdrop-fx');
+    if (isFlipWhite ? bSpec.flipLightBg : bSpec.lightBg) mini.classList.add('is-bfx-light');
+    mini.style.setProperty('--bfx-fg', isFlipWhite ? bSpec.flipFg : bSpec.fg);
+    mini.style.setProperty('--bfx-acc', effAcc);
+    mini.style.setProperty('--bfx-sfont', bSpec.sFont);
+    mini.style.setProperty('--bfx-mfont', bSpec.mFont);
+    mini.style.setProperty('--bfx-mstyle', bSpec.mStyle || 'normal');
+    mini.style.setProperty('--bfx-sshad', bSpec.sShad || '0 2px 8px rgba(0,0,0,0.45)');
+    mini.style.setProperty('--bfx-mshad', isFlipWhite ? bSpec.flipGlow : bSpec.glow);
+  }
   if ($('customColorToggle')?.checked) mini.style.setProperty('--accent', $('accentColor').value);
   else mini.style.removeProperty('--accent');
   mini.style.setProperty('--text-col', $('textColor')?.value || '#FFFFFF');
+
+  const capWordsLen = (cap?.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean).length;
+  const ovrMain = (bSpec && fxSel?.wordIndices?.length && fxSel.wordIndices.length < capWordsLen) ? fxSel.wordIndices : null;
   if (cap) {
-    mini.innerHTML = PV.buildCaptionHtmlFromData(cap, selectedStyle, upper, selectedLines);
+    mini.innerHTML = PV.buildCaptionHtmlFromData(cap, selectedStyle, upper, selectedLines, null, ovrMain);
   } else {
     mini.innerHTML = PV.EXAMPLES[selectedStyle] || PV.EXAMPLES.classic;
   }
-  const gfxCfg = readGfxConfig();
-  const w0 = fxSel?.wordIndices?.[0];
-  const targetNode = (w0 != null ? mini.querySelector(`[data-widx="${w0}"]`) : null) || mini.querySelector('strong') || mini.querySelector('small');
-  if (targetNode && draftFx && draftFx !== 'none') {
-    PV.injectGraphicEffect(targetNode, draftFx, gfxCfg, gfxCfg.color || accentCol);
+  if (bSpec && typeof PV.animateBackdropStage === 'function') {
+    PV.animateBackdropStage(mini, bSpec.anim || 'elastic-pop', cap, Number($('animDur')?.value || 0.34));
+  } else {
+    const gfxCfg = readGfxConfig();
+    const w0 = fxSel?.wordIndices?.[0];
+    const targetNode = (w0 != null ? mini.querySelector(`[data-widx="${w0}"]`) : null) || mini.querySelector('strong') || mini.querySelector('small');
+    if (targetNode && draftFx && draftFx !== 'none') {
+      PV.injectGraphicEffect(targetNode, draftFx, gfxCfg, gfxCfg.color || accentCol);
+    }
   }
 }
 function startFxMiniLoop() {
@@ -2041,6 +2086,7 @@ function startFxMiniLoop() {
   const durMs = Math.max(240, Math.round(Number($('gfxDur')?.value || 0.58) * 1000));
   _fxMiniLoopTimer = setInterval(() => {
     if ($('fxViewEditor')?.hidden || currentStep !== 4) { stopFxMiniLoop(); return; }
+    _fxMiniStepCount += 1;
     renderFxMiniPreview();
   }, durMs + 1150);
 }
@@ -2573,12 +2619,48 @@ $('cancelAutoReviewBtn')?.addEventListener('click', () => {
   goToStep(3);
 });
 
-function getCapContrastMode(cap) {
-  if (currentStep === 4 && isDraftFxPreviewing && draftFx === 'contrast-flash') return true;
-  if (!cap) return false;
-  if ((cap.effects || []).some((ef) => ef.fx === 'contrast-flash')) return true;
-  if ((selectedStyle === 'editorial-motion' || cap.style_id === 'editorial-motion') && cap.auto_contrast_cut) return true;
-  return false;
+let _contrastDemoTimer = null;
+const _BFX_ALL_CLASSES = [
+  'is-backdrop-fx', 'is-backdrop-stage', 'is-bfx-light', 'is-contrast-black', 'is-contrast-white',
+  'is-bfx-blur-focus', 'is-bfx-spotlight-dim', 'is-bfx-contrast-black', 'is-bfx-contrast-white',
+  'is-bfx-obsidian-gold', 'is-bfx-crimson-alert', 'is-bfx-emerald-win', 'is-bfx-editorial-paper',
+];
+
+function clearBackdropClasses(el) {
+  if (!el) return;
+  el.classList.remove(..._BFX_ALL_CLASSES);
+  ['--bfx-fg', '--bfx-acc', '--bfx-sfont', '--bfx-mfont', '--bfx-mstyle', '--bfx-sshad', '--bfx-mshad'].forEach((p) => {
+    el.style.removeProperty(p);
+  });
+}
+
+function getCapBackdropFx(cap) {
+  const bMap = PV.BACKDROP_FX || {};
+  if (currentStep === 4 && isDraftFxPreviewing && bMap[draftFx]) {
+    const fxSel = typeof getFxSelection === 'function' ? getFxSelection() : null;
+    return {
+      fx: draftFx,
+      fxIndices: fxSel?.wordIndices || [],
+      accentColor: $('gfxColor')?.value || bMap[draftFx].acc || '',
+    };
+  }
+  if (!cap) return null;
+  const saved = (cap.effects || []).find((ef) => bMap[ef.fx]);
+  if (saved) {
+    return {
+      fx: saved.fx,
+      fxIndices: saved.fx_indices || [],
+      accentColor: saved.accent_color || saved.gfx_cfg?.color || bMap[saved.fx].acc || '',
+    };
+  }
+  if (cap.graphic_fx && bMap[cap.graphic_fx]) {
+    return { fx: cap.graphic_fx, fxIndices: cap.fx_indices || [], accentColor: cap.accent_color || '' };
+  }
+  if (selectedStyle === 'editorial-motion' || cap.style_id === 'editorial-motion') {
+    if (cap.auto_contrast_cut) return { fx: 'contrast-flash', fxIndices: [], accentColor: '' };
+    if (cap.auto_blur_focus) return { fx: 'blur-focus', fxIndices: [], accentColor: '' };
+  }
+  return null;
 }
 
 function getContrastSplitTime(cap) {
@@ -2593,32 +2675,63 @@ function getContrastSplitTime(cap) {
   return s + (e - s) * 0.5;
 }
 
-function syncContrastOverlayPhase(cap, curTimeSec = null) {
+function _applyBackdropDom(bg, ov, bSpec, useWhitePhase, accentOvr) {
+  clearBackdropClasses(bg);
+  clearBackdropClasses(ov);
+  const phaseCls = (useWhitePhase && bSpec.flipCls) ? bSpec.flipCls : bSpec.cls;
+  bg.hidden = false;
+  bg.classList.add('is-backdrop-fx', phaseCls);
+  ov.classList.add('is-backdrop-fx');
+  if (useWhitePhase ? bSpec.flipLightBg : bSpec.lightBg) ov.classList.add('is-bfx-light');
+  ov.style.right = 'auto';
+  ov.style.transformOrigin = 'center center';
+  const accVal = useWhitePhase ? bSpec.flipAcc : (accentOvr || bSpec.acc);
+  ov.style.setProperty('--bfx-fg', useWhitePhase ? bSpec.flipFg : bSpec.fg);
+  ov.style.setProperty('--bfx-acc', accVal);
+  ov.style.setProperty('--bfx-sfont', bSpec.sFont);
+  ov.style.setProperty('--bfx-mfont', bSpec.mFont);
+  ov.style.setProperty('--bfx-mstyle', bSpec.mStyle || 'normal');
+  ov.style.setProperty('--bfx-sshad', bSpec.sShad || '0 2px 8px rgba(0,0,0,0.45)');
+  ov.style.setProperty('--bfx-mshad', useWhitePhase ? (bSpec.flipGlow || 'none') : bSpec.glow);
+}
+
+function syncBackdropOverlayPhase(cap, curTimeSec = null, triggerPausedFlip = false) {
+  if (_contrastDemoTimer) { clearTimeout(_contrastDemoTimer); _contrastDemoTimer = null; }
   const ov = $('liveOverlay');
   const bg = $('pvFullscreenBg');
   const isResVisible = $('resultBox') && !$('resultBox').hidden;
-  if (!ov || !bg || ov.hidden || isResVisible || !getCapContrastMode(cap)) {
-    if (bg) {
-      bg.hidden = true;
-      bg.classList.remove('is-contrast-black', 'is-contrast-white');
-    }
-    ov?.classList.remove('is-contrast-black', 'is-contrast-white');
+  const info = getCapBackdropFx(cap);
+  const bSpec = info ? PV.BACKDROP_FX?.[info.fx] : null;
+  if (!ov || !bg || ov.hidden || isResVisible || !bSpec) {
+    if (bg) { clearBackdropClasses(bg); bg.hidden = true; }
+    clearBackdropClasses(ov);
     return;
   }
   const vid = $('previewVideo');
   const t = (curTimeSec != null && Number.isFinite(Number(curTimeSec)))
     ? Number(curTimeSec)
     : ((vid && !vid.paused) ? Number(vid.currentTime || 0) : null);
-  const splitT = getContrastSplitTime(cap);
-  const useWhite = (t != null && cap && t >= splitT);
-  ov.style.right = 'auto';
-  ov.style.transformOrigin = 'center center';
-  bg.hidden = false;
-  bg.classList.toggle('is-contrast-black', !useWhite);
-  bg.classList.toggle('is-contrast-white', useWhite);
-  ov.classList.toggle('is-contrast-black', !useWhite);
-  ov.classList.toggle('is-contrast-white', useWhite);
+  const useWhite = Boolean(bSpec.flipCls && t != null && cap && t >= getContrastSplitTime(cap));
+  const accOvr = (info.fx !== 'contrast-flash' && info.accentColor) ? info.accentColor : '';
+  _applyBackdropDom(bg, ov, bSpec, useWhite, accOvr);
+
+  // When previewing Clímax P&B while paused via click/replay, animate Black -> White flip live once!
+  if (triggerPausedFlip && bSpec.flipCls && !useWhite) {
+    _contrastDemoTimer = setTimeout(() => {
+      _contrastDemoTimer = null;
+      if ($('previewVideo')?.paused !== false) {
+        const curInfo = getCapBackdropFx(cap);
+        if (curInfo && curInfo.fx === 'contrast-flash' && !ov.hidden) {
+          _applyBackdropDom(bg, ov, bSpec, true, '');
+          if (typeof PV.animateBackdropStage === 'function') {
+            PV.animateBackdropStage(ov, 'elastic-pop', cap, Number($('animDur')?.value || 0.34));
+          }
+        }
+      }
+    }, 780);
+  }
 }
+const syncContrastOverlayPhase = syncBackdropOverlayPhase;
 
 renderPresetsUI();
 syncVideoFilterClasses();
