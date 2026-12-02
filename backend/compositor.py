@@ -259,9 +259,9 @@ def emit_ass_graphic_fx(
     anim_out = (cfg.get("anim_out") or "fade-out").lower()
     dy_off = int(float(cfg.get("pos_offset_y") or 0) * scale_f)
     cy_adj = cy + dy_off
-    exit_dur = min(160, max(70, int(dur_ms * 0.16)))
-    ex_s = max(draw_ms + 30, dur_ms - exit_dur)
-    ex_t = f"\\t({ex_s},{dur_ms},0.55,\\alpha&HFF&)" if (dur_ms > draw_ms + 80 and anim_out != "none") else ""
+    exit_dur = min(130, max(70, int(dur_ms * 0.14)))
+    ex_s = max(min(draw_ms, max(120, dur_ms - exit_dur - 40)), dur_ms - exit_dur)
+    ex_t = f"\\t({ex_s},{dur_ms},0.45,\\alpha&HFF&)" if (dur_ms > exit_dur + 80 and anim_out != "none") else ""
 
     def _emit_line_clip(bw_v, lh_v, x0_v, y0_v, path_str, direction="ltr", rot_tag="", layer=3, pad_y=6):
         c0 = f"\\clip({x0_v + bw_v - 4},{y0_v - pad_y},{x0_v + bw_v + 6},{y0_v + lh_v + pad_y})" if direction == "rtl" else f"\\clip({x0_v - 6},{y0_v - pad_y},{x0_v + 4},{y0_v + lh_v + pad_y})"
@@ -293,7 +293,7 @@ def emit_ass_graphic_fx(
         )
         return
 
-    if fx_kind in ("underline", "underline-double", "top-bar-line", "hand-underline", "underline-wave"):
+    if fx_kind in ("underline", "underline-double", "underline-glow", "top-bar-line", "hand-underline", "underline-wave"):
         bw = max(72, int((box_w + 20 * scale_f) * len_mult))
         lh = max(2, int(round(thick_px * 0.72)))
         x0 = int(cx - bw // 2)
@@ -336,6 +336,16 @@ def emit_ass_graphic_fx(
                 _emit_line_clip(bw, int(lh_w * 2.2), x0, y0, w_path, direction)
         else:
             y0 = int(cy_adj + box_h * 0.48)
+            if fx_kind == "underline-glow":
+                gh = max(4, int(lh * 2.0))
+                gy0 = y0 - (gh - lh) // 2
+                c0 = f"\\clip({x0 + bw - 4},{gy0 - 12},{x0 + bw + 8},{gy0 + gh + 12})" if direction == "rtl" else f"\\clip({x0 - 8},{gy0 - 12},{x0 + 4},{gy0 + gh + 12})"
+                c1 = f"\\clip({x0 - 14},{gy0 - 12},{x0 + bw + 14},{gy0 + gh + 12})"
+                events.append(
+                    f"Dialogue: 2,{t0s},{t1s},MainGlow,,0,0,0,,"
+                    f"{{\\an7\\pos({x0},{gy0})\\p1\\1c{fx_color}\\1a&H52&\\bord{round(max(2.0, 3.2 * scale_f), 1)}\\3c{fx_color}\\3a&H68&\\shad0\\blur6.5"
+                    f"{c0}\\t(20,{draw_ms},0.28,{c1}){ex_t}}}m 0 0 l {bw} 0 l {bw} {gh} l 0 {gh}{{\\p0}}"
+                )
             _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", direction)
             if fx_kind == "underline-double":
                 _emit_line_clip(int(bw * 0.86), max(2, lh), int(cx - bw * 0.43), y0 + lh + max(3, int(4 * scale_f)), f"m 0 0 l {int(bw*0.86)} 0 l {int(bw*0.86)} {max(2, lh)} l 0 {max(2, lh)}", direction)
@@ -358,7 +368,24 @@ def emit_ass_graphic_fx(
             _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag=("\\frz-8" if is_diag else ""), pad_y=(28 if is_diag else 6))
         return
 
-    if fx_kind in ("box-draw", "brackets", "glow-neon"):
+    if fx_kind in ("box-draw", "brackets", "cam-frame", "glow-neon"):
+        if fx_kind == "cam-frame":
+            bw = max(66, int((box_w + 18 * scale_f) * len_mult))
+            bh = max(34, int(box_h * 0.78))
+            stroke_t = max(2, int(round(max(2.0, thick_px * 0.90))))
+            bk = max(11, int(min(15 * scale_f, bw * 0.20, bh * 0.38)))
+            bpath = (
+                f"m 0 0 l {bk} 0 l {bk} {stroke_t} l {stroke_t} {stroke_t} l {stroke_t} {bk} l 0 {bk} "
+                f"m {bw - bk} 0 l {bw} 0 l {bw} {bk} l {bw - stroke_t} {bk} l {bw - stroke_t} {stroke_t} l {bw - bk} {stroke_t} "
+                f"m {bw - stroke_t} {bh - bk} l {bw} {bh - bk} l {bw} {bh} l {bw - bk} {bh} l {bw - bk} {bh - stroke_t} l {bw - stroke_t} {bh - stroke_t} "
+                f"m 0 {bh - bk} l {stroke_t} {bh - bk} l {stroke_t} {bh - stroke_t} l {bk} {bh - stroke_t} l {bk} {bh} l 0 {bh}"
+            )
+            events.append(
+                f"Dialogue: 3,{t0s},{t1s},Main,,0,0,0,,"
+                f"{{\\an5\\pos({cx},{cy_adj + int(box_h * 0.03)})\\p1\\1c{fx_color}\\1a&H00&\\3c&H60000000&\\bord0.5\\shad0"
+                f"\\fscx116\\fscy116\\alpha&HAA&\\t(20,{draw_ms},0.26,\\fscx100\\fscy100\\alpha&H00&){ex_t}}}{bpath}{{\\p0}}"
+            )
+            return
         bw = max(100, int((box_w + 48 * scale_f) * len_mult))
         bh = max(48, int(box_h * 1.26))
         x0, y0 = int(cx - bw // 2), int(cy_adj - bh // 2 + box_h * 0.04)

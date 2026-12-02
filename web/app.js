@@ -59,8 +59,33 @@ let maxExportRes = '4k';
 let currentStep = 1;
 let videoUnlocked = false;
 
-const _WRAP_FX_SET = new Set(['circle', 'circle-open', 'circle-ring', 'hand-circle', 'box-draw', 'brackets', 'glow-neon']);
-const _LINE_FX_SET = new Set(['underline', 'underline-double', 'underline-wave', 'top-bar-line', 'hand-underline', 'pill', 'bar', 'hand-mark', 'arrow-curved', 'arrow-straight', 'arrow-angled', 'arrow']);
+const _WRAP_FX_SET = new Set(['circle', 'circle-open', 'circle-ring', 'hand-circle', 'box-draw', 'brackets', 'cam-frame', 'glow-neon']);
+const _LINE_FX_SET = new Set(['underline', 'underline-double', 'underline-wave', 'underline-glow', 'top-bar-line', 'hand-underline', 'pill', 'bar', 'hand-mark', 'strike-diag', 'arrow-curved', 'arrow-straight', 'arrow-angled', 'arrow']);
+const FX_LABELS = {
+  'underline': 'Sublinhado Fino', 'underline-glow': 'Sublinhado Neon', 'underline-double': 'Duplo Fino',
+  'underline-wave': 'Onda Animada', 'top-bar-line': 'Linha Superior', 'pill': 'Faixa Colorida',
+  'strike': 'Riscado Fino', 'strike-diag': 'Risco Diagonal',
+  'circle': 'Círculo Animado', 'circle-open': 'Círculo Aberto', 'circle-ring': 'Anel Duplo',
+  'cam-frame': 'Mira Foco', 'box-draw': 'Moldura', 'brackets': 'Colchetes',
+  'hand-circle': 'Círculo à Mão', 'hand-underline': 'Caneta Fina', 'hand-mark': 'Marca-Texto', 'glow-neon': 'Moldura Neon',
+  'arrow-curved': 'Seta Curva', 'arrow-straight': 'Seta Reta', 'arrow-angled': 'Seta Angular',
+  'blur-focus': 'Desfoque Cinema', 'contrast-flash': 'Clímax P&B', 'spotlight-dim': 'Holofote Escuro',
+  'duotone-noir': 'Cinema P&B + Cor', 'freeze-zoom': 'Zoom Impacto', 'glitch-shift': 'Glitch RGB',
+  'flash-impact': 'Flash Viral', 'obsidian-gold': 'Impacto Dourado', 'crimson-alert': 'Alerta & Urgência',
+  'emerald-win': 'Virada & Conquista', 'sapphire-tech': 'Azul Profundo', 'violet-dream': 'Roxo Neon',
+  'editorial-paper': 'Papel Editorial',
+};
+let _activePreviewBlobUrl = '';
+function setPreviewVideoSrcSafe(srcUrl, isBlob = false) {
+  const vid = $('previewVideo');
+  if (!vid) return;
+  if (_activePreviewBlobUrl && _activePreviewBlobUrl !== srcUrl) {
+    try { URL.revokeObjectURL(_activePreviewBlobUrl); } catch {}
+    _activePreviewBlobUrl = '';
+  }
+  if (isBlob) _activePreviewBlobUrl = srcUrl;
+  vid.src = srcUrl;
+}
 function classifyFxGapClass(fxList) {
   const list = (fxList || []).filter((x) => x && x !== 'none');
   if (list.some((x) => _WRAP_FX_SET.has(x))) return ' has-wrap-fx';
@@ -569,7 +594,6 @@ $('pickHarmonyPairBtn')?.addEventListener('click', () => {
   'customColorToggle', 'accentColor', 'textColor', 'posY', 'capScale', 'boldToggle',
   'lineSpacing', 'wordSpacing', 'letterSpacing', 'outlineVal', 'shadowVal',
   'gfxColor', 'gfxThickness', 'gfxLength', 'gfxDur', 'gfxPosY', 'gfxDirection', 'gfxAnimOut',
-  'cineModeSelect', 'cineIntensity', 'cineTransDur', 'cineHoldPad', 'cineScale', 'cineColor', 'cineBoldToggle', 'cineGlowToggle',
 ].forEach((id) => {
   $(id)?.addEventListener('input', () => {
     if (id === 'customColorToggle' && $('accentColor')) $('accentColor').disabled = !$('customColorToggle').checked;
@@ -641,6 +665,7 @@ function clearMediaPreview() {
     $('pvFullscreenBg').hidden = true;
   }
   clearBackdropClasses($('liveOverlay'));
+  if (typeof clearVideoVfxClasses === 'function') clearVideoVfxClasses();
   if ($('clearPreviewMediaBtn')) $('clearPreviewMediaBtn').hidden = true;
 }
 $('clearPreviewMediaBtn')?.addEventListener('click', () => { activePosTarget = null; if ($('brollPosStudio')) $('brollPosStudio').hidden = true; clearMediaPreview(); });
@@ -1427,7 +1452,8 @@ function syncPrimaryFilePreview() {
   if (!selectedFile) return;
   try {
     const vid = $('previewVideo');
-    vid.src = URL.createObjectURL(selectedFile);
+    const objUrl = URL.createObjectURL(selectedFile);
+    setPreviewVideoSrcSafe(objUrl, true);
     vid.muted = true; vid.hidden = false; $('emptyStage').hidden = true;
     vid.addEventListener('loadedmetadata', () => {
       try {
@@ -1667,11 +1693,8 @@ function focusCaptionCard(idx, play = false) {
 
 $('prevCardBtn')?.addEventListener('click', () => focusCaptionCard(Math.max(0, activePreviewCaptionIdx <= 0 ? 0 : activePreviewCaptionIdx - 1), false));
 $('nextCardBtn')?.addEventListener('click', () => focusCaptionCard(Math.min(currentCaptions.length - 1, activePreviewCaptionIdx + 1), false));
-$('applyAutoSuggestionsBtn')?.addEventListener('click', () => {
+  $('applyAutoSuggestionsBtn')?.addEventListener('click', () => {
   analyzeCaptionsSmart(currentCaptions, true);
-  if ($('cineModeSelect') && currentCaptions.some((c) => c.cine_indices?.length) && $('cineModeSelect').value === 'off') {
-    $('cineModeSelect').value = 'manual';
-  }
   renderCaptionEditor(currentCaptions);
   syncOverlay(true);
   markDirtyAfterRender();
@@ -1784,7 +1807,6 @@ function uploadWithProgress(filesOrFile) {
 }
 
 function buildRenderPayload() {
-  const cCfg = readCineConfig();
   return {
     job_id: currentJobId, captions: currentCaptions, style: selectedStyle,
     accent_color: $('customColorToggle')?.checked ? $('accentColor').value : '',
@@ -1825,10 +1847,12 @@ async function pollRenderCompletion() {
     if (st.status === 'done') {
       clearMediaPreview(); lastVideoUrl = st.video_url; cachedVideoBlob = null; cachedShareFile = null;
       if ($('previewCard')) $('previewCard').hidden = false;
-      $('previewVideo').src = st.video_url; $('previewVideo').muted = false; $('previewVideo').hidden = false;
+      setPreviewVideoSrcSafe(st.video_url, false);
+      $('previewVideo').muted = false; $('previewVideo').hidden = false;
       $('emptyStage').hidden = true; $('liveOverlay').hidden = true;
       if ($('pvFullscreenBg')) { clearBackdropClasses($('pvFullscreenBg')); $('pvFullscreenBg').hidden = true; }
       clearBackdropClasses($('liveOverlay'));
+      clearVideoVfxClasses();
       $('downloadMp4').href = st.video_url + '?dl=1'; $('downloadMp4').download = `eu-edito-${currentJobId || 'pronto'}.mp4`;
       $('downloadSrt').href = st.srt_url; $('downloadSrt').download = `eu-edito-${currentJobId || 'pronto'}.srt`;
       $('shareBtn').hidden = !(navigator.share || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
@@ -1857,7 +1881,7 @@ async function runOneClickPipeline(chosenPreset = null) {
       selectedFinish = 'balanced';
       if ($('accentColor')) $('accentColor').value = '#FACC15';
       if ($('customColorToggle')) $('customColorToggle').checked = true;
-      if ($('cineModeSelect')) $('cineModeSelect').value = 'auto';
+      if ($('posY')) $('posY').value = String(PV.STYLE_DEFAULTS['highlight-words']?.posY ?? 74);
       $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
       $('linesGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.lines || 3) === selectedLines));
       syncOverlay(true);
@@ -1892,6 +1916,13 @@ async function runOneClickPipeline(chosenPreset = null) {
             selectedFinish = harm.finish || 'balanced';
             if ($('smallFontSelect')) $('smallFontSelect').value = harm.small;
             if ($('fontSelect')) $('fontSelect').value = harm.main;
+            const defHarm = PV.STYLE_DEFAULTS[selectedStyle];
+            if (defHarm && $('posY')) $('posY').value = String(defHarm.posY ?? 74);
+            const activePill = $('styleGrid')?.querySelector(`.style-pill[data-style="${selectedStyle}"]`);
+            if (activePill?.dataset?.cat) {
+              document.querySelectorAll('#catTabs .cat-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.cat === activePill.dataset.cat));
+              document.querySelectorAll('#styleGrid .style-pill').forEach((sp) => { sp.hidden = (sp.dataset.cat !== activePill.dataset.cat); });
+            }
             $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
             $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', (b.dataset.finish || 'balanced') === selectedFinish));
           }
@@ -2050,6 +2081,7 @@ function renderFxMiniPreview() {
     const effAcc = isFlipWhite ? bSpec.flipAcc : ((chosenAcc && draftFx !== 'contrast-flash') ? chosenAcc : bSpec.acc);
     mini.classList.add('is-backdrop-fx');
     if (isFlipWhite ? bSpec.flipLightBg : bSpec.lightBg) mini.classList.add('is-bfx-light');
+    if (bSpec.wordLine) mini.classList.add('is-bfx-wordline');
     mini.style.setProperty('--bfx-fg', isFlipWhite ? bSpec.flipFg : bSpec.fg);
     mini.style.setProperty('--bfx-acc', effAcc);
     mini.style.setProperty('--bfx-sfont', bSpec.sFont);
@@ -2093,6 +2125,24 @@ function startFxMiniLoop() {
 function openFxWordEditor(cIdx, wIdx) {
   fxPickedTarget = { cardIdx: cIdx, wordIndices: [wIdx] };
   isDraftFxPreviewing = true;
+  const existingEf = (currentCaptions[cIdx]?.effects || []).find((ef) => (ef.fx_indices || []).includes(wIdx));
+  if (existingEf?.fx) {
+    draftFx = existingEf.fx;
+    const fxBtn = $('highlightFxGrid')?.querySelector(`.style-pill[data-fx="${draftFx}"]`);
+    if (fxBtn) {
+      $('highlightFxGrid').querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b === fxBtn));
+      const gcat = fxBtn.dataset.gcat;
+      if (gcat) {
+        $('gfxCatTabs')?.querySelectorAll('.cat-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.gcat === gcat));
+        $('highlightFxGrid').querySelectorAll('.style-pill').forEach((p) => { p.hidden = (p.dataset.gcat !== gcat); });
+      }
+    }
+    const col = existingEf.accent_color || existingEf.gfx_cfg?.color;
+    if (col && $('gfxColor')) {
+      $('gfxColor').value = col;
+      $('gfxSwatches')?.querySelectorAll('.swatch-btn').forEach((s) => s.classList.toggle('is-active', s.dataset.col?.toUpperCase() === col.toUpperCase()));
+    }
+  }
   if ($('fxViewTranscript')) $('fxViewTranscript').hidden = true;
   if ($('fxViewEditor')) $('fxViewEditor').hidden = false;
   focusCaptionCard(cIdx, false);
@@ -2217,7 +2267,7 @@ function renderAppliedEffectsList() {
     const dot = document.createElement('span'); dot.className = 'fx-color-dot';
     dot.style.background = it.ef.accent_color || it.ef.gfx_cfg?.color || '#FACC15';
     const meta = document.createElement('div'); meta.className = 'fx-list-meta';
-    const st = document.createElement('strong'); st.textContent = `${it.ef.fx} · "${it.expr}"`;
+    const st = document.createElement('strong'); st.textContent = `${FX_LABELS[it.ef.fx] || it.ef.fx} · "${it.expr}"`;
     const sm = document.createElement('small'); sm.textContent = `Fala ${it.cIdx + 1} · ${Number(it.s || 0).toFixed(1)}s–${Number(it.e || 0).toFixed(1)}s`;
     meta.append(st, sm);
     const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'fx-del-btn'; delBtn.textContent = '🗑️ Tirar';
@@ -2257,7 +2307,7 @@ $('applyCardFxBtn')?.addEventListener('click', () => {
   renderSyncTimeline();
   syncOverlay(false);
   markDirtyAfterRender();
-  flash(`Efeito "${fx}" salvo em "${sel.text}"!`);
+  flash(`Efeito "${FX_LABELS[fx] || fx}" salvo em "${sel.text}"!`);
 });
 
 $('removeCardFxBtn')?.addEventListener('click', () => {
@@ -2466,8 +2516,18 @@ function collectCurrentPreset(name) {
     small_font: $('smallFontSelect')?.value || '',
     pos_y: Number($('posY')?.value || 74),
     cap_scale: Number($('capScale')?.value || 100),
+    bold: !!$('boldToggle')?.checked,
+    smart_harmony: $('smartHarmonyToggle') ? !!$('smartHarmonyToggle').checked : true,
+    studio_audio: !!$('studioAudioToggle')?.checked,
     anim_in: $('animInSelect')?.value || '',
     anim_out: $('animOutSelect')?.value || 'fade-out',
+    anim_dur: Number($('animDur')?.value || 0.34),
+    anim_intensity: Number($('animIntensity')?.value || 1.0),
+    line_spacing: Number($('lineSpacing')?.value || 1.0),
+    word_spacing: Number($('wordSpacing')?.value || 1.0),
+    letter_spacing: Number($('letterSpacing')?.value || 0),
+    outline_val: Number($('outlineVal')?.value || 0.8),
+    shadow_val: Number($('shadowVal')?.value || 2.0),
     color_filter: selectedColorFilter || 'none',
     color_grade: !!$('colorGradeToggle')?.checked,
     resolution: selectedResolution || '1080p',
@@ -2483,19 +2543,33 @@ function applyPresetObj(p) {
   selectedAlign = p.align || 'center';
   selectedColorFilter = p.color_filter || 'none';
   if ($('customColorToggle')) $('customColorToggle').checked = !!p.custom_color;
-  if ($('accentColor') && p.accent_color) $('accentColor').value = p.accent_color;
+  if ($('accentColor')) {
+    if (p.accent_color) $('accentColor').value = p.accent_color;
+    $('accentColor').disabled = !$('customColorToggle')?.checked;
+  }
   if ($('textColor') && p.text_color) $('textColor').value = p.text_color;
   if ($('fontSelect')) $('fontSelect').value = p.font || '';
   if ($('smallFontSelect')) $('smallFontSelect').value = p.small_font || '';
   if ($('posY') && p.pos_y != null) $('posY').value = String(p.pos_y);
   if ($('capScale') && p.cap_scale != null) $('capScale').value = String(p.cap_scale);
+  if ($('boldToggle') && p.bold != null) $('boldToggle').checked = !!p.bold;
+  if ($('smartHarmonyToggle') && p.smart_harmony != null) $('smartHarmonyToggle').checked = !!p.smart_harmony;
+  if ($('studioAudioToggle') && p.studio_audio != null) $('studioAudioToggle').checked = !!p.studio_audio;
   if ($('animInSelect')) $('animInSelect').value = p.anim_in || '';
   if ($('animOutSelect')) $('animOutSelect').value = p.anim_out || 'fade-out';
+  if ($('animDur') && p.anim_dur != null) $('animDur').value = String(p.anim_dur);
+  if ($('animIntensity') && p.anim_intensity != null) $('animIntensity').value = String(p.anim_intensity);
+  if ($('lineSpacing') && p.line_spacing != null) $('lineSpacing').value = String(p.line_spacing);
+  if ($('wordSpacing') && p.word_spacing != null) $('wordSpacing').value = String(p.word_spacing);
+  if ($('letterSpacing') && p.letter_spacing != null) $('letterSpacing').value = String(p.letter_spacing);
+  if ($('outlineVal') && p.outline_val != null) $('outlineVal').value = String(p.outline_val);
+  if ($('shadowVal') && p.shadow_val != null) $('shadowVal').value = String(p.shadow_val);
   if ($('colorGradeToggle')) $('colorGradeToggle').checked = !!p.color_grade;
   if (p.resolution) setResolutionChoice(p.resolution);
   $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
   $('linesGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.lines || 3) === selectedLines));
   $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', (b.dataset.finish || 'balanced') === selectedFinish));
+  $('alignGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', (b.dataset.align || 'center') === selectedAlign));
   const activeStyleBtn = document.querySelector(`#styleGrid .style-pill[data-style="${selectedStyle}"]`);
   const targetCat = activeStyleBtn?.dataset?.cat;
   if (targetCat) {
@@ -2621,10 +2695,17 @@ $('cancelAutoReviewBtn')?.addEventListener('click', () => {
 
 let _contrastDemoTimer = null;
 const _BFX_ALL_CLASSES = [
-  'is-backdrop-fx', 'is-backdrop-stage', 'is-bfx-light', 'is-contrast-black', 'is-contrast-white',
-  'is-bfx-blur-focus', 'is-bfx-spotlight-dim', 'is-bfx-contrast-black', 'is-bfx-contrast-white',
-  'is-bfx-obsidian-gold', 'is-bfx-crimson-alert', 'is-bfx-emerald-win', 'is-bfx-editorial-paper',
+  'is-backdrop-fx', 'is-backdrop-stage', 'is-bfx-light', 'is-bfx-wordline', 'is-bfx-video', 'is-contrast-black', 'is-contrast-white',
+  'is-bfx-blur-focus', 'is-bfx-spotlight-dim', 'is-bfx-duotone-noir', 'is-bfx-freeze-zoom', 'is-bfx-glitch-shift', 'is-bfx-flash-impact',
+  'is-bfx-contrast-black', 'is-bfx-contrast-white', 'is-bfx-obsidian-gold', 'is-bfx-crimson-alert', 'is-bfx-emerald-win',
+  'is-bfx-sapphire-tech', 'is-bfx-violet-dream', 'is-bfx-editorial-paper',
 ];
+const _VFX_VIDEO_CLASSES = ['vfx-noir', 'vfx-zoom', 'vfx-glitch', 'vfx-flash'];
+
+function clearVideoVfxClasses() {
+  const vid = $('previewVideo');
+  if (vid) vid.classList.remove(..._VFX_VIDEO_CLASSES);
+}
 
 function clearBackdropClasses(el) {
   if (!el) return;
@@ -2658,7 +2739,15 @@ function getCapBackdropFx(cap) {
   }
   if (selectedStyle === 'editorial-motion' || cap.style_id === 'editorial-motion') {
     if (cap.auto_contrast_cut) return { fx: 'contrast-flash', fxIndices: [], accentColor: '' };
-    if (cap.auto_blur_focus) return { fx: 'blur-focus', fxIndices: [], accentColor: '' };
+    if (cap.auto_blur_focus) {
+      const pool = ['blur-focus', 'freeze-zoom', 'duotone-noir'];
+      let bOrd = 0;
+      for (const c of currentCaptions) {
+        if (c === cap) break;
+        if (c.auto_blur_focus && !c.auto_contrast_cut && !(c.effects || []).some((ef) => bMap[ef.fx])) bOrd += 1;
+      }
+      return { fx: pool[bOrd % pool.length], fxIndices: [], accentColor: '' };
+    }
   }
   return null;
 }
@@ -2678,12 +2767,16 @@ function getContrastSplitTime(cap) {
 function _applyBackdropDom(bg, ov, bSpec, useWhitePhase, accentOvr) {
   clearBackdropClasses(bg);
   clearBackdropClasses(ov);
+  clearVideoVfxClasses();
   const phaseCls = (useWhitePhase && bSpec.flipCls) ? bSpec.flipCls : bSpec.cls;
   bg.hidden = false;
   bg.classList.add('is-backdrop-fx', phaseCls);
+  if (bSpec.vidCls && $('previewVideo')) $('previewVideo').classList.add(bSpec.vidCls);
   ov.classList.add('is-backdrop-fx');
+  if (bSpec.vidOverlay) ov.classList.add('is-bfx-video');
   if (useWhitePhase ? bSpec.flipLightBg : bSpec.lightBg) ov.classList.add('is-bfx-light');
-  ov.style.right = 'auto';
+  if (bSpec.wordLine) ov.classList.add('is-bfx-wordline');
+  if (!bSpec.vidOverlay) ov.style.right = 'auto';
   ov.style.transformOrigin = 'center center';
   const accVal = useWhitePhase ? bSpec.flipAcc : (accentOvr || bSpec.acc);
   ov.style.setProperty('--bfx-fg', useWhitePhase ? bSpec.flipFg : bSpec.fg);
@@ -2705,6 +2798,7 @@ function syncBackdropOverlayPhase(cap, curTimeSec = null, triggerPausedFlip = fa
   if (!ov || !bg || ov.hidden || isResVisible || !bSpec) {
     if (bg) { clearBackdropClasses(bg); bg.hidden = true; }
     clearBackdropClasses(ov);
+    clearVideoVfxClasses();
     return;
   }
   const vid = $('previewVideo');

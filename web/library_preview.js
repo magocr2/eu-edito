@@ -66,13 +66,19 @@
   };
 
   const BACKDROP_FX = {
-    'blur-focus': { cls: 'is-bfx-blur-focus', fg: '#FFFFFF', acc: '#FFFFFF', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 18px rgba(255,255,255,0.48), 0 2px 10px rgba(0,0,0,0.65)', sShad: '0 2px 8px rgba(0,0,0,0.65)', lightBg: false, anim: 'blur-pop' },
-    'spotlight-dim': { cls: 'is-bfx-spotlight-dim', fg: '#F8FAFC', acc: '#FACC15', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 18px rgba(250,204,21,0.55), 0 2px 10px rgba(0,0,0,0.75)', sShad: '0 2px 8px rgba(0,0,0,0.70)', lightBg: false, anim: 'blur-pop' },
-    'contrast-flash': { cls: 'is-bfx-contrast-black', flipCls: 'is-bfx-contrast-white', fg: '#F4F4F5', acc: '#FFFFFF', flipFg: '#18181B', flipAcc: '#050505', sFont: "'SwitzerExtraLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(255,255,255,0.55)', flipGlow: 'none', sShad: 'none', lightBg: false, flipLightBg: true, anim: 'elastic-pop' },
-    'obsidian-gold': { cls: 'is-bfx-obsidian-gold', fg: '#F5F3EE', acc: '#FACC15', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(250,204,21,0.60)', sShad: 'none', lightBg: false, anim: 'elastic-pop' },
-    'crimson-alert': { cls: 'is-bfx-crimson-alert', fg: '#FFFFFF', acc: '#FF4D5A', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(255,77,90,0.62)', sShad: 'none', lightBg: false, anim: 'impact-punch' },
-    'emerald-win': { cls: 'is-bfx-emerald-win', fg: '#F3FAF6', acc: '#34D399', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(52,211,153,0.55)', sShad: 'none', lightBg: false, anim: 'elastic-pop' },
-    'editorial-paper': { cls: 'is-bfx-editorial-paper', fg: '#1C1917', acc: '#DC2626', sFont: "'SwitzerLight', sans-serif", mFont: "'AppleGaramondBold', Georgia, serif", mStyle: 'italic', glow: 'none', sShad: 'none', lightBg: true, anim: 'blur-pop' },
+    'blur-focus': { cls: 'is-bfx-blur-focus', vidOverlay: true, fg: '#FFFFFF', acc: '#FFFFFF', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 18px rgba(255,255,255,0.48), 0 2px 10px rgba(0,0,0,0.65)', sShad: '0 2px 8px rgba(0,0,0,0.65)', lightBg: false, wordLine: false, anim: 'blur-pop' },
+    'spotlight-dim': { cls: 'is-bfx-spotlight-dim', vidOverlay: true, fg: '#F8FAFC', acc: '#FACC15', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 18px rgba(250,204,21,0.55), 0 2px 10px rgba(0,0,0,0.75)', sShad: '0 2px 8px rgba(0,0,0,0.70)', lightBg: false, wordLine: false, anim: 'blur-pop' },
+    'duotone-noir': { cls: 'is-bfx-duotone-noir', vidOverlay: true, vidCls: 'vfx-noir', fg: '#F4F4F5', acc: '#FACC15', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 18px rgba(250,204,21,0.62), 0 2px 10px rgba(0,0,0,0.75)', sShad: '0 2px 8px rgba(0,0,0,0.75)', lightBg: false, wordLine: true, anim: 'elastic-pop' },
+    'freeze-zoom': { cls: 'is-bfx-freeze-zoom', vidOverlay: true, vidCls: 'vfx-zoom', fg: '#FFFFFF', acc: '#38BDF8', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 18px rgba(56,189,248,0.60), 0 2px 10px rgba(0,0,0,0.75)', sShad: '0 2px 8px rgba(0,0,0,0.70)', lightBg: false, wordLine: false, anim: 'impact-punch' },
+    'glitch-shift': { cls: 'is-bfx-glitch-shift', vidOverlay: true, vidCls: 'vfx-glitch', fg: '#FFFFFF', acc: '#22D3EE', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '-2px 0 rgba(255,40,90,0.75), 2px 0 rgba(34,211,238,0.85), 0 2px 10px rgba(0,0,0,0.8)', sShad: '0 2px 8px rgba(0,0,0,0.78)', lightBg: false, wordLine: false, anim: 'impact-punch' },
+    'flash-impact': { cls: 'is-bfx-flash-impact', vidOverlay: true, vidCls: 'vfx-flash', fg: '#FFFFFF', acc: '#FACC15', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 22px rgba(250,204,21,0.65), 0 2px 10px rgba(0,0,0,0.8)', sShad: '0 2px 8px rgba(0,0,0,0.72)', lightBg: false, wordLine: false, anim: 'impact-punch' },
+    'contrast-flash': { cls: 'is-bfx-contrast-black', flipCls: 'is-bfx-contrast-white', fg: '#F4F4F5', acc: '#FFFFFF', flipFg: '#18181B', flipAcc: '#050505', sFont: "'SwitzerExtraLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(255,255,255,0.55)', flipGlow: 'none', sShad: 'none', lightBg: false, flipLightBg: true, wordLine: false, anim: 'elastic-pop' },
+    'obsidian-gold': { cls: 'is-bfx-obsidian-gold', fg: '#F5F3EE', acc: '#FACC15', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(250,204,21,0.60)', sShad: 'none', lightBg: false, wordLine: true, anim: 'elastic-pop' },
+    'crimson-alert': { cls: 'is-bfx-crimson-alert', fg: '#FFFFFF', acc: '#FF4D5A', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(255,77,90,0.62)', sShad: 'none', lightBg: false, wordLine: true, anim: 'impact-punch' },
+    'emerald-win': { cls: 'is-bfx-emerald-win', fg: '#F3FAF6', acc: '#34D399', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(52,211,153,0.55)', sShad: 'none', lightBg: false, wordLine: true, anim: 'elastic-pop' },
+    'sapphire-tech': { cls: 'is-bfx-sapphire-tech', fg: '#F0F7FF', acc: '#38BDF8', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(56,189,248,0.60)', sShad: 'none', lightBg: false, wordLine: true, anim: 'elastic-pop' },
+    'violet-dream': { cls: 'is-bfx-violet-dream', fg: '#FAF5FF', acc: '#E879F9', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(232,121,249,0.60)', sShad: 'none', lightBg: false, wordLine: true, anim: 'elastic-pop' },
+    'editorial-paper': { cls: 'is-bfx-editorial-paper', fg: '#1C1917', acc: '#DC2626', sFont: "'SwitzerLight', sans-serif", mFont: "'AppleGaramondBold', Georgia, serif", mStyle: 'italic', glow: 'none', sShad: 'none', lightBg: true, wordLine: true, anim: 'blur-pop' },
   };
 
   const FONT_CSS_MAP = {
@@ -356,7 +362,7 @@
       return;
     }
 
-    if (fxKind === 'underline' || fxKind === 'underline-double' || fxKind === 'top-bar-line' || fxKind === 'hand-underline' || fxKind === 'underline-wave') {
+    if (fxKind === 'underline' || fxKind === 'underline-double' || fxKind === 'underline-glow' || fxKind === 'top-bar-line' || fxKind === 'hand-underline' || fxKind === 'underline-wave') {
       if (fxKind === 'hand-underline' || fxKind === 'underline-wave') {
         const svg = document.createElementNS(svgNS, 'svg');
         svg.setAttribute('class', 'hl-svg-underline');
@@ -375,13 +381,14 @@
       const lineH = Math.max(1.5, Math.min(3.8, Number((thick * 0.55).toFixed(1))));
       const mkLine = (extraBottom) => {
         const ln = document.createElement('span');
-        ln.className = 'hl-underline-line';
-        ln.style.height = lineH + 'px';
+        ln.className = 'hl-underline-line' + (fxKind === 'underline-glow' ? ' is-neon-ul' : '');
+        ln.style.height = (fxKind === 'underline-glow' ? Math.max(2.4, lineH) : lineH) + 'px';
         ln.style.width = lenPct + '%';
         ln.style.left = ((100 - lenPct) / 2) + '%';
         if (fxKind === 'top-bar-line') ln.style.top = (-4 + dy) + 'px', ln.style.bottom = 'auto';
         else ln.style.bottom = (extraBottom - dy) + 'px';
         ln.style.background = col;
+        if (fxKind === 'underline-glow') ln.style.boxShadow = `0 0 10px ${col}, 0 0 4px ${col}`;
         ln.style.transformOrigin = (cfg.direction === 'rtl' ? 'right center' : 'left center');
         ln.style.animationDuration = durMs + 'ms';
         mainNode.appendChild(ln);
@@ -417,7 +424,7 @@
       return;
     }
 
-      if (fxKind === 'circle' || fxKind === 'circle-open' || fxKind === 'circle-ring' || fxKind === 'hand-circle' || fxKind === 'box-draw' || fxKind === 'brackets' || fxKind === 'glow-neon') {
+      if (fxKind === 'circle' || fxKind === 'circle-open' || fxKind === 'circle-ring' || fxKind === 'hand-circle' || fxKind === 'box-draw' || fxKind === 'brackets' || fxKind === 'cam-frame' || fxKind === 'glow-neon') {
       const svg = document.createElementNS(svgNS, 'svg');
       svg.setAttribute('class', 'hl-svg-circle' + (fxKind === 'glow-neon' ? ' is-neon' : ''));
       svg.style.transform = `translateY(${dy}px) scale(${(Math.min(118, lenPct) / 100).toFixed(2)})`;
@@ -439,6 +446,11 @@
       } else if (fxKind === 'brackets') {
         svg.appendChild(mkPath('M 20 4 L 4 4 L 4 52 L 20 52', sw));
         svg.appendChild(mkPath('M 120 4 L 136 4 L 136 52 L 120 52', sw, 60));
+      } else if (fxKind === 'cam-frame') {
+        svg.appendChild(mkPath('M 3 18 L 3 3 L 22 3', sw));
+        svg.appendChild(mkPath('M 118 3 L 137 3 L 137 18', sw, 30));
+        svg.appendChild(mkPath('M 137 38 L 137 53 L 118 53', sw, 60));
+        svg.appendChild(mkPath('M 22 53 L 3 53 L 3 38', sw, 90));
       } else {
         // Super-oval curves wide outside all 4 corners so letters inside are never clipped
         svg.appendChild(mkPath('M 70 3 C 122 3, 136 11, 136 28 C 136 45, 122 53, 70 53 C 18 53, 4 45, 4 28 C 4 11, 18 3, 70 3 Z', sw));
@@ -458,7 +470,10 @@
       svg.setAttribute('class', `hl-svg-arrow dir-${dir}`);
       svg.setAttribute('viewBox', '0 0 60 40');
       svg.style.marginTop = dy + 'px';
-      svg.style.transform = (dir === 'right' ? 'scaleX(-1) ' : '') + `scale(${(lenPct / 100).toFixed(2)})`;
+      const baseTf = dir === 'right' ? 'scaleX(-1) '
+        : dir === 'up' ? 'translateX(-50%) rotate(90deg) '
+        : dir === 'down' ? 'translateX(-50%) rotate(-90deg) ' : '';
+      svg.style.transform = baseTf + `scale(${(lenPct / 100).toFixed(2)})`;
       let d = 'M 3 4 C 12 30, 32 30, 54 29 L 44 22 M 54 29 L 44 36';
       if (fxKind === 'arrow-straight') d = 'M 3 20 L 54 20 L 43 12 M 54 20 L 43 28';
       else if (fxKind === 'arrow-angled') d = 'M 3 4 L 28 28 L 54 28 L 43 20 M 54 28 L 43 36';

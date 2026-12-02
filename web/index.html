@@ -576,18 +576,21 @@
               <button type="button" class="cat-tab" data-gcat="backdrops">🎬 Cenas &amp; Emoções</button>
             </div>
             <div class="style-grid" id="highlightFxGrid">
-              <!-- Linhas (Sublinhado Fino, Riscado Limpo & Faixa) -->
+              <!-- Linhas (Sublinhado Fino, Neon, Riscado Limpo & Faixa) -->
               <button type="button" class="style-pill is-active" data-gcat="lines" data-fx="underline"><span class="mini-sample"><b class="ms-ul">Sublinhado</b></span><strong>Sublinhado Fino</strong></button>
+              <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-glow"><span class="mini-sample"><b class="ms-ul-glow">Neon</b></span><strong>Sublinhado Neon</strong></button>
               <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-double"><span class="mini-sample"><b class="ms-ul2">Duplo</b></span><strong>Duplo Fino</strong></button>
               <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-wave"><span class="mini-sample"><b class="ms-hand-u">Ondulado</b></span><strong>Onda Animada</strong></button>
               <button type="button" class="style-pill" data-gcat="lines" data-fx="top-bar-line"><span class="mini-sample"><b class="ms-top">Topo</b></span><strong>Linha Superior</strong></button>
               <button type="button" class="style-pill" data-gcat="lines" data-fx="pill"><span class="mini-sample"><b class="ms-bar">Faixa</b></span><strong>Faixa Colorida</strong></button>
               <button type="button" class="style-pill" data-gcat="lines" data-fx="strike"><span class="mini-sample"><b class="ms-strike">Riscado</b></span><strong>Riscado Fino</strong></button>
+              <button type="button" class="style-pill" data-gcat="lines" data-fx="strike-diag"><span class="mini-sample"><b class="ms-strike">Diagonal</b></span><strong>Risco Diagonal</strong></button>
 
               <!-- Círculos & Molduras -->
               <button type="button" class="style-pill" data-gcat="circles" data-fx="circle" hidden><span class="mini-sample"><b class="ms-circle">360°</b></span><strong>Círculo Animado</strong></button>
               <button type="button" class="style-pill" data-gcat="circles" data-fx="circle-open" hidden><span class="mini-sample"><b class="ms-circle-open">Aberto</b></span><strong>Círculo Aberto</strong></button>
               <button type="button" class="style-pill" data-gcat="circles" data-fx="circle-ring" hidden><span class="mini-sample"><b class="ms-ring">Anel</b></span><strong>Anel Duplo</strong></button>
+              <button type="button" class="style-pill" data-gcat="circles" data-fx="cam-frame" hidden><span class="mini-sample"><b class="ms-cam-frame">Foco</b></span><strong>Mira Foco</strong></button>
               <button type="button" class="style-pill" data-gcat="circles" data-fx="box-draw" hidden><span class="mini-sample"><b style="border:1.5px solid #4ade80;padding:1px 6px;border-radius:4px">Caixa</b></span><strong>Moldura</strong></button>
               <button type="button" class="style-pill" data-gcat="circles" data-fx="brackets" hidden><span class="mini-sample"><b style="color:#38bdf8">[ texto ]</b></span><strong>Colchetes</strong></button>
 
@@ -602,13 +605,19 @@
               <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-straight" hidden><span class="mini-sample"><span style="color:#38bdf8">→</span> <b>Reta</b></span><strong>Seta Reta</strong></button>
               <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-angled" hidden><span class="mini-sample"><span style="color:#facc15">↳</span> <b>Angular</b></span><strong>Seta Angular</strong></button>
 
-              <!-- Cenas, Desfoque & Emoções -->
+              <!-- Cenas, Desfoque, Câmera & Emoções -->
               <button type="button" class="style-pill" data-gcat="backdrops" data-fx="blur-focus" hidden><span class="mini-sample"><b class="ms-blur-fx">Desfoque</b></span><strong>Desfoque Cinema</strong><small class="pill-sub">Desfoca vídeo atrás</small></button>
               <button type="button" class="style-pill" data-gcat="backdrops" data-fx="contrast-flash" hidden><span class="mini-sample"><b class="ms-contrast">Preto/Branco</b></span><strong>Clímax P&amp;B</strong><small class="pill-sub">Tela cheia alternada</small></button>
               <button type="button" class="style-pill" data-gcat="backdrops" data-fx="spotlight-dim" hidden><span class="mini-sample"><b class="ms-spot-fx">Holofote</b></span><strong>Holofote Escuro</strong><small class="pill-sub">Escurece cena</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="duotone-noir" hidden><span class="mini-sample"><b class="ms-noir-fx">Noir+Cor</b></span><strong>Cinema P&amp;B + Cor</strong><small class="pill-sub">Vídeo P&amp;B + destaque</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="freeze-zoom" hidden><span class="mini-sample"><b class="ms-zoom-fx">Zoom+</b></span><strong>Zoom Impacto</strong><small class="pill-sub">Aproxima no orador</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="glitch-shift" hidden><span class="mini-sample"><b class="ms-glitch-fx">RGB</b></span><strong>Glitch RGB</strong><small class="pill-sub">Corte cromático</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="flash-impact" hidden><span class="mini-sample"><b class="ms-flash-fx">Flash</b></span><strong>Flash Viral</strong><small class="pill-sub">Flash rápido + zoom</small></button>
               <button type="button" class="style-pill" data-gcat="backdrops" data-fx="obsidian-gold" hidden><span class="mini-sample"><b class="ms-gold-fx">Dourado</b></span><strong>Impacto Dourado</strong><small class="pill-sub">Luxo e autoridade</small></button>
               <button type="button" class="style-pill" data-gcat="backdrops" data-fx="crimson-alert" hidden><span class="mini-sample"><b class="ms-alert-fx">Alerta</b></span><strong>Alerta &amp; Urgência</strong><small class="pill-sub">Atenção / Erro</small></button>
               <button type="button" class="style-pill" data-gcat="backdrops" data-fx="emerald-win" hidden><span class="mini-sample"><b class="ms-em-fx">Virada</b></span><strong>Virada &amp; Conquista</strong><small class="pill-sub">Resultado / Solução</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="sapphire-tech" hidden><span class="mini-sample"><b class="ms-sapphire-fx">Tech</b></span><strong>Azul Profundo</strong><small class="pill-sub">Autoridade &amp; futuro</small></button>
+              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="violet-dream" hidden><span class="mini-sample"><b class="ms-violet-fx">Neon</b></span><strong>Roxo Neon</strong><small class="pill-sub">Criativo &amp; moderno</small></button>
               <button type="button" class="style-pill" data-gcat="backdrops" data-fx="editorial-paper" hidden><span class="mini-sample"><b class="ms-paper-fx">Editorial</b></span><strong>Papel Editorial</strong><small class="pill-sub">Claro + Serifa</small></button>
             </div>
 
