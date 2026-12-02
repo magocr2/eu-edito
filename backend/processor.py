@@ -787,6 +787,9 @@ def sync_edited_captions(edited_captions):
                 {"w": tok, "s": round(s + i * step, 3), "e": round(s + (i + 1) * step, 3)}
                 for i, tok in enumerate(new_tokens)
             ]
+        if words:
+            s = max(0.0, float(words[0]["s"]))
+            e = max(s + 0.25, float(words[-1]["e"]))
         item = {"s": round(s, 3), "e": round(e, 3), "text": text, "words": words}
         if cap.get("main_indices"):
             valid_mi = [int(x) for x in cap["main_indices"] if 0 <= int(x) < len(words)]
@@ -1422,13 +1425,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             clamped = max(int(height * 0.10), min(int(height * 0.89), int(base_y)))
             return [clamped]
         min_h = min(row_heights)
-        gap_px = min_h * 0.14 + fx_pad_px * 0.45
+        gap_px = min_h * 0.12 + fx_pad_px * 0.36
         if line_mult < 1.0:
             gap_px = max(-min_h * 0.18, gap_px - (1.0 - line_mult) * min_h * 0.42)
         else:
             gap_px *= line_mult
         if fx_pad_px > 0:
-            gap_px = max(gap_px, fx_pad_px * 0.74)
+            gap_px = max(gap_px, fx_pad_px * 0.56)
         total_h = sum(row_heights) + gap_px * (len(row_heights) - 1)
         top_edge = base_y - total_h / 2.0
         min_top, max_bot = height * 0.08, height * 0.90
@@ -1472,56 +1475,70 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     cine_sc_pct = max(100, min(145, int(cine_scale or 116)))
 
     def _word_reveal(rel_ms, dur_ms, is_glow=False, is_main_tok=False):
-        fade_ms = 36 if in_anim == "none" else min(260, max(135, int(in_ms * 0.75)))
-        t0 = min(max(0, dur_ms - fade_ms - 80), max(0, int(rel_ms) - 30)) if in_anim != "none" else 0
-        exit_dur = 40 if out_anim == "none" else min(220, max(100, int(dur_ms * 0.18)))
-        exit_s = max(t0 + fade_ms + 30, dur_ms - exit_dur)
-        exit_tag = f"\\t({exit_s},{dur_ms},0.55,\\alpha&HFF&)" if (out_anim != "none" and dur_ms > (t0 + fade_ms + 80)) else ""
+        fade_ms = 55 if in_anim == "none" else min(210, max(105, int(in_ms * 0.56)))
+        # Sync directly with real spoken word onset (never premature before vocal onset)
+        t0 = min(max(0, dur_ms - fade_ms - 60), max(0, int(round(rel_ms)))) if in_anim != "none" else 0
+        exit_dur = 50 if out_anim == "none" else min(220, max(120, int(dur_ms * 0.20)))
+        exit_s = max(t0 + fade_ms + 90, dur_ms - exit_dur)
+        has_clean_exit = (out_anim != "none" and dur_ms > (exit_s + 50))
+        exit_tag = f"\\t({exit_s},{dur_ms},0.42,\\alpha&HFF&)" if has_clean_exit else ""
         start_alpha = "\\alpha&H00&" if in_anim == "none" else "\\alpha&HFF&"
-        # Soft cushioned per-token bounce on reveal without jerky snaps
+        # Smooth, rhythmic per-word motion with cushioned settle (matched across pop / bounce / scale)
         b_tag = ""
-        if in_anim == "bounce" and not is_glow and dur_ms > t0 + 180:
-            bm1 = t0 + max(95, int(fade_ms * 0.55))
-            bm2 = t0 + max(165, int(fade_ms * 0.92))
-            bm3 = min(max(bm2 + 40, exit_s - 20), t0 + max(230, int(fade_ms * 1.25)))
-            b_tag = (
-                f"\\fscx84\\fscy84"
-                f"\\t({t0},{bm1},0.34,\\fscx106\\fscy106)"
-                f"\\t({bm1},{bm2},0.52,\\fscx98\\fscy98)"
-                f"\\t({bm2},{bm3},0.68,\\fscx100\\fscy100)"
-            )
+        if in_anim != "none" and not is_glow and dur_ms > t0 + 180:
+            avail_w = max(120, exit_s - t0 - 20)
+            if in_anim == "bounce":
+                bm1 = t0 + min(avail_w - 40, max(90, int(fade_ms * 0.55)))
+                bm2 = bm1 + min(avail_w - (bm1 - t0) - 20, max(65, int(fade_ms * 0.40)))
+                bm3 = min(t0 + avail_w, bm2 + max(55, int(fade_ms * 0.34)))
+                b_tag = (
+                    f"\\fscx84\\fscy84"
+                    f"\\t({t0},{bm1},0.28,\\fscx106\\fscy106)"
+                    f"\\t({bm1},{bm2},0.46,\\fscx98\\fscy98)"
+                    f"\\t({bm2},{bm3},0.65,\\fscx100\\fscy100)"
+                )
+            elif in_anim in ("pop", "scale-in"):
+                s_start = 86 if is_main_tok else 91
+                s_peak = 104 if is_main_tok else 102
+                bm1 = t0 + min(avail_w - 30, max(95, int(fade_ms * 0.62)))
+                bm2 = min(t0 + avail_w, bm1 + max(65, int(fade_ms * 0.42)))
+                b_tag = (
+                    f"\\fscx{s_start}\\fscy{s_start}"
+                    f"\\t({t0},{bm1},0.26,\\fscx{s_peak}\\fscy{s_peak})"
+                    f"\\t({bm1},{bm2},0.52,\\fscx100\\fscy100)"
+                )
         if is_glow:
-            return f"\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.38,\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&){exit_tag}"
+            return f"\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.28,\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&){exit_tag}"
         if is_main_tok:
-            return f"\\1a&H00&\\3a&HAA&\\4a&H72&{exit_tag}" if in_anim == "none" else f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.38,\\1a&H00&\\3a&HAA&\\4a&H72&){exit_tag}"
-        return f"\\1a&H00&\\3a&HE4&\\4a&H9E&{exit_tag}" if in_anim == "none" else f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.38,\\1a&H00&\\3a&HE4&\\4a&H9E&){exit_tag}"
+            return f"\\1a&H00&\\3a&HAA&\\4a&H72&{exit_tag}" if in_anim == "none" else f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.28,\\1a&H00&\\3a&HAA&\\4a&H72&){exit_tag}"
+        return f"\\1a&H00&\\3a&HE4&\\4a&H9E&{exit_tag}" if in_anim == "none" else f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.28,\\1a&H00&\\3a&HE4&\\4a&H9E&){exit_tag}"
 
     def _entry_motion(x, y, dur_ms, is_main=False, target_scale=100, est_w_px=300.0, row_h_px=90.0):
-        d = int(26 * scale_f * inten)
-        exit_dur = min(210, max(90, int(dur_ms * 0.18)))
-        exit_s = max(in_ms + 40, dur_ms - exit_dur)
-        s_exit = max(62, int(target_scale * (0.86 if out_anim == "scale-in" else 0.94)))
+        d = int(20 * scale_f * inten)
+        exit_dur = min(220, max(120, int(dur_ms * 0.20)))
+        exit_s = max(in_ms + 80, dur_ms - exit_dur)
+        s_exit = max(78, int(target_scale * (0.90 if out_anim == "scale-in" else 0.96)))
         exit_tag = ""
-        if dur_ms > in_ms + 90 and out_anim != "none":
+        if dur_ms > in_ms + 160 and out_anim != "none":
             if out_anim == "slide-up":
                 exit_tag = f"\\move({x},{y},{x},{y - d},{exit_s},{dur_ms})"
             elif out_anim == "slide-down":
                 exit_tag = f"\\move({x},{y},{x},{y + d},{exit_s},{dur_ms})"
             elif out_anim == "slide-left":
-                exit_tag = f"\\move({x},{y},{x - int(d * 1.2)},{y},{exit_s},{dur_ms})"
+                exit_tag = f"\\move({x},{y},{x - int(d * 1.1)},{y},{exit_s},{dur_ms})"
             elif out_anim == "slide-right":
-                exit_tag = f"\\move({x},{y},{x + int(d * 1.2)},{y},{exit_s},{dur_ms})"
+                exit_tag = f"\\move({x},{y},{x + int(d * 1.1)},{y},{exit_s},{dur_ms})"
             else:
-                exit_tag = f"\\t({exit_s},{dur_ms},0.55,\\fscx{s_exit}\\fscy{s_exit})"
+                exit_tag = f"\\t({exit_s},{dur_ms},0.45,\\fscx{s_exit}\\fscy{s_exit})"
 
         if in_anim == "none":
             return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}"
         if in_anim == "scale-in":
-            s_lo = max(58, int(target_scale * (0.76 if is_main else 0.86)))
+            s_lo = max(68, int(target_scale * (0.82 if is_main else 0.90)))
             s_ov = int(target_scale * 1.03)
-            t_m = int(in_ms * 0.68)
-            sp_tag = f"\\fsp{max(8, int(22 * scale_f))}\\t(0,{in_ms},0.25,\\fsp{fsp_base})" if (cfg["id"] == "big-word" and is_main) else ""
-            return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_m},0.24,\\fscx{s_ov}\\fscy{s_ov})\\t({t_m},{in_ms},0.45,\\fscx{target_scale}\\fscy{target_scale}){sp_tag}{exit_tag}"
+            t_m = int(in_ms * 0.66)
+            sp_tag = f"\\fsp{max(6, int(18 * scale_f))}\\t(0,{in_ms},0.22,\\fsp{fsp_base})" if (cfg["id"] == "big-word" and is_main) else ""
+            return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_m},0.22,\\fscx{s_ov}\\fscy{s_ov})\\t({t_m},{in_ms},0.48,\\fscx{target_scale}\\fscy{target_scale}){sp_tag}{exit_tag}"
         if in_anim == "reveal":
             half_rw = int((est_w_px * (target_scale / 100.0)) / 2.0) + int(28 * scale_f)
             half_rh = int((row_h_px * (target_scale / 100.0)) * 0.78) + int(22 * scale_f)
@@ -1529,32 +1546,32 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             ax1 = ax0 + half_rw * 2
             cx0, cx1 = max(0, ax0), min(width, ax1)
             cy0, cy1 = max(0, y - half_rh), min(height, y + half_rh)
-            return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}\\clip({cx0},{cy0},{cx0 + 6},{cy1})\\t(0,{in_ms},0.28,\\clip({cx0},{cy0},{cx1},{cy1})){exit_tag}"
+            return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}\\clip({cx0},{cy0},{cx0 + 6},{cy1})\\t(0,{in_ms},0.24,\\clip({cx0},{cy0},{cx1},{cy1})){exit_tag}"
         if in_anim == "slide-up":
-            s_lo = max(84, int(target_scale * 0.94))
-            return f"\\move({x},{y + d},{x},{y},0,{in_ms})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.25,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
+            s_lo = max(88, int(target_scale * 0.95))
+            return f"\\move({x},{y + d},{x},{y},0,{in_ms})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.22,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
         if in_anim == "slide-down":
-            s_lo = max(84, int(target_scale * 0.94))
-            return f"\\move({x},{y - d},{x},{y},0,{in_ms})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.25,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
+            s_lo = max(88, int(target_scale * 0.95))
+            return f"\\move({x},{y - d},{x},{y},0,{in_ms})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.22,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
         if in_anim == "slide-left":
-            return f"\\move({x + int(d * 1.35)},{y},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
+            return f"\\move({x + int(d * 1.2)},{y},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
         if in_anim == "slide-right":
-            return f"\\move({x - int(d * 1.35)},{y},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
+            return f"\\move({x - int(d * 1.2)},{y},{x},{y},0,{in_ms})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
         if in_anim == "bounce":
-            s_lo = max(68, int(target_scale * (0.82 if is_main else 0.90)))
-            s_hi = int(target_scale * (1.06 if is_main else 1.03))
+            s_lo = max(74, int(target_scale * (0.85 if is_main else 0.92)))
+            s_hi = int(target_scale * (1.05 if is_main else 1.03))
             s_dn = int(target_scale * 0.985)
-            t_b1 = int(in_ms * 0.50)
-            t_b2 = int(in_ms * 0.78)
-            dy_b = max(4, int(10 * scale_f))
-            return f"\\move({x},{y + dy_b},{x},{y},0,{t_b1})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_b1},0.30,\\fscx{s_hi}\\fscy{s_hi})\\t({t_b1},{t_b2},0.50,\\fscx{s_dn}\\fscy{s_dn})\\t({t_b2},{in_ms},0.68,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
+            t_b1 = int(in_ms * 0.48)
+            t_b2 = int(in_ms * 0.76)
+            dy_b = max(4, int(9 * scale_f))
+            return f"\\move({x},{y + dy_b},{x},{y},0,{t_b1})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_b1},0.26,\\fscx{s_hi}\\fscy{s_hi})\\t({t_b1},{t_b2},0.48,\\fscx{s_dn}\\fscy{s_dn})\\t({t_b2},{in_ms},0.68,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
         if in_anim == "pop":
-            s_lo = max(58, int(target_scale * (0.76 if is_main else 0.88)))
-            s_hi = int(target_scale * (1.07 if is_main else 1.03))
-            t_mid = int(in_ms * 0.62)
-            return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_mid},0.24,\\fscx{s_hi}\\fscy{s_hi})\\t({t_mid},{in_ms},0.48,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
-        s_lo = max(72, int(target_scale * 0.94))
-        return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.25,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
+            s_lo = max(72, int(target_scale * (0.84 if is_main else 0.92)))
+            s_hi = int(target_scale * (1.05 if is_main else 1.02))
+            t_mid = int(in_ms * 0.60)
+            return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_mid},0.22,\\fscx{s_hi}\\fscy{s_hi})\\t({t_mid},{in_ms},0.48,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
+        s_lo = max(84, int(target_scale * 0.95))
+        return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.24,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
 
     def _inline_switch(is_main_tok, is_glow=False, main_sz_override=None, is_cine=False, eff_cfg=None, eff_acc_ass=None, eff_fx=None):
         ecfg = eff_cfg or cfg
@@ -1587,7 +1604,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         has_main = bool(emph_set)
         eff_accent_ass = card_accent_ass or accent_ass
         eff_gfx_cfg = {**(gfx_cfg or {}), **(card_gfx_cfg or {})} if (gfx_cfg or card_gfx_cfg) else None
-        dur_ms = max(120, int((cap_e + 0.12 - cap_s) * 1000))
+        dur_ms = max(120, int(round((cap_e - cap_s) * 1000)))
         max_w = width * 0.86
         inline_m_sz = max(s_size + 4, int(m_size * inline_main_scale)) if has_main else m_size
         need_wide_gap = has_main and len(tokens) > 1 and row_fx in ("circle", "circle-open", "circle-ring", "hand-circle", "pill", "hand-mark")
@@ -1773,14 +1790,19 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         words = c.get("words") or []
         if not raw_text and not words:
             continue
-        cap_s, cap_e = float(c["s"]), float(c["e"])
+        cap_s_raw, cap_e_raw = float(c["s"]), float(c["e"])
         if not words:
             toks = raw_text.replace("|", " ").replace("\n", " ").split()
-            step = max(0.08, (cap_e - cap_s) / max(1, len(toks)))
-            words = [{"w": tok, "s": cap_s + i * step, "e": cap_s + (i + 1) * step} for i, tok in enumerate(toks)]
-
-        next_s = float(captions[cap_idx + 1]["s"]) if (cap_idx + 1 < len(captions)) else (cap_e + 0.12)
-        eff_end = max(cap_s + 0.08, min(cap_e + 0.12, next_s - 0.01))
+            step = max(0.08, (cap_e_raw - cap_s_raw) / max(1, len(toks)))
+            words = [{"w": tok, "s": cap_s_raw + i * step, "e": cap_s_raw + (i + 1) * step} for i, tok in enumerate(toks)]
+        cap_s = max(cap_s_raw, float(words[0]["s"])) if words else cap_s_raw
+        cap_e = max(cap_s + 0.16, cap_e_raw)
+        next_s = float(captions[cap_idx + 1]["s"]) if (cap_idx + 1 < len(captions)) else (cap_e + 0.45)
+        if next_s <= cap_s + 0.05:
+            next_s = cap_e + 0.35
+        min_read_s = max(0.72, min(1.38, 0.38 + 0.14 * len(words)))
+        desired_end = max(cap_e + 0.22, cap_s + min_read_s)
+        eff_end = max(cap_s + 0.20, min(next_s - 0.03, desired_end))
         t0s, t1s = _fmt_ass_time(cap_s), _fmt_ass_time(eff_end)
         if c.get("main_indices"):
             m_indices = [int(i) for i in c["main_indices"] if 0 <= int(i) < len(words)]
@@ -1854,9 +1876,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         _wrap_fx_names = {"circle", "circle-open", "circle-ring", "hand-circle", "box-draw", "brackets", "glow-neon"}
         _bar_fx_names = {"pill", "bar", "hand-mark", "top-bar-line", "underline", "underline-double", "underline-wave", "hand-underline", "arrow", "arrow-curved", "arrow-straight", "arrow-angled"}
         if all_card_fxs & _wrap_fx_names:
-            fx_extra = int(m_size * 0.88)
+            fx_extra = int(m_size * 0.30)
         elif all_card_fxs & _bar_fx_names:
-            fx_extra = int(m_size * 0.36)
+            fx_extra = int(m_size * 0.16)
         else:
             fx_extra = 0
 
@@ -1896,10 +1918,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 [ry] = _stack_rows_y([_row_visual_h(s_main, set(range(len(s_main))), m_size)], pos_y, fx_extra)
                 _emit_mixed_line(s_main, pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(range(len(s_main))), inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)))
             elif s_bef and s_aft:
-                # Respect strict 2-line limit cleanly by sequentially splitting [before + main] and [after]
+                # Respect strict 2-line limit cleanly while guaranteeing readable hold on Part A & Part B
                 if eff_req_lines == 2 and depth < 2:
                     t_mid = float(seg_words[s_hi].get("e", (seg_s + seg_e) * 0.5))
-                    t_split = max(seg_s + 0.14, min(seg_e - 0.14, t_mid))
+                    if (seg_e - seg_s) >= 1.06:
+                        t_split = max(seg_s + 0.48, min(seg_e - 0.58, t_mid))
+                    else:
+                        t_split = max(seg_s + 0.34, min(seg_e - 0.34, (seg_s + seg_e) * 0.52))
                     ts_split = _fmt_ass_time(t_split - 0.01)
                     ts_part2 = _fmt_ass_time(t_split)
                     part_a_words = seg_words[:s_hi + 1]
@@ -1981,153 +2006,46 @@ _CAMERA_FILTERS = {
 }
 
 
+def suggest_best_thumbnail_frame(video_path):
+    """Find best smiling/neutral focused video frame timestamp for cover thumbnail."""
+    from thumbnails import suggest_best_thumbnail_frame as _suggest_frame
+
+    ffmpeg, _ = find_ffmpeg()
+    return _suggest_frame(video_path, ffmpeg_exe=ffmpeg, probe_fn=probe_video)
+
+
 def generate_thumbnail_png(
     video_path,
     out_png,
     time_s=1.0,
     title="",
     badge="",
-    thumb_style="neon",
+    sub="",
+    thumb_style="editorial_pill",
     accent_hex="#FACC15",
     color_filter="none",
     color_grade=False,
+    is_photo=False,
 ):
-    """Extract a crisp video frame and compose a styled Reels/Shorts cover thumbnail using Pillow + bundled fonts."""
-    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    """Generate face-safe 3-model Reels/Shorts cover thumbnail using smart vision + Pillow."""
+    from thumbnails import generate_thumbnail_png as _gen_thumb
 
     ffmpeg, _ = find_ffmpeg()
-    info = probe_video(video_path)
-    dur = max(0.2, float(info.get("duration") or 1.0))
-    t_sec = max(0.0, min(max(0.0, dur - 0.1), float(time_s or 0.0)))
-    portrait = int(info.get("height") or 1920) >= int(info.get("width") or 1080)
-    tw, th = (1080, 1920) if portrait else (1920, 1080)
-    cf = (color_filter or "none").strip().lower()
-    cf_expr = _CAMERA_FILTERS.get(cf, "")
-    grade_expr = ",unsharp=5:5:0.45:3:3:0.0,eq=contrast=1.06:saturation=1.10" if color_grade else ""
-    vf = f"scale={tw}:{th}:force_original_aspect_ratio=increase:flags=lanczos,crop={tw}:{th}{cf_expr}{grade_expr}"
-
-    raw_frame = Path(out_png).with_suffix(".raw.png")
-    r = subprocess.run(
-        [ffmpeg, "-y", "-ss", f"{t_sec:.2f}", "-i", str(video_path), "-vf", vf, "-frames:v", "1", str(raw_frame)],
-        capture_output=True, text=True, timeout=30,
+    return _gen_thumb(
+        media_path=video_path,
+        out_png=out_png,
+        ffmpeg_exe=ffmpeg,
+        probe_fn=probe_video,
+        time_s=time_s,
+        title=title,
+        badge=badge,
+        sub=sub,
+        thumb_style=thumb_style,
+        accent_hex=accent_hex,
+        color_filter=color_filter,
+        color_grade=color_grade,
+        is_photo=is_photo,
     )
-    if r.returncode != 0 or not raw_frame.exists():
-        raise RuntimeError(f"Erro ao extrair quadro da capa: {(r.stderr or '')[-250:]}")
-
-    try:
-        img = Image.open(raw_frame).convert("RGBA")
-        w, h = img.size
-
-        # Soft editorial gradient vignette (bottom dark band for headline readability)
-        scrim = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        sdraw = ImageDraw.Draw(scrim)
-        bot_start = int(h * 0.48)
-        for y in range(bot_start, h):
-            ratio = (y - bot_start) / max(1, h - bot_start)
-            alpha = int(min(210, (ratio ** 1.4) * 205))
-            sdraw.line([(0, y), (w, y)], fill=(6, 10, 8, alpha))
-        top_end = int(h * 0.24)
-        for y in range(0, top_end):
-            ratio = 1.0 - (y / max(1, top_end))
-            sdraw.line([(0, y), (w, y)], fill=(6, 10, 8, int(ratio * 135)))
-        img = Image.alpha_composite(img, scrim)
-
-        draw = ImageDraw.Draw(img)
-        hx = (accent_hex or "#FACC15").strip().lstrip("#")
-        acc_rgb = (int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16)) if len(hx) == 6 else (250, 204, 21)
-
-        def _load_font(candidates, size):
-            for fn in candidates:
-                fp = FONTS_DIR / fn
-                if fp.exists():
-                    try:
-                        return ImageFont.truetype(str(fp), size)
-                    except Exception:
-                        pass
-            return ImageFont.load_default()
-
-        t_clean = (title or "").strip()
-        b_clean = (badge or "").strip()
-        ts = (thumb_style or "neon").strip().lower()
-
-        if ts == "editorial":
-            f_title = _load_font(["PlayfairDisplay-BoldItalic.ttf", "Montserrat-ExtraBold.ttf"], int(w * 0.088))
-        elif ts == "impact":
-            f_title = _load_font(["Anton-Regular.ttf", "Montserrat-ExtraBold.ttf"], int(w * 0.095))
-            t_clean = t_clean.upper()
-        else:
-            f_title = _load_font(["Montserrat-ExtraBold.ttf", "Poppins-ExtraBold.ttf"], int(w * 0.082))
-            t_clean = t_clean.upper()
-
-        f_badge = _load_font(["Montserrat-ExtraBold.ttf", "Poppins-ExtraBold.ttf"], int(w * 0.036))
-
-        # Wrap title cleanly into max 3 centered lines
-        words_t = t_clean.split()
-        lines = []
-        cur = []
-        max_w = int(w * 0.84)
-        for wt in words_t:
-            cand = " ".join(cur + [wt])
-            if draw.textlength(cand, font=f_title) <= max_w or not cur:
-                cur.append(wt)
-            else:
-                lines.append(" ".join(cur))
-                cur = [wt]
-        if cur:
-            lines.append(" ".join(cur))
-        lines = lines[:3]
-
-        line_step = int(w * 0.108)
-        block_h = len(lines) * line_step
-        base_y = int(h * 0.74 - block_h * 0.5)
-
-        if b_clean:
-            b_txt = b_clean.upper()
-            bw = int(draw.textlength(b_txt, font=f_badge) + w * 0.08)
-            bh = int(w * 0.072)
-            bx0 = (w - bw) // 2
-            by0 = base_y - bh - int(w * 0.04)
-            draw.rounded_rectangle([bx0, by0, bx0 + bw, by0 + bh], radius=bh // 2, fill=(*acc_rgb, 245))
-            lum_acc = (0.2126 * acc_rgb[0] + 0.7152 * acc_rgb[1] + 0.0722 * acc_rgb[2]) / 255.0
-            b_fg = (8, 12, 10, 255) if lum_acc > 0.58 else (255, 255, 255, 255)
-            draw.text((w // 2, by0 + bh // 2), b_txt, font=f_badge, fill=b_fg, anchor="mm")
-
-        if lines:
-            # Subtle radial glow behind headline when thumb_style == "neon"
-            if ts == "neon":
-                glow_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-                gdraw = ImageDraw.Draw(glow_layer)
-                for idx_l, ln in enumerate(lines):
-                    ly = base_y + idx_l * line_step
-                    col_l = (*acc_rgb, 150) if idx_l == len(lines) - 1 else (255, 255, 255, 110)
-                    gdraw.text((w // 2, ly), ln, font=f_title, fill=col_l, anchor="mm")
-                glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(radius=max(6, int(w * 0.014))))
-                img = Image.alpha_composite(img, glow_layer)
-                draw = ImageDraw.Draw(img)
-
-            for idx_l, ln in enumerate(lines):
-                ly = base_y + idx_l * line_step
-                is_last = idx_l == len(lines) - 1
-                if ts == "impact":
-                    lw = int(draw.textlength(ln, font=f_title) + w * 0.07)
-                    lh_box = int(w * 0.102)
-                    rx0 = (w - lw) // 2
-                    ry0 = ly - lh_box // 2
-                    box_fill = (*acc_rgb, 238) if is_last else (12, 18, 14, 215)
-                    lum_l = (0.2126 * acc_rgb[0] + 0.7152 * acc_rgb[1] + 0.0722 * acc_rgb[2]) / 255.0
-                    fg_l = (10, 14, 12, 255) if (is_last and lum_l > 0.58) else (255, 255, 255, 255)
-                    draw.rounded_rectangle([rx0, ry0, rx0 + lw, ry0 + lh_box], radius=int(w * 0.022), fill=box_fill)
-                    draw.text((w // 2, ly), ln, font=f_title, fill=fg_l, anchor="mm")
-                else:
-                    fg_l = (*acc_rgb, 255) if is_last else (255, 255, 255, 255)
-                    draw.text(
-                        (w // 2, ly), ln, font=f_title, fill=fg_l, anchor="mm",
-                        stroke_width=max(3, int(w * 0.004)), stroke_fill=(6, 10, 8, 220),
-                    )
-
-        img.convert("RGB").save(str(out_png), "PNG", optimize=True)
-    finally:
-        raw_frame.unlink(missing_ok=True)
 
 
 def render_video(

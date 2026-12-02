@@ -27,6 +27,7 @@ from processor import (
     resolve_export_size,
     sync_edited_captions,
     generate_thumbnail_png,
+    suggest_best_thumbnail_frame,
     transcribe_video,
 )
 from storage import BROLLS_DIR, CARDS_DIR, STORAGE_ROOT, cleanup_stale_jobs
@@ -537,6 +538,56 @@ def api_download_video(job_id):
     return resp
 
 
+@app.route("/api/thumbnail/suggest", methods=["POST"])
+def api_thumbnail_suggest():
+    data = request.get_json(silent=True) or {}
+    job_id = secure_filename(str(data.get("job_id") or ""))
+    j = _get_job(job_id) if job_id else None
+    if not j:
+        return jsonify({"error": "Job não encontrado."}), 404
+    src_mp4 = Path(j["src_path"]) if j.get("src_path") else None
+    if not src_mp4 or not src_mp4.exists():
+        return jsonify({"error": "Vídeo de origem não encontrado."}), 404
+    try:
+        res = suggest_best_thumbnail_frame(src_mp4)
+        return jsonify({"ok": True, **res})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@app.route("/api/thumbnail/photo", methods=["POST"])
+def api_thumbnail_photo():
+    job_id = secure_filename(str(request.form.get("job_id") or ""))
+    j = _get_job(job_id) if job_id else None
+    if not j:
+        return jsonify({"error": "Job não encontrado."}), 404
+    f = request.files.get("file") or request.files.get("photo")
+    if not f or not f.filename:
+        return jsonify({"error": "Nenhuma imagem enviada."}), 400
+    jdir = JOBS_DIR / job_id
+    jdir.mkdir(parents=True, exist_ok=True)
+    ext = Path(secure_filename(f.filename)).suffix.lower()
+    if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+        ext = ".jpg"
+    photo_path = jdir / f"thumb_photo{ext}"
+    f.save(str(photo_path))
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(photo_path) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            norm_path = jdir / "thumb_photo.jpg"
+            im.save(str(norm_path), "JPEG", quality=94)
+        if photo_path != norm_path:
+            photo_path.unlink(missing_ok=True)
+        j["thumb_photo_path"] = str(norm_path)
+        if job_id in JOBS:
+            JOBS[job_id]["thumb_photo_path"] = str(norm_path)
+        return jsonify({"ok": True, "has_photo": True})
+    except Exception:
+        photo_path.unlink(missing_ok=True)
+        return jsonify({"error": "Arquivo de imagem inválido."}), 400
+
+
 @app.route("/api/thumbnail", methods=["POST"])
 def api_thumbnail():
     import time as _time
@@ -548,25 +599,34 @@ def api_thumbnail():
     jdir = JOBS_DIR / job_id
     rendered_mp4 = jdir / "eu_edito_pronto.mp4"
     src_mp4 = Path(j["src_path"]) if j.get("src_path") else None
-    frame_src = rendered_mp4 if (rendered_mp4.exists() and data.get("use_rendered")) else src_mp4
+    custom_photo = Path(j["thumb_photo_path"]) if j.get("thumb_photo_path") else (jdir / "thumb_photo.jpg")
+    use_photo = bool(data.get("use_photo")) and custom_photo.exists()
+    frame_src = custom_photo if use_photo else (rendered_mp4 if (rendered_mp4.exists() and data.get("use_rendered")) else src_mp4)
     if not frame_src or not frame_src.exists():
-        return jsonify({"error": "Vídeo de origem não encontrado."}), 404
+        return jsonify({"error": "Mídia de origem não encontrada."}), 404
     out_png = jdir / "thumb.png"
     try:
-        generate_thumbnail_png(
+        meta = generate_thumbnail_png(
             frame_src,
             out_png,
             time_s=float(data.get("time_s", 1.0)),
             title=str(data.get("title") or ""),
             badge=str(data.get("badge") or ""),
-            thumb_style=str(data.get("thumb_style") or "neon"),
+            sub=str(data.get("sub") or ""),
+            thumb_style=str(data.get("thumb_style") or "editorial_pill"),
             accent_hex=str(data.get("accent_color") or "#FACC15"),
             color_filter=str(data.get("color_filter") or "none"),
             color_grade=bool(data.get("color_grade", False)),
+            is_photo=use_photo,
         )
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
-    return jsonify({"ok": True, "thumb_url": f"/api/download/{job_id}/thumb?v={int(_time.time())}"})
+    return jsonify({
+        "ok": True,
+        "thumb_url": f"/api/download/{job_id}/thumb?v={int(_time.time() * 1000)}",
+        "face": (meta or {}).get("face"),
+        "style": (meta or {}).get("style"),
+    })
 
 
 @app.route("/api/download/<job_id>/thumb")

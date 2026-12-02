@@ -417,8 +417,8 @@ def emit_ass_graphic_fx(
         return
 
     if fx_kind in ("circle", "circle-open", "circle-ring", "hand-circle"):
-        bw = max(116, int((box_w * 1.24 + 56 * scale_f) * len_mult))
-        bh = max(56, int(box_h * 1.40 * min(1.16, len_mult)))
+        bw = max(112, int((box_w * 1.22 + 48 * scale_f) * len_mult))
+        bh = max(50, int(box_h * 1.22 * min(1.08, len_mult)))
         rx, ry = bw / 2.0, bh / 2.0
         # Fuller superellipse k=0.68 curves generously outside first/last letter corners
         k = 0.68

@@ -458,7 +458,8 @@
         if (reqLines === 2) {
           const wordsArr = Array.isArray(cap.words) ? cap.words : [];
           const capS = Number(cap.orig_s ?? cap.s ?? 0), capE = Number(cap.orig_e ?? cap.e ?? capS + 1);
-          const tSplit = Number(wordsArr[absOffset + mHi]?.orig_s != null ? wordsArr[absOffset + mHi].e : (wordsArr[absOffset + mHi]?.e ?? (capS + capE) * 0.5));
+          const tokSplit = wordsArr[absOffset + mHi];
+          const tSplit = Number(tokSplit?.orig_e ?? tokSplit?.e ?? (capS + capE) * 0.5);
           if (curTimeSec != null && curTimeSec > tSplit) {
             const partBM = new Set([...segMSet].filter((x) => x > mHi).map((x) => x - (mHi + 1)));
             if (!partBM.size && after.length) {

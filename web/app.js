@@ -30,7 +30,8 @@ let selectedLines = 3;
 let selectedRhythm = 'natural';
 let selectedResolution = '1080p';
 let selectedColorFilter = 'none';
-let selectedThumbStyle = 'neon';
+let selectedThumbStyle = 'editorial_pill';
+let thumbUsingCustomPhoto = false;
 let lastThumbUrl = '';
 let lastThumbJobId = '';
 let activePresetId = '';
@@ -341,6 +342,9 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
 
   if ($('gfxDirField')) $('gfxDirField').hidden = !(activeFx || '').startsWith('arrow-');
 
+  const isLivePlaying = ($('previewVideo') && !$('previewVideo').paused);
+  if (isLivePlaying && !previewExit) syncPlaybackWords();
+
   if (animate) {
     const inKind = $('animInSelect')?.value || PV.STYLE_DEFAULTS[selectedStyle]?.animIn || 'pop';
     const outKind = $('animOutSelect')?.value || 'fade-out';
@@ -360,7 +364,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
           { opacity: 1, transform: 'none' },
         ], { duration: Math.max(120, Math.round(dSec * 550)), delay: delayMs, fill: 'both', easing: 'cubic-bezier(.16,1,.3,1)' });
       });
-    } else {
+    } else if (!isLivePlaying) {
       [...ov.querySelectorAll('.row-wrap')].forEach((node, idx) => {
         PV.animateElementInOut(node, inKind, outKind, dSec, inten, false, idx * 35);
       });
@@ -426,7 +430,7 @@ function syncPlaybackWords() {
     const wi = Number(n.dataset.widx);
     const w = activeCap.words[wi];
     const ws = w ? Number(w.orig_s ?? w.s ?? activeCap.orig_s ?? activeCap.s ?? 0) : Number(activeCap.orig_s ?? activeCap.s ?? 0);
-    if (t + 0.06 < ws) {
+    if (t + 0.01 < ws) {
       n.classList.add('is-word-pending');
       n.classList.remove('is-word-shown');
     } else {
@@ -1201,7 +1205,6 @@ function _pvTickLoop() {
         const mTmp = expectedHtml.match(/data-widx="(\d+)"/);
         if (mTmp && firstRendered != null && mTmp[1] !== firstRendered) {
           syncOverlay(true);
-          return;
         }
       }
       syncPlaybackWords();
@@ -2455,6 +2458,14 @@ function renderPresetsUI() {
   });
 }
 
+function togglePresetSaveForm(show) {
+  if ($('presetSaveForm')) $('presetSaveForm').hidden = !show;
+  if ($('openPresetSaveBtn')) $('openPresetSaveBtn').hidden = !!show;
+  if (show && $('presetNameInput')) {
+    $('presetNameInput').focus();
+  }
+}
+
 function handleSavePresetClick() {
   const inp = $('presetNameInput');
   const existing = loadSavedPresets();
@@ -2465,10 +2476,16 @@ function handleSavePresetClick() {
   activePresetId = preset.id;
   savePresetsList(next);
   if (inp) inp.value = '';
+  togglePresetSaveForm(false);
   renderPresetsUI();
   flash(`Estilo "${finalName}" salvo!`);
 }
 
+$('openPresetSaveBtn')?.addEventListener('click', () => togglePresetSaveForm(true));
+$('cancelPresetSaveBtn')?.addEventListener('click', () => {
+  if ($('presetNameInput')) $('presetNameInput').value = '';
+  togglePresetSaveForm(false);
+});
 $('savePresetBtn')?.addEventListener('click', handleSavePresetClick);
 $('presetNameInput')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); handleSavePresetClick(); } });
 
@@ -2522,6 +2539,80 @@ function getThumbPositionSeconds(pos, dur) {
   return Math.max(0.1, dur * 0.72);
 }
 
+function setThumbPhotoMode(active, labelText = '') {
+  thumbUsingCustomPhoto = !!active;
+  if ($('thumbVideoTimeBox')) $('thumbVideoTimeBox').hidden = !!active;
+  if ($('clearThumbPhotoBtn')) $('clearThumbPhotoBtn').hidden = !active;
+  if ($('thumbPhotoBadge')) {
+    $('thumbPhotoBadge').hidden = !active;
+    $('thumbPhotoBadge').textContent = labelText || '📸 Usando foto enviada (rosto e corpo enquadrados automaticamente).';
+  }
+}
+
+async function generateThumbnailNow() {
+  if (!currentJobId) return;
+  const btn = $('generateThumbBtn'), stEl = $('thumbStatusMsg');
+  if (btn) btn.disabled = true;
+  if (stEl) { stEl.hidden = false; stEl.textContent = '⏳ Gerando capa com ajuste automático de rosto…'; }
+  try {
+    const accent = $('customColorToggle')?.checked
+      ? ($('accentColor')?.value || '#FACC15')
+      : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
+    const res = await safeJson(await fetch('/api/thumbnail', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        job_id: currentJobId,
+        time_s: Number($('thumbTimeRange')?.value || 0.8),
+        title: $('thumbTitleInput')?.value || '',
+        badge: $('thumbBadgeInput')?.value || '',
+        sub: $('thumbSubInput')?.value || '',
+        thumb_style: selectedThumbStyle || 'editorial_pill',
+        accent_color: accent,
+        color_filter: selectedColorFilter || 'none',
+        color_grade: !!$('colorGradeToggle')?.checked,
+        use_rendered: false,
+        use_photo: thumbUsingCustomPhoto,
+      }),
+    }));
+    if (res.error || !res.thumb_url) throw new Error(res.error || 'Erro ao gerar capa.');
+    lastThumbUrl = res.thumb_url;
+    if ($('thumbPreviewImg')) $('thumbPreviewImg').src = lastThumbUrl;
+    if ($('thumbPreviewWrap')) $('thumbPreviewWrap').hidden = false;
+    if ($('shareThumbBtn')) $('shareThumbBtn').hidden = !(navigator.share || isMobileOrStandalonePWA());
+    const faceNote = res.face?.has_face ? ' (texto posicionado abaixo do rosto)' : '';
+    if (stEl) stEl.textContent = `✅ Capa pronta${faceNote}! Alterne entre os 3 modelos acima para comparar.`;
+  } catch (err) {
+    if (stEl) stEl.textContent = '❌ ' + (err?.message || 'Falha ao gerar capa.');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function suggestBestThumbnailFrameNow(autoRender = true) {
+  if (!currentJobId) return;
+  const sBtn = $('suggestThumbFrameBtn'), stEl = $('thumbStatusMsg');
+  if (sBtn) sBtn.disabled = true;
+  if (stEl) { stEl.hidden = false; stEl.textContent = '🔎 Procurando quadro com a melhor expressão (sorriso/foco)…'; }
+  try {
+    const res = await safeJson(await fetch('/api/thumbnail/suggest', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ job_id: currentJobId }),
+    }));
+    if (res.error) throw new Error(res.error);
+    setThumbPhotoMode(false);
+    const ts = Number(res.best_time_s ?? 0.8);
+    if ($('thumbTimeRange')) $('thumbTimeRange').value = ts.toFixed(1);
+    if ($('thumbTimeLabel')) $('thumbTimeLabel').textContent = ts.toFixed(1) + 's';
+    $('thumbTimeBtns')?.querySelectorAll('.thumb-time-btn').forEach((b) => b.classList.remove('is-active'));
+    if (stEl) stEl.textContent = `😊 Quadro ${ts.toFixed(1)}s selecionado: ${res.reason || 'melhor expressão.'}`;
+    if (autoRender) await generateThumbnailNow();
+  } catch (err) {
+    if (stEl) stEl.textContent = '⚠️ ' + (err?.message || 'Não foi possível analisar os quadros.');
+  } finally {
+    if (sBtn) sBtn.disabled = false;
+  }
+}
+
 function seedThumbBuilderFromJob(st) {
   const dur = Math.max(0.5, Number(st?.stats?.duration || $('previewVideo')?.duration || 10));
   const range = $('thumbTimeRange');
@@ -2535,28 +2626,59 @@ function seedThumbBuilderFromJob(st) {
   $('thumbTimeBtns')?.querySelectorAll('.thumb-time-btn').forEach((b) => {
     b.classList.toggle('is-active', b.dataset.thumbPos === 'start');
   });
+  setThumbPhotoMode(false);
   if (lastThumbJobId !== (currentJobId || '')) {
     const firstLine = (currentCaptions.find((c) => !c.cut)?.text || st?.transcript || '').trim();
-    const hook = firstLine.split(/\s+/).filter(Boolean).slice(0, 6).join(' ').toUpperCase();
+    const hook = firstLine.split(/\s+/).filter(Boolean).slice(0, 5).join(' ').toUpperCase();
     if ($('thumbTitleInput')) $('thumbTitleInput').value = hook;
-    if ($('thumbBadgeInput') && !$('thumbBadgeInput').value.trim()) $('thumbBadgeInput').value = 'ASSISTA ATÉ O FIM';
+    if ($('thumbBadgeInput') && !$('thumbBadgeInput').value.trim()) $('thumbBadgeInput').value = 'DICAS DE HOJE';
+    if ($('thumbSubInput') && !$('thumbSubInput').value.trim()) $('thumbSubInput').value = 'ASSISTA ATÉ O FIM';
     lastThumbJobId = currentJobId || '';
+    suggestBestThumbnailFrameNow(false);
   }
   lastThumbUrl = '';
   if ($('thumbPreviewWrap')) $('thumbPreviewWrap').hidden = true;
   if ($('thumbStatusMsg')) $('thumbStatusMsg').hidden = true;
 }
 
-$('thumbStyleGrid')?.querySelectorAll('.thumb-style-chip').forEach((btn) => {
+$('thumbStyleGrid')?.querySelectorAll('.thumb-model-card').forEach((btn) => {
   btn.addEventListener('click', () => {
-    $('thumbStyleGrid').querySelectorAll('.thumb-style-chip').forEach((b) => b.classList.remove('is-active'));
+    $('thumbStyleGrid').querySelectorAll('.thumb-model-card').forEach((b) => b.classList.remove('is-active'));
     btn.classList.add('is-active');
-    selectedThumbStyle = btn.dataset.thumbStyle || 'neon';
+    selectedThumbStyle = btn.dataset.thumbStyle || 'editorial_pill';
+    if (currentJobId) generateThumbnailNow();
   });
+});
+
+$('suggestThumbFrameBtn')?.addEventListener('click', () => suggestBestThumbnailFrameNow(true));
+$('thumbPhotoBtn')?.addEventListener('click', () => $('thumbPhotoInput')?.click());
+$('clearThumbPhotoBtn')?.addEventListener('click', () => {
+  setThumbPhotoMode(false);
+  if (currentJobId) generateThumbnailNow();
+});
+$('thumbPhotoInput')?.addEventListener('change', async (e) => {
+  const f = e.target?.files?.[0];
+  if (!f || !currentJobId) return;
+  const stEl = $('thumbStatusMsg');
+  if (stEl) { stEl.hidden = false; stEl.textContent = '📸 Enviando foto e analisando rosto…'; }
+  try {
+    const fd = new FormData();
+    fd.append('job_id', currentJobId);
+    fd.append('file', f);
+    const res = await safeJson(await fetch('/api/thumbnail/photo', { method: 'POST', body: fd }));
+    if (res.error || !res.ok) throw new Error(res.error || 'Falha ao enviar foto.');
+    setThumbPhotoMode(true, `📸 Foto "${f.name}" ativa (rosto/corpo enquadrados automaticamente).`);
+    await generateThumbnailNow();
+  } catch (err) {
+    if (stEl) stEl.textContent = '❌ ' + (err?.message || 'Erro no envio da foto.');
+  } finally {
+    e.target.value = '';
+  }
 });
 
 $('thumbTimeBtns')?.querySelectorAll('.thumb-time-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
+    setThumbPhotoMode(false);
     const range = $('thumbTimeRange');
     const dur = Math.max(0.5, Number(range?.dataset?.dur || range?.max || 10));
     const sec = getThumbPositionSeconds(btn.dataset.thumbPos || 'start', dur);
@@ -2571,41 +2693,7 @@ $('thumbTimeRange')?.addEventListener('input', () => {
   $('thumbTimeBtns')?.querySelectorAll('.thumb-time-btn').forEach((b) => b.classList.remove('is-active'));
 });
 
-$('generateThumbBtn')?.addEventListener('click', async () => {
-  if (!currentJobId) return;
-  const btn = $('generateThumbBtn'), stEl = $('thumbStatusMsg');
-  if (btn) btn.disabled = true;
-  if (stEl) { stEl.hidden = false; stEl.textContent = '⏳ Gerando capa automática…'; }
-  try {
-    const accent = $('customColorToggle')?.checked
-      ? ($('accentColor')?.value || '#FACC15')
-      : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
-    const res = await safeJson(await fetch('/api/thumbnail', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        job_id: currentJobId,
-        time_s: Number($('thumbTimeRange')?.value || 0.8),
-        title: $('thumbTitleInput')?.value || '',
-        badge: $('thumbBadgeInput')?.value || '',
-        thumb_style: selectedThumbStyle || 'neon',
-        accent_color: accent,
-        color_filter: selectedColorFilter || 'none',
-        color_grade: !!$('colorGradeToggle')?.checked,
-        use_rendered: false,
-      }),
-    }));
-    if (res.error || !res.thumb_url) throw new Error(res.error || 'Erro ao gerar capa.');
-    lastThumbUrl = res.thumb_url;
-    if ($('thumbPreviewImg')) $('thumbPreviewImg').src = lastThumbUrl;
-    if ($('thumbPreviewWrap')) $('thumbPreviewWrap').hidden = false;
-    if ($('shareThumbBtn')) $('shareThumbBtn').hidden = !(navigator.share || isMobileOrStandalonePWA());
-    if (stEl) stEl.textContent = '✅ Capa pronta! Você pode trocar o quadro ou texto e gerar outra.';
-  } catch (err) {
-    if (stEl) stEl.textContent = '❌ ' + (err?.message || 'Falha ao gerar capa.');
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-});
+$('generateThumbBtn')?.addEventListener('click', generateThumbnailNow);
 
 async function fetchThumbBlobFile() {
   if (!lastThumbUrl) throw new Error('Gere a capa primeiro.');

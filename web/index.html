@@ -222,9 +222,14 @@
             <small class="presets-hint">Salve seu estilo e use em 1 toque (inclusive no Automático)</small>
           </div>
           <div id="presetsList" class="presets-list"></div>
-          <div class="preset-save-row">
-            <input type="text" id="presetNameInput" class="preset-name-input" placeholder="Nome do seu estilo (ex: Reels Podcast)" maxlength="32">
-            <button type="button" id="savePresetBtn" class="secondary-btn preset-save-btn">＋ Salvar estilo</button>
+          <button type="button" id="openPresetSaveBtn" class="secondary-btn preset-open-btn">＋ Salvar este estilo atual</button>
+          <div id="presetSaveForm" class="preset-save-form" hidden>
+            <label for="presetNameInput" class="preset-form-label">Nome do novo estilo:</label>
+            <input type="text" id="presetNameInput" class="preset-name-input" placeholder="Ex: Reels Podcast" maxlength="32">
+            <div class="preset-form-actions">
+              <button type="button" id="savePresetBtn" class="primary-btn preset-save-btn">✓ Salvar Estilo</button>
+              <button type="button" id="cancelPresetSaveBtn" class="secondary-btn preset-cancel-btn">Cancelar</button>
+            </div>
           </div>
         </div>
 
@@ -232,7 +237,7 @@
           <button type="button" class="cat-tab is-active" data-cat="traditional">🏛️ Clássicos</button>
           <button type="button" class="cat-tab" data-cat="dynamic">⚡ Modernos</button>
           <button type="button" class="cat-tab" data-cat="highlight">✨ Destaques</button>
-          <button type="button" class="cat-tab" data-cat="minimal_cursive">🪶 Cursivos</button>
+          <button type="button" class="cat-tab" data-cat="minimal_cursive"><svg class="tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg> Cursivos</button>
         </div>
 
         <div class="style-grid" id="styleGrid">
@@ -699,28 +704,46 @@
         <a id="downloadSrt" class="secondary-btn download-btn" href="#" download>📄 Baixar Legendas (.srt)</a>
         <div class="thumb-builder-box" id="thumbBuilderBox">
           <div class="thumb-head">
-            <strong>🖼️ Capa / Thumbnail Automática (Reels &amp; Shorts)</strong>
-            <small>Escolha o quadro e gere uma capa pronta para postar</small>
+            <strong>🖼️ Capa Automática (Reels &amp; Shorts)</strong>
+            <small>Detecta rosto e posição para nunca cobrir você</small>
           </div>
           <div class="thumb-field">
-            <label for="thumbTitleInput">Título da capa</label>
-            <input type="text" id="thumbTitleInput" class="thumb-input" placeholder="Ex: ISSO MUDA TUDO NO SEU VÍDEO" maxlength="70">
-          </div>
-          <div class="thumb-row-2">
-            <div class="thumb-field">
-              <label for="thumbBadgeInput">Selo / Etiqueta</label>
-              <input type="text" id="thumbBadgeInput" class="thumb-input" placeholder="Ex: ASSISTA ATÉ O FIM" maxlength="28">
+            <label>Escolha o modelo da capa (prévia ao vivo):</label>
+            <div class="thumb-model-grid" id="thumbStyleGrid">
+              <button type="button" class="thumb-model-card is-active" data-thumb-style="editorial_pill">
+                <div class="tm-mini tm-m1">
+                  <span class="tm-m1-big">DESTAQUE</span>
+                  <span class="tm-m1-pill">no tema?</span>
+                </div>
+                <small>Modelo 1 · Faixa</small>
+              </button>
+              <button type="button" class="thumb-model-card" data-thumb-style="sticker_stack">
+                <div class="tm-mini tm-m2">
+                  <span class="tm-m2-top">dica rápida</span>
+                  <span class="tm-m2-mid">texto <b>chave</b></span>
+                  <span class="tm-m2-bot">no seu perfil</span>
+                </div>
+                <small>Modelo 2 · Sticker</small>
+              </button>
+              <button type="button" class="thumb-model-card" data-thumb-style="studio_gold">
+                <div class="tm-mini tm-m3">
+                  <span class="tm-m3-eye">DICAS DE HOJE</span>
+                  <span class="tm-m3-rule"></span>
+                  <span class="tm-m3-white">MELHORE</span>
+                  <span class="tm-m3-gold">VÍDEOS</span>
+                </div>
+                <small>Modelo 3 · Estúdio</small>
+              </button>
             </div>
-            <div class="thumb-field">
-              <label>Estilo visual</label>
-              <div class="thumb-style-grid" id="thumbStyleGrid">
-                <button type="button" class="thumb-style-chip active" data-thumb-style="neon">Neon</button>
-                <button type="button" class="thumb-style-chip" data-thumb-style="editorial">Editorial</button>
-                <button type="button" class="thumb-style-chip" data-thumb-style="impact">Impacto</button>
-              </div>
-            </div>
           </div>
-          <div class="thumb-time-row">
+          <div class="thumb-source-row">
+            <button type="button" id="suggestThumbFrameBtn" class="secondary-btn thumb-src-btn">😊 Melhor Expressão</button>
+            <button type="button" id="thumbPhotoBtn" class="secondary-btn thumb-src-btn">📸 Foto da Galeria</button>
+            <button type="button" id="clearThumbPhotoBtn" class="secondary-btn thumb-src-btn" hidden>↺ Usar Vídeo</button>
+            <input type="file" id="thumbPhotoInput" accept="image/*" hidden>
+          </div>
+          <p id="thumbPhotoBadge" class="thumb-photo-badge" hidden></p>
+          <div id="thumbVideoTimeBox" class="thumb-time-row">
             <div class="thumb-time-head">
               <span>Quadro do vídeo: <strong id="thumbTimeLabel">0.8s</strong></span>
               <div class="thumb-time-pills" id="thumbTimeBtns">
@@ -730,6 +753,20 @@
               </div>
             </div>
             <input type="range" id="thumbTimeRange" min="0.1" max="15" step="0.1" value="0.8">
+          </div>
+          <div class="thumb-field">
+            <label for="thumbTitleInput">Título principal da capa</label>
+            <input type="text" id="thumbTitleInput" class="thumb-input" placeholder="Ex: MELHORE SEUS VÍDEOS" maxlength="70">
+          </div>
+          <div class="thumb-row-2">
+            <div class="thumb-field">
+              <label for="thumbBadgeInput">Faixa / Etiqueta</label>
+              <input type="text" id="thumbBadgeInput" class="thumb-input" placeholder="Ex: DICAS DE EDIÇÃO" maxlength="28">
+            </div>
+            <div class="thumb-field">
+              <label for="thumbSubInput">Complemento (opcional)</label>
+              <input type="text" id="thumbSubInput" class="thumb-input" placeholder="Ex: COM O EU EDITO" maxlength="32">
+            </div>
           </div>
           <button type="button" id="generateThumbBtn" class="primary-btn thumb-gen-btn">✨ Gerar Capa Automática</button>
           <p id="thumbStatusMsg" class="thumb-status" hidden></p>
