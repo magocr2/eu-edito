@@ -272,6 +272,10 @@
           </button>
 
           <!-- Dinâmicas -->
+          <button type="button" class="style-pill" data-cat="dynamic" data-style="editorial-motion" hidden>
+            <span class="mini-sample"><small style="font-family:'MontserratLight',sans-serif;font-weight:300">se torne</small> <b style="font-family:'MontserratExtraBold',sans-serif;color:#fff">mais valioso</b></span>
+            <strong>Editorial Dinâmico</strong><small class="pill-sub">Segue rosto + Preto/Branco</small>
+          </button>
           <button type="button" class="style-pill" data-cat="dynamic" data-style="big-word" hidden>
             <span class="mini-sample"><small>muda</small> <b style="font-size:14px;color:#facc15">TUDO</b></span>
             <strong>Big Word</strong><small class="pill-sub">Palavra gigante</small>
@@ -473,6 +477,7 @@
               <label class="field"><span>Animação Entrada</span>
                 <select id="animInSelect">
                   <option value="">Padrão do modelo</option>
+                  <option value="blur-fade">Blur Editorial</option>
                   <option value="fade-in">Fade In</option><option value="scale-in">Scale In</option>
                   <option value="slide-up">Slide Up</option><option value="slide-down">Slide Down</option>
                   <option value="slide-left">Slide Left</option><option value="slide-right">Slide Right</option>
@@ -582,6 +587,7 @@
               <button type="button" class="style-pill" data-gcat="circles" data-fx="brackets" hidden><span class="mini-sample"><b style="color:#38bdf8">[ texto ]</b></span><strong>Colchetes</strong></button>
 
               <!-- À Mão & Destaque -->
+              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="contrast-flash" hidden><span class="mini-sample"><b class="ms-contrast">Preto/Branco</b></span><strong>Tela P&amp;B Contraste</strong></button>
               <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-circle" hidden><span class="mini-sample"><b class="ms-hand-c">À mão</b></span><strong>Círculo à Mão</strong></button>
               <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-underline" hidden><span class="mini-sample"><b class="ms-hand-u">Caneta</b></span><strong>Caneta Fina</strong></button>
               <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-mark" hidden><span class="mini-sample"><b class="ms-hand-m">Grifo</b></span><strong>Marca-Texto</strong></button>
@@ -702,82 +708,6 @@
         <a id="downloadMp4" class="primary-btn download-btn" href="#" download>⬇ Baixar Vídeo (.mp4)</a>
         <button type="button" id="shareBtn" class="secondary-btn download-btn" hidden>📤 Salvar na Galeria / Compartilhar</button>
         <a id="downloadSrt" class="secondary-btn download-btn" href="#" download>📄 Baixar Legendas (.srt)</a>
-        <div class="thumb-builder-box" id="thumbBuilderBox">
-          <div class="thumb-head">
-            <strong>🖼️ Capa Automática (Reels &amp; Shorts)</strong>
-            <small>Detecta rosto e posição para nunca cobrir você</small>
-          </div>
-          <div class="thumb-field">
-            <label>Escolha o modelo da capa (prévia ao vivo):</label>
-            <div class="thumb-model-grid" id="thumbStyleGrid">
-              <button type="button" class="thumb-model-card is-active" data-thumb-style="editorial_pill">
-                <div class="tm-mini tm-m1">
-                  <span class="tm-m1-big">DESTAQUE</span>
-                  <span class="tm-m1-pill">no tema?</span>
-                </div>
-                <small>Modelo 1 · Faixa</small>
-              </button>
-              <button type="button" class="thumb-model-card" data-thumb-style="sticker_stack">
-                <div class="tm-mini tm-m2">
-                  <span class="tm-m2-top">dica rápida</span>
-                  <span class="tm-m2-mid">texto <b>chave</b></span>
-                  <span class="tm-m2-bot">no seu perfil</span>
-                </div>
-                <small>Modelo 2 · Sticker</small>
-              </button>
-              <button type="button" class="thumb-model-card" data-thumb-style="studio_gold">
-                <div class="tm-mini tm-m3">
-                  <span class="tm-m3-eye">DICAS DE HOJE</span>
-                  <span class="tm-m3-rule"></span>
-                  <span class="tm-m3-white">MELHORE</span>
-                  <span class="tm-m3-gold">VÍDEOS</span>
-                </div>
-                <small>Modelo 3 · Estúdio</small>
-              </button>
-            </div>
-          </div>
-          <div class="thumb-source-row">
-            <button type="button" id="suggestThumbFrameBtn" class="secondary-btn thumb-src-btn">😊 Melhor Expressão</button>
-            <button type="button" id="thumbPhotoBtn" class="secondary-btn thumb-src-btn">📸 Foto da Galeria</button>
-            <button type="button" id="clearThumbPhotoBtn" class="secondary-btn thumb-src-btn" hidden>↺ Usar Vídeo</button>
-            <input type="file" id="thumbPhotoInput" accept="image/*" hidden>
-          </div>
-          <p id="thumbPhotoBadge" class="thumb-photo-badge" hidden></p>
-          <div id="thumbVideoTimeBox" class="thumb-time-row">
-            <div class="thumb-time-head">
-              <span>Quadro do vídeo: <strong id="thumbTimeLabel">0.8s</strong></span>
-              <div class="thumb-time-pills" id="thumbTimeBtns">
-                <button type="button" class="thumb-time-btn active" data-thumb-pos="start">Início</button>
-                <button type="button" class="thumb-time-btn" data-thumb-pos="mid">Meio</button>
-                <button type="button" class="thumb-time-btn" data-thumb-pos="end">Destaque</button>
-              </div>
-            </div>
-            <input type="range" id="thumbTimeRange" min="0.1" max="15" step="0.1" value="0.8">
-          </div>
-          <div class="thumb-field">
-            <label for="thumbTitleInput">Título principal da capa</label>
-            <input type="text" id="thumbTitleInput" class="thumb-input" placeholder="Ex: MELHORE SEUS VÍDEOS" maxlength="70">
-          </div>
-          <div class="thumb-row-2">
-            <div class="thumb-field">
-              <label for="thumbBadgeInput">Faixa / Etiqueta</label>
-              <input type="text" id="thumbBadgeInput" class="thumb-input" placeholder="Ex: DICAS DE EDIÇÃO" maxlength="28">
-            </div>
-            <div class="thumb-field">
-              <label for="thumbSubInput">Complemento (opcional)</label>
-              <input type="text" id="thumbSubInput" class="thumb-input" placeholder="Ex: COM O EU EDITO" maxlength="32">
-            </div>
-          </div>
-          <button type="button" id="generateThumbBtn" class="primary-btn thumb-gen-btn">✨ Gerar Capa Automática</button>
-          <p id="thumbStatusMsg" class="thumb-status" hidden></p>
-          <div id="thumbPreviewWrap" class="thumb-preview-wrap" hidden>
-            <img id="thumbPreviewImg" alt="Prévia da capa gerada">
-            <div class="thumb-actions-row">
-              <button type="button" id="downloadThumbBtn" class="secondary-btn">📥 Baixar Capa (.png)</button>
-              <button type="button" id="shareThumbBtn" class="secondary-btn" hidden>📲 Enviar / Salvar na Galeria</button>
-            </div>
-          </div>
-        </div>
         <button type="button" id="newVideoBtn" class="secondary-btn download-btn">🔄 Editar outro vídeo</button>
         <details class="transcript-box"><summary>Ver transcrição completa</summary><p id="transcriptText"></p></details>
       </section>

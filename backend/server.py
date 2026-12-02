@@ -19,6 +19,7 @@ from processor import (
     compute_keep_ranges,
     concat_videos,
     detect_hardware,
+    find_ffmpeg,
     generate_ass,
     generate_srt,
     pick_impact_moments,
@@ -26,10 +27,9 @@ from processor import (
     render_video,
     resolve_export_size,
     sync_edited_captions,
-    generate_thumbnail_png,
-    suggest_best_thumbnail_frame,
     transcribe_video,
 )
+from face_tracker import compute_dynamic_caption_layout, extract_face_timeline, pick_contrast_cut_indices
 from storage import BROLLS_DIR, CARDS_DIR, STORAGE_ROOT, cleanup_stale_jobs
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -234,14 +234,30 @@ def _run_transcribe_pipeline(job_id, opts):
         groq_key = os.environ.get("GROQ_API_KEY", "").strip()
         accel_label = "Groq Whisper large-v3-turbo (nuvem ☁️)" if groq_key else HW_PROFILE["accel_label"]
         _set_job(job_id, status="transcribing", progress=45, message=f"Transcrevendo fala ({accel_label})…")
-        words, dur = transcribe_video(src_path, HW_PROFILE, language=opts.get("language", "pt"))
+        from concurrent.futures import ThreadPoolExecutor
+
+        ffmpeg_exe, _ = find_ffmpeg()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fut_tx = pool.submit(transcribe_video, src_path, HW_PROFILE, opts.get("language", "pt"))
+            fut_face = pool.submit(extract_face_timeline, src_path, ffmpeg_exe, info.get("duration"))
+            words, dur = fut_tx.result()
+            try:
+                face_timeline = fut_face.result(timeout=20)
+            except Exception:
+                face_timeline = []
         duration = dur or info.get("duration") or 0.0
 
-        _set_job(job_id, status="cutting", progress=85, message="Preparando decupagem e legendas para revisão…")
+        _set_job(job_id, status="cutting", progress=85, message="Preparando decupagem e rastreamento facial…")
         cuts_on = bool(opts.get("cuts", True))
         rhythm = opts.get("rhythm", "natural")
         keep_ranges = compute_keep_ranges(words, duration, cuts_enabled=cuts_on, rhythm=rhythm)
         captions = build_captions(words, keep_ranges, max_chars=int(opts.get("max_chars", 26)))
+        is_portrait = int(info.get("height") or 1920) >= int(info.get("width") or 1080)
+        captions = compute_dynamic_caption_layout(captions, face_timeline, is_portrait=is_portrait)
+        contrast_idxs = pick_contrast_cut_indices(captions)
+        for ci, cap in enumerate(captions):
+            if ci in contrast_idxs:
+                cap["auto_contrast_cut"] = True
 
         _set_job(
             job_id,
@@ -251,6 +267,7 @@ def _run_transcribe_pipeline(job_id, opts):
             info=info,
             duration=duration,
             keep_ranges=keep_ranges,
+            face_timeline=face_timeline,
             captions=captions,
             transcript=" ".join(w["w"] for w in words),
         )
@@ -273,6 +290,16 @@ def _run_render_pipeline(job_id, opts):
             captions = sync_edited_captions(raw_captions)
         else:
             captions = j.get("captions") or []
+        if opts.get("style") == "editorial-motion" or any(c.get("style_id") == "editorial-motion" for c in captions):
+            ft = j.get("face_timeline") or []
+            if not ft:
+                try:
+                    ffmpeg_exe, _ = find_ffmpeg()
+                    ft = extract_face_timeline(src_path, ffmpeg_exe, duration)
+                except Exception:
+                    ft = []
+            is_portrait = int(info.get("height") or 1920) >= int(info.get("width") or 1080)
+            captions = compute_dynamic_caption_layout(captions, ft, is_portrait=is_portrait)
         impacts = pick_impact_moments(captions)
 
         ass_path = jdir / "captions.ass"
@@ -538,106 +565,6 @@ def api_download_video(job_id):
     return resp
 
 
-@app.route("/api/thumbnail/suggest", methods=["POST"])
-def api_thumbnail_suggest():
-    data = request.get_json(silent=True) or {}
-    job_id = secure_filename(str(data.get("job_id") or ""))
-    j = _get_job(job_id) if job_id else None
-    if not j:
-        return jsonify({"error": "Job não encontrado."}), 404
-    src_mp4 = Path(j["src_path"]) if j.get("src_path") else None
-    if not src_mp4 or not src_mp4.exists():
-        return jsonify({"error": "Vídeo de origem não encontrado."}), 404
-    try:
-        res = suggest_best_thumbnail_frame(src_mp4)
-        return jsonify({"ok": True, **res})
-    except Exception as exc:
-        return jsonify({"error": str(exc)}), 500
-
-
-@app.route("/api/thumbnail/photo", methods=["POST"])
-def api_thumbnail_photo():
-    job_id = secure_filename(str(request.form.get("job_id") or ""))
-    j = _get_job(job_id) if job_id else None
-    if not j:
-        return jsonify({"error": "Job não encontrado."}), 404
-    f = request.files.get("file") or request.files.get("photo")
-    if not f or not f.filename:
-        return jsonify({"error": "Nenhuma imagem enviada."}), 400
-    jdir = JOBS_DIR / job_id
-    jdir.mkdir(parents=True, exist_ok=True)
-    ext = Path(secure_filename(f.filename)).suffix.lower()
-    if ext not in (".jpg", ".jpeg", ".png", ".webp"):
-        ext = ".jpg"
-    photo_path = jdir / f"thumb_photo{ext}"
-    f.save(str(photo_path))
-    try:
-        from PIL import Image, ImageOps
-        with Image.open(photo_path) as im:
-            im = ImageOps.exif_transpose(im).convert("RGB")
-            norm_path = jdir / "thumb_photo.jpg"
-            im.save(str(norm_path), "JPEG", quality=94)
-        if photo_path != norm_path:
-            photo_path.unlink(missing_ok=True)
-        j["thumb_photo_path"] = str(norm_path)
-        if job_id in JOBS:
-            JOBS[job_id]["thumb_photo_path"] = str(norm_path)
-        return jsonify({"ok": True, "has_photo": True})
-    except Exception:
-        photo_path.unlink(missing_ok=True)
-        return jsonify({"error": "Arquivo de imagem inválido."}), 400
-
-
-@app.route("/api/thumbnail", methods=["POST"])
-def api_thumbnail():
-    import time as _time
-    data = request.get_json(silent=True) or {}
-    job_id = secure_filename(str(data.get("job_id") or ""))
-    j = _get_job(job_id) if job_id else None
-    if not j:
-        return jsonify({"error": "Job não encontrado."}), 404
-    jdir = JOBS_DIR / job_id
-    rendered_mp4 = jdir / "eu_edito_pronto.mp4"
-    src_mp4 = Path(j["src_path"]) if j.get("src_path") else None
-    custom_photo = Path(j["thumb_photo_path"]) if j.get("thumb_photo_path") else (jdir / "thumb_photo.jpg")
-    use_photo = bool(data.get("use_photo")) and custom_photo.exists()
-    frame_src = custom_photo if use_photo else (rendered_mp4 if (rendered_mp4.exists() and data.get("use_rendered")) else src_mp4)
-    if not frame_src or not frame_src.exists():
-        return jsonify({"error": "Mídia de origem não encontrada."}), 404
-    out_png = jdir / "thumb.png"
-    try:
-        meta = generate_thumbnail_png(
-            frame_src,
-            out_png,
-            time_s=float(data.get("time_s", 1.0)),
-            title=str(data.get("title") or ""),
-            badge=str(data.get("badge") or ""),
-            sub=str(data.get("sub") or ""),
-            thumb_style=str(data.get("thumb_style") or "editorial_pill"),
-            accent_hex=str(data.get("accent_color") or "#FACC15"),
-            color_filter=str(data.get("color_filter") or "none"),
-            color_grade=bool(data.get("color_grade", False)),
-            is_photo=use_photo,
-        )
-    except Exception as exc:
-        return jsonify({"error": str(exc)}), 500
-    return jsonify({
-        "ok": True,
-        "thumb_url": f"/api/download/{job_id}/thumb?v={int(_time.time() * 1000)}",
-        "face": (meta or {}).get("face"),
-        "style": (meta or {}).get("style"),
-    })
-
-
-@app.route("/api/download/<job_id>/thumb")
-def api_download_thumb(job_id):
-    p = JOBS_DIR / secure_filename(job_id) / "thumb.png"
-    if not p.exists():
-        return jsonify({"error": "Capa ainda não foi gerada."}), 404
-    as_att = request.args.get("dl") == "1"
-    return send_file(str(p), mimetype="image/png", as_attachment=as_att, download_name=f"eu-edito-capa-{job_id}.png")
-
-
 @app.route("/api/download/<job_id>/srt")
 def api_download_srt(job_id):
     p = JOBS_DIR / job_id / "captions.srt"
@@ -650,6 +577,7 @@ if __name__ == "__main__":
     from waitress import create_server
 
     port = int(os.environ.get("PORT", "8090"))
-    print(f"Eu Edito Studio Server listening on 0.0.0.0:{port} ({HW_PROFILE['accel_label']})")
-    srv = create_server(app, host="0.0.0.0", port=port, threads=8)
+    w_threads = max(8, min(24, int(os.cpu_count() or 2) * 3))
+    print(f"Eu Edito Studio Server listening on 0.0.0.0:{port} ({HW_PROFILE['accel_label']} · {w_threads} http threads)")
+    srv = create_server(app, host="0.0.0.0", port=port, threads=w_threads, channel_timeout=180, max_request_body_size=650 * 1024 * 1024)
     srv.run()

@@ -15,6 +15,7 @@
     'editorial-serif': '<small>deixar cada vídeo</small><strong>PERFEITO</strong><small>acima do rosto</small>',
     'layered-type': '<small>a maioria</small><strong>COMPARAM</strong><small>apenas o preço</small>',
     'pink-highlight': '<small>mas a</small><strong>verdade</strong><small>não é essa</small>',
+    'editorial-motion': '<small>Primeiro se torne</small><strong>mais valioso.</strong>',
     'clean-dynamic': '<small>explicação clara e</small><strong>direta</strong><small>na tela</small>',
     'clean-12': '<small>ritmo</small><strong>EM MOVIMENTO</strong>',
     'clean-13': '<small>deslize</small><strong>POR CURIOSIDADE</strong>',
@@ -45,6 +46,7 @@
     'editorial-serif': { fx: 'underline', animIn: 'reveal', accent: '#FFFFFF', posY: 24, upper: true },
     'layered-type': { fx: 'none', animIn: 'stagger', accent: '#FFD66C', posY: 54, upper: true },
     'pink-highlight': { fx: 'pill', animIn: 'slide-right', accent: '#F472B6', posY: 72, upper: false },
+    'editorial-motion': { fx: 'none', animIn: 'blur-fade', accent: '#FFFFFF', posY: 56, upper: false, faceTrack: true, autoContrastCut: true },
     'clean-dynamic': { fx: 'none', animIn: 'fade-in', accent: '#22C55E', posY: 74, upper: false },
     'clean-12': { fx: 'none', animIn: 'pop', accent: '#FFFFFF', posY: 74, upper: true },
     'clean-13': { fx: 'none', animIn: 'slide-left', accent: '#FFFFFF', posY: 74, upper: true },
@@ -188,6 +190,7 @@
       { opacity: 1, transform: 'scale(1) translateY(0px)' },
     ];
     if (k === 'reveal') return [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.25, transform: 'translateX(-6px)' }, { clipPath: 'inset(0 0% 0 0)', opacity: 1, transform: 'translateX(0)' }];
+    if (k === 'blur-fade') return [{ opacity: 0, filter: 'blur(4px)', transform: 'scale(0.96)' }, { opacity: 1, filter: 'blur(0)', transform: 'scale(1)' }];
     if (k === 'draw') return [{ opacity: 0.15, filter: 'blur(3px)', transform: 'scale(0.96)' }, { opacity: 1, filter: 'blur(0)', transform: 'scale(1)' }];
     if (k === 'stagger') return [
       { opacity: 0, transform: `translateY(${Math.round(px * 0.55)}px) scale(0.92)` },
@@ -253,7 +256,7 @@
   }
 
   function injectGraphicEffect(mainNode, fxKind, gfxCfg, fallbackAccent) {
-    if (!mainNode || !fxKind || fxKind === 'none') return;
+    if (!mainNode || !fxKind || fxKind === 'none' || fxKind === 'contrast-flash') return;
     const cfg = gfxCfg || {};
     const col = cfg.color || fallbackAccent || '#FACC15';
     const thick = Math.max(1.0, Math.min(6, Number(cfg.thickness) || 2.0));
