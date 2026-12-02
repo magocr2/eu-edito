@@ -43,20 +43,45 @@ def cleanup_temp_dir(path: Path) -> None:
         pass
 
 
-def cleanup_stale_jobs(max_age_hours: int = 48) -> int:
-    """Prune temporary job folders older than max_age_hours."""
-    cutoff = time.time() - max(1, max_age_hours) * 3600
-    removed = 0
+def cleanup_stale_jobs(max_age_hours: float = 4.0) -> list[str]:
+    """Prune temporary job folders & old uploaded media older than max_age_hours while skipping active jobs."""
+    cutoff = time.time() - max(0.25, float(max_age_hours)) * 3600.0
+    active_cutoff = time.time() - 2.0 * 3600.0
+    removed_ids: list[str] = []
     try:
         for item in STORAGE_ROOT.iterdir():
-            if not item.is_dir() or item.name.startswith("_"):
+            if item.name.startswith("_"):
+                if item.is_dir():
+                    try:
+                        for sub in item.iterdir():
+                            if sub.is_file() and sub.stat().st_mtime < cutoff:
+                                sub.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+                continue
+            if not item.is_dir():
                 continue
             try:
-                if item.stat().st_mtime < cutoff:
+                latest_m = item.stat().st_mtime
+                for sub in item.iterdir():
+                    try:
+                        latest_m = max(latest_m, sub.stat().st_mtime)
+                    except Exception:
+                        pass
+                jfile = item / "job.json"
+                if jfile.exists():
+                    try:
+                        import json
+                        st = (json.loads(jfile.read_text(encoding="utf-8")).get("status") or "").lower()
+                        if st in ("queued", "probing", "transcribing", "cutting", "rendering") and latest_m >= active_cutoff:
+                            continue
+                    except Exception:
+                        pass
+                if latest_m < cutoff:
                     shutil.rmtree(item, ignore_errors=True)
-                    removed += 1
+                    removed_ids.append(item.name)
             except Exception:
                 pass
     except Exception:
         pass
-    return removed
+    return removed_ids

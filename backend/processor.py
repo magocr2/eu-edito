@@ -266,37 +266,95 @@ def concat_videos(take_paths, take_names, out_path, hw=None):
     return take_ranges
 
 
+_PT_WHISPER_PROMPT = (
+    "Transcrição fiel em português do Brasil, com pontuação natural, acentuação correta "
+    "(mês, você, não, então, é, está, também, vídeo, aplicativo, reais), números e termos de negócios."
+)
+
+_PT_WORD_FIXES = {
+    "voce": "você", "voces": "vocês", "nao": "não", "entao": "então", "tambem": "também",
+    "mes": "mês", "video": "vídeo", "videos": "vídeos", "ja": "já", "ate": "até",
+    "so": "só", "pra": "pra", "aplicativos": "aplicativos", "dinhero": "dinheiro",
+    "publico": "público", "numero": "número", "numeros": "números",
+}
+
+
+def _postprocess_transcript_words(words):
+    """Clean ASR punctuation splits, broken currency/percent tokens, and frequent PT-BR accent drops."""
+    if not words:
+        return []
+    cleaned = []
+    for raw in words:
+        txt = (raw.get("w") or "").strip()
+        if not txt:
+            continue
+        s_t = round(float(raw.get("s", 0.0)), 3)
+        e_t = round(max(s_t + 0.04, float(raw.get("e", s_t + 0.12))), 3)
+        # Merge standalone punctuation or '%' / hyphen tails into previous word keeping full span
+        if cleaned and (txt in {",", ".", "!", "?", ";", ":", "...", "%"} or (txt.startswith("-") and len(txt) <= 4)):
+            cleaned[-1]["w"] += txt
+            cleaned[-1]["e"] = max(cleaned[-1]["e"], e_t)
+            continue
+        if cleaned and cleaned[-1]["w"] in {"R$", "$", "R"} and (txt == "$" or re.match(r"^\d", txt)):
+            if cleaned[-1]["w"] == "R" and txt == "$":
+                cleaned[-1]["w"] = "R$"
+                cleaned[-1]["e"] = max(cleaned[-1]["e"], e_t)
+                continue
+            if cleaned[-1]["w"] in {"R$", "$"}:
+                cleaned[-1]["w"] += txt
+                cleaned[-1]["e"] = max(cleaned[-1]["e"], e_t)
+                continue
+        # Restore missing common PT accents without breaking capitalization or trailing punctuation
+        m_tok = re.match(r"^([^\w\u00c0-\u00ff]*)([\w\u00c0-\u00ff]+)([^\w\u00c0-\u00ff]*)$", txt)
+        if m_tok:
+            pre, core, suf = m_tok.groups()
+            repl = _PT_WORD_FIXES.get(core.lower())
+            if repl:
+                if core.isupper() and len(core) > 1:
+                    repl = repl.upper()
+                elif core[0].isupper():
+                    repl = repl[0].upper() + repl[1:]
+                txt = f"{pre}{repl}{suf}"
+        if not cleaned and txt and txt[0].islower() and txt[0].isalpha():
+            txt = txt[0].upper() + txt[1:]
+        elif cleaned and cleaned[-1]["w"].endswith((".", "!", "?")) and txt and txt[0].islower() and txt[0].isalpha():
+            txt = txt[0].upper() + txt[1:]
+        cleaned.append({"w": txt, "s": s_t, "e": e_t})
+    return cleaned
+
+
 def _transcribe_worker_subprocess(audio_input, model_name, device, compute_type, cpu_threads, beam, language):
     """Run Whisper in an isolated subprocess so OS reclaims 100% of C++ RAM on exit."""
     import sys
     code = (
         "import json, sys; from faster_whisper import WhisperModel; "
-        "a, m, d, ct, th, bm, lang = sys.argv[1:8]; "
+        "a, m, d, ct, th, bm, lang, prm = sys.argv[1:9]; "
         "kw = {'device': d, 'compute_type': ct}; "
         "\nif d == 'cpu': kw['cpu_threads'] = int(th)\n"
         "wm = WhisperModel(m, **kw); "
-        "segs, info = wm.transcribe(a, language=lang, beam_size=int(bm), temperature=0.0, no_speech_threshold=0.6, vad_filter=False, word_timestamps=True, "
-        "condition_on_previous_text=False, repetition_penalty=1.15, no_repeat_ngram_size=3); "
+        "segs, info = wm.transcribe(a, language=lang, beam_size=int(bm), temperature=0.0, initial_prompt=prm, no_speech_threshold=0.55, vad_filter=False, word_timestamps=True, "
+        "condition_on_previous_text=False, repetition_penalty=1.12, no_repeat_ngram_size=3); "
         "words = [{'w': (w.word or '').strip(), 's': round(float(w.start),3), 'e': round(float(w.end),3)} for s in segs for w in (s.words or []) if (w.word or '').strip()]; "
         "print(json.dumps({'words': words, 'duration': float(getattr(info, 'duration', 0.0) or 0.0)}, ensure_ascii=False))"
     )
     res = subprocess.run(
-        [sys.executable, "-c", code, str(audio_input), str(model_name), str(device), str(compute_type), str(cpu_threads), str(beam), str(language or "pt")],
+        [sys.executable, "-c", code, str(audio_input), str(model_name), str(device), str(compute_type), str(cpu_threads), str(beam), str(language or "pt"), _PT_WHISPER_PROMPT],
         capture_output=True, text=True, timeout=240
     )
     if res.returncode != 0:
         raise RuntimeError(f"Whisper subprocess failed ({res.returncode}): {(res.stderr or '')[-300:]}")
     data = json.loads((res.stdout or "{}").strip().splitlines()[-1])
-    return data.get("words", []), float(data.get("duration", 0.0))
+    return _postprocess_transcript_words(data.get("words", [])), float(data.get("duration", 0.0))
 
 
 def _transcribe_groq(audio_mp3_path, api_key, language="pt"):
-    """Call Groq Whisper large-v3-turbo API (free tier, ~1s, 0 MB local RAM) with word timestamps."""
+    """Call Groq Whisper large-v3-turbo API (free tier, ~1s, 0 MB local RAM) with PT-BR context prompt & word timestamps."""
     import mimetypes, urllib.request
     boundary = f"----EuEdito{uuid.uuid4().hex}"
     fields = [
         ("model", "whisper-large-v3-turbo"),
         ("language", language or "pt"),
+        ("prompt", _PT_WHISPER_PROMPT),
         ("response_format", "verbose_json"),
         ("temperature", "0"),
         ("timestamp_granularities[]", "word"),
@@ -329,17 +387,18 @@ def _transcribe_groq(audio_mp3_path, api_key, language="pt"):
         txt = (w.get("word") or "").strip()
         if txt:
             words.append({"w": txt, "s": round(float(w["start"]), 3), "e": round(float(w["end"]), 3)})
-    return words, float(res.get("duration") or 0.0)
+    return _postprocess_transcript_words(words), float(res.get("duration") or 0.0)
 
 
 def transcribe_video(video_path, hw, language="pt"):
     ffmpeg, _ = find_ffmpeg()
     groq_key = (os.environ.get("GROQ_API_KEY") or "").strip()
+    af_voice = "highpass=f=85,acompressor=threshold=-24dB:ratio=2:attack=10:release=120,loudnorm=I=-16:TP=-1.5"
     if groq_key:
         mp3_path = Path(video_path).with_suffix(".16k.mp3")
         try:
             subprocess.run(
-                [ffmpeg, "-y", "-i", str(video_path), "-vn", "-af", "highpass=f=80,loudnorm=I=-16:TP=-1.5", "-ac", "1", "-ar", "16000", "-b:a", "48k", str(mp3_path)],
+                [ffmpeg, "-y", "-i", str(video_path), "-vn", "-af", af_voice, "-ac", "1", "-ar", "16000", "-b:a", "64k", str(mp3_path)],
                 capture_output=True, timeout=120
             )
             if mp3_path.exists() and mp3_path.stat().st_size > 1000:
@@ -352,11 +411,11 @@ def transcribe_video(video_path, hw, language="pt"):
             except Exception:
                 pass
 
-    # Extract clean, volume-normalized 16kHz mono WAV so quiet phone speech is crystal clear
+    # Extract clean, voice-boosted 16kHz mono WAV so quiet phone speech is crystal clear
     wav_path = Path(video_path).with_suffix(".16k.wav")
     try:
         subprocess.run(
-            [ffmpeg, "-y", "-i", str(video_path), "-vn", "-af", "highpass=f=80,loudnorm=I=-16:TP=-1.5", "-ac", "1", "-ar", "16000", "-f", "wav", str(wav_path)],
+            [ffmpeg, "-y", "-i", str(video_path), "-vn", "-af", af_voice, "-ac", "1", "-ar", "16000", "-f", "wav", str(wav_path)],
             capture_output=True, timeout=120
         )
     except Exception:
@@ -377,11 +436,12 @@ def transcribe_video(video_path, hw, language="pt"):
             language=language or "pt",
             beam_size=beam,
             temperature=0.0,
-            no_speech_threshold=0.6,
+            initial_prompt=_PT_WHISPER_PROMPT,
+            no_speech_threshold=0.55,
             vad_filter=False,
             word_timestamps=True,
             condition_on_previous_text=False,
-            repetition_penalty=1.15,
+            repetition_penalty=1.12,
             no_repeat_ngram_size=3,
         )
         words = []
@@ -390,7 +450,7 @@ def transcribe_video(video_path, hw, language="pt"):
                 txt = (w.word or "").strip()
                 if txt:
                     words.append({"w": txt, "s": round(float(w.start), 3), "e": round(float(w.end), 3)})
-        return words, float(getattr(info, "duration", 0.0) or 0.0)
+        return _postprocess_transcript_words(words), float(getattr(info, "duration", 0.0) or 0.0)
     finally:
         try:
             wav_path.unlink(missing_ok=True)
@@ -1914,6 +1974,162 @@ def resolve_export_size(src_w, src_h, resolution="1080p"):
     return tw - (tw % 2), th - (th % 2)
 
 
+_CAMERA_FILTERS = {
+    "clean": ",eq=brightness=0.03:contrast=1.06:saturation=1.08,unsharp=3:3:0.25:3:3:0.0",
+    "cinema": ",eq=contrast=1.14:saturation=1.08:brightness=-0.015:gamma=0.96",
+    "warm": ",colorbalance=rs=0.055:gs=0.015:bs=-0.05,eq=contrast=1.05:saturation=1.14:brightness=0.02",
+}
+
+
+def generate_thumbnail_png(
+    video_path,
+    out_png,
+    time_s=1.0,
+    title="",
+    badge="",
+    thumb_style="neon",
+    accent_hex="#FACC15",
+    color_filter="none",
+    color_grade=False,
+):
+    """Extract a crisp video frame and compose a styled Reels/Shorts cover thumbnail using Pillow + bundled fonts."""
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+    ffmpeg, _ = find_ffmpeg()
+    info = probe_video(video_path)
+    dur = max(0.2, float(info.get("duration") or 1.0))
+    t_sec = max(0.0, min(max(0.0, dur - 0.1), float(time_s or 0.0)))
+    portrait = int(info.get("height") or 1920) >= int(info.get("width") or 1080)
+    tw, th = (1080, 1920) if portrait else (1920, 1080)
+    cf = (color_filter or "none").strip().lower()
+    cf_expr = _CAMERA_FILTERS.get(cf, "")
+    grade_expr = ",unsharp=5:5:0.45:3:3:0.0,eq=contrast=1.06:saturation=1.10" if color_grade else ""
+    vf = f"scale={tw}:{th}:force_original_aspect_ratio=increase:flags=lanczos,crop={tw}:{th}{cf_expr}{grade_expr}"
+
+    raw_frame = Path(out_png).with_suffix(".raw.png")
+    r = subprocess.run(
+        [ffmpeg, "-y", "-ss", f"{t_sec:.2f}", "-i", str(video_path), "-vf", vf, "-frames:v", "1", str(raw_frame)],
+        capture_output=True, text=True, timeout=30,
+    )
+    if r.returncode != 0 or not raw_frame.exists():
+        raise RuntimeError(f"Erro ao extrair quadro da capa: {(r.stderr or '')[-250:]}")
+
+    try:
+        img = Image.open(raw_frame).convert("RGBA")
+        w, h = img.size
+
+        # Soft editorial gradient vignette (bottom dark band for headline readability)
+        scrim = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        sdraw = ImageDraw.Draw(scrim)
+        bot_start = int(h * 0.48)
+        for y in range(bot_start, h):
+            ratio = (y - bot_start) / max(1, h - bot_start)
+            alpha = int(min(210, (ratio ** 1.4) * 205))
+            sdraw.line([(0, y), (w, y)], fill=(6, 10, 8, alpha))
+        top_end = int(h * 0.24)
+        for y in range(0, top_end):
+            ratio = 1.0 - (y / max(1, top_end))
+            sdraw.line([(0, y), (w, y)], fill=(6, 10, 8, int(ratio * 135)))
+        img = Image.alpha_composite(img, scrim)
+
+        draw = ImageDraw.Draw(img)
+        hx = (accent_hex or "#FACC15").strip().lstrip("#")
+        acc_rgb = (int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16)) if len(hx) == 6 else (250, 204, 21)
+
+        def _load_font(candidates, size):
+            for fn in candidates:
+                fp = FONTS_DIR / fn
+                if fp.exists():
+                    try:
+                        return ImageFont.truetype(str(fp), size)
+                    except Exception:
+                        pass
+            return ImageFont.load_default()
+
+        t_clean = (title or "").strip()
+        b_clean = (badge or "").strip()
+        ts = (thumb_style or "neon").strip().lower()
+
+        if ts == "editorial":
+            f_title = _load_font(["PlayfairDisplay-BoldItalic.ttf", "Montserrat-ExtraBold.ttf"], int(w * 0.088))
+        elif ts == "impact":
+            f_title = _load_font(["Anton-Regular.ttf", "Montserrat-ExtraBold.ttf"], int(w * 0.095))
+            t_clean = t_clean.upper()
+        else:
+            f_title = _load_font(["Montserrat-ExtraBold.ttf", "Poppins-ExtraBold.ttf"], int(w * 0.082))
+            t_clean = t_clean.upper()
+
+        f_badge = _load_font(["Montserrat-ExtraBold.ttf", "Poppins-ExtraBold.ttf"], int(w * 0.036))
+
+        # Wrap title cleanly into max 3 centered lines
+        words_t = t_clean.split()
+        lines = []
+        cur = []
+        max_w = int(w * 0.84)
+        for wt in words_t:
+            cand = " ".join(cur + [wt])
+            if draw.textlength(cand, font=f_title) <= max_w or not cur:
+                cur.append(wt)
+            else:
+                lines.append(" ".join(cur))
+                cur = [wt]
+        if cur:
+            lines.append(" ".join(cur))
+        lines = lines[:3]
+
+        line_step = int(w * 0.108)
+        block_h = len(lines) * line_step
+        base_y = int(h * 0.74 - block_h * 0.5)
+
+        if b_clean:
+            b_txt = b_clean.upper()
+            bw = int(draw.textlength(b_txt, font=f_badge) + w * 0.08)
+            bh = int(w * 0.072)
+            bx0 = (w - bw) // 2
+            by0 = base_y - bh - int(w * 0.04)
+            draw.rounded_rectangle([bx0, by0, bx0 + bw, by0 + bh], radius=bh // 2, fill=(*acc_rgb, 245))
+            lum_acc = (0.2126 * acc_rgb[0] + 0.7152 * acc_rgb[1] + 0.0722 * acc_rgb[2]) / 255.0
+            b_fg = (8, 12, 10, 255) if lum_acc > 0.58 else (255, 255, 255, 255)
+            draw.text((w // 2, by0 + bh // 2), b_txt, font=f_badge, fill=b_fg, anchor="mm")
+
+        if lines:
+            # Subtle radial glow behind headline when thumb_style == "neon"
+            if ts == "neon":
+                glow_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                gdraw = ImageDraw.Draw(glow_layer)
+                for idx_l, ln in enumerate(lines):
+                    ly = base_y + idx_l * line_step
+                    col_l = (*acc_rgb, 150) if idx_l == len(lines) - 1 else (255, 255, 255, 110)
+                    gdraw.text((w // 2, ly), ln, font=f_title, fill=col_l, anchor="mm")
+                glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(radius=max(6, int(w * 0.014))))
+                img = Image.alpha_composite(img, glow_layer)
+                draw = ImageDraw.Draw(img)
+
+            for idx_l, ln in enumerate(lines):
+                ly = base_y + idx_l * line_step
+                is_last = idx_l == len(lines) - 1
+                if ts == "impact":
+                    lw = int(draw.textlength(ln, font=f_title) + w * 0.07)
+                    lh_box = int(w * 0.102)
+                    rx0 = (w - lw) // 2
+                    ry0 = ly - lh_box // 2
+                    box_fill = (*acc_rgb, 238) if is_last else (12, 18, 14, 215)
+                    lum_l = (0.2126 * acc_rgb[0] + 0.7152 * acc_rgb[1] + 0.0722 * acc_rgb[2]) / 255.0
+                    fg_l = (10, 14, 12, 255) if (is_last and lum_l > 0.58) else (255, 255, 255, 255)
+                    draw.rounded_rectangle([rx0, ry0, rx0 + lw, ry0 + lh_box], radius=int(w * 0.022), fill=box_fill)
+                    draw.text((w // 2, ly), ln, font=f_title, fill=fg_l, anchor="mm")
+                else:
+                    fg_l = (*acc_rgb, 255) if is_last else (255, 255, 255, 255)
+                    draw.text(
+                        (w // 2, ly), ln, font=f_title, fill=fg_l, anchor="mm",
+                        stroke_width=max(3, int(w * 0.004)), stroke_fill=(6, 10, 8, 220),
+                    )
+
+        img.convert("RGB").save(str(out_png), "PNG", optimize=True)
+    finally:
+        raw_frame.unlink(missing_ok=True)
+
+
 def render_video(
     src_path,
     out_path,
@@ -1931,6 +2147,7 @@ def render_video(
     broll_dur=3.5,
     broll_items=None,
     color_grade=False,
+    color_filter="none",
     card_path=None,
     card_anim="side-right",
     card_start=None,
@@ -2221,13 +2438,15 @@ def render_video(
                 extra_inputs += (["-loop", "1", "-i", str(mp)] if is_img else ["-i", str(mp)])
                 comp_stages.append(("split", m_idx, is_img, comp.get("orientation") or "vertical", float(comp.get("split_ratio") or 50), int(comp.get("gap") or 10), rad, acc_hex, comp.get("highlight_pane") or "a", cs, cd, anim_in, anim_out, anim_dur))
 
-    use_fc = bool(fc_parts or broll_inputs or card_inputs or comp_stages or color_grade)
+    cf_norm = (color_filter or "none").strip().lower()
+    cf_expr = _CAMERA_FILTERS.get(cf_norm, "")
+    use_fc = bool(fc_parts or broll_inputs or card_inputs or comp_stages or color_grade or cf_expr)
     af_chain = "highpass=f=65,acompressor=threshold=-22dB:ratio=1.7:attack=12:release=140:makeup=1.2,alimiter=limit=0.95" if (studio_audio and has_src_audio) else ""
     base_scale_step = "" if pre_scaled_done else scale_base
 
     if use_fc:
         grade_4k = ",unsharp=5:5:0.75:3:3:0.0,eq=contrast=1.08:saturation=1.14:brightness=0.02:gamma=1.02" if color_grade else ""
-        prep_chain = f"{base_scale_step}{zoom_filter}{grade_4k}".lstrip(",")
+        prep_chain = f"{base_scale_step}{zoom_filter}{cf_expr}{grade_4k}".lstrip(",")
         if prep_chain:
             fc_parts.append(f"{v_chain}{prep_chain}[vprep]")
             cur_v = "[vprep]"

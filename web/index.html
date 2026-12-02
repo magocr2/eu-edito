@@ -179,6 +179,16 @@
           <div id="selectionBanner" class="selection-banner" hidden>
             <span id="selectionBannerText"></span>
           </div>
+          <div id="autoReviewBanner" class="auto-review-banner" hidden>
+            <div class="auto-review-info">
+              <strong>🤖 Modo Automático — confira sua transcrição</strong>
+              <small id="autoReviewPresetLabel">Corrija alguma palavra se precisar (ou toque para destacar) e clique abaixo para gerar o vídeo automático.</small>
+            </div>
+            <div class="auto-review-actions">
+              <button type="button" id="autoConfirmRenderBtn" class="primary-btn auto-confirm-btn">🚀 Tudo Certo! Gerar Vídeo Automático →</button>
+              <button type="button" id="cancelAutoReviewBtn" class="secondary-btn compact-btn">Ajustar modelo manualmente</button>
+            </div>
+          </div>
           <p class="review-hint">Corrija o texto digitando, toque em <b>▶</b> para ouvir, <b>✂️</b> para cortar ou <b>toque em 1 ou mais palavras</b> abaixo de cada fala para destacar juntas.</p>
           <div class="review-toolbar">
             <button type="button" id="applyAutoSuggestionsBtn" class="mini-pill-btn">✨ Sugerir destaques</button>
@@ -202,6 +212,19 @@
             <span class="quiz-q-tag">Pergunta 3 de 5</span>
             <h2>Qual estilo de legenda combina com seu vídeo?</h2>
             <small class="step-sub">Toque em um modelo e veja ao vivo no vídeo ao lado.</small>
+          </div>
+        </div>
+
+        <!-- Meus Estilos Salvos (Presets 1-Toque) -->
+        <div id="presetsPanel" class="presets-panel">
+          <div class="presets-head">
+            <span class="guide-title">⭐ Meus Estilos (Presets)</span>
+            <small class="presets-hint">Salve seu estilo e use em 1 toque (inclusive no Automático)</small>
+          </div>
+          <div id="presetsList" class="presets-list"></div>
+          <div class="preset-save-row">
+            <input type="text" id="presetNameInput" class="preset-name-input" placeholder="Nome do seu estilo (ex: Reels Podcast)" maxlength="32">
+            <button type="button" id="savePresetBtn" class="secondary-btn preset-save-btn">＋ Salvar estilo</button>
           </div>
         </div>
 
@@ -639,6 +662,19 @@
           <span class="switch"><input type="checkbox" id="colorGradeToggle"><span class="slider"></span></span>
         </label>
 
+        <div class="filter-panel" id="filterPanel">
+          <div class="filter-head">
+            <span class="guide-title">🎬 Filtro Rápido de Câmera</span>
+            <small>Visual de estúdio no vídeo inteiro</small>
+          </div>
+          <div class="filter-grid" id="filterGrid">
+            <button type="button" class="filter-chip is-active" data-filter="none">Original</button>
+            <button type="button" class="filter-chip" data-filter="clean">☀️ Clean Claro</button>
+            <button type="button" class="filter-chip" data-filter="cinema">🎥 Contraste Cinema</button>
+            <button type="button" class="filter-chip" data-filter="warm">🌅 Tom Quente</button>
+          </div>
+        </div>
+
         <div class="res-section" style="margin-top:10px">
           <span class="res-label">Qualidade do vídeo final</span>
           <div class="res-grid res-grid-4" id="resGrid">
@@ -661,6 +697,50 @@
         <a id="downloadMp4" class="primary-btn download-btn" href="#" download>⬇ Baixar Vídeo (.mp4)</a>
         <button type="button" id="shareBtn" class="secondary-btn download-btn" hidden>📤 Salvar na Galeria / Compartilhar</button>
         <a id="downloadSrt" class="secondary-btn download-btn" href="#" download>📄 Baixar Legendas (.srt)</a>
+        <div class="thumb-builder-box" id="thumbBuilderBox">
+          <div class="thumb-head">
+            <strong>🖼️ Capa / Thumbnail Automática (Reels &amp; Shorts)</strong>
+            <small>Escolha o quadro e gere uma capa pronta para postar</small>
+          </div>
+          <div class="thumb-field">
+            <label for="thumbTitleInput">Título da capa</label>
+            <input type="text" id="thumbTitleInput" class="thumb-input" placeholder="Ex: ISSO MUDA TUDO NO SEU VÍDEO" maxlength="70">
+          </div>
+          <div class="thumb-row-2">
+            <div class="thumb-field">
+              <label for="thumbBadgeInput">Selo / Etiqueta</label>
+              <input type="text" id="thumbBadgeInput" class="thumb-input" placeholder="Ex: ASSISTA ATÉ O FIM" maxlength="28">
+            </div>
+            <div class="thumb-field">
+              <label>Estilo visual</label>
+              <div class="thumb-style-grid" id="thumbStyleGrid">
+                <button type="button" class="thumb-style-chip active" data-thumb-style="neon">Neon</button>
+                <button type="button" class="thumb-style-chip" data-thumb-style="editorial">Editorial</button>
+                <button type="button" class="thumb-style-chip" data-thumb-style="impact">Impacto</button>
+              </div>
+            </div>
+          </div>
+          <div class="thumb-time-row">
+            <div class="thumb-time-head">
+              <span>Quadro do vídeo: <strong id="thumbTimeLabel">0.8s</strong></span>
+              <div class="thumb-time-pills" id="thumbTimeBtns">
+                <button type="button" class="thumb-time-btn active" data-thumb-pos="start">Início</button>
+                <button type="button" class="thumb-time-btn" data-thumb-pos="mid">Meio</button>
+                <button type="button" class="thumb-time-btn" data-thumb-pos="end">Destaque</button>
+              </div>
+            </div>
+            <input type="range" id="thumbTimeRange" min="0.1" max="15" step="0.1" value="0.8">
+          </div>
+          <button type="button" id="generateThumbBtn" class="primary-btn thumb-gen-btn">✨ Gerar Capa Automática</button>
+          <p id="thumbStatusMsg" class="thumb-status" hidden></p>
+          <div id="thumbPreviewWrap" class="thumb-preview-wrap" hidden>
+            <img id="thumbPreviewImg" alt="Prévia da capa gerada">
+            <div class="thumb-actions-row">
+              <button type="button" id="downloadThumbBtn" class="secondary-btn">📥 Baixar Capa (.png)</button>
+              <button type="button" id="shareThumbBtn" class="secondary-btn" hidden>📲 Enviar / Salvar na Galeria</button>
+            </div>
+          </div>
+        </div>
         <button type="button" id="newVideoBtn" class="secondary-btn download-btn">🔄 Editar outro vídeo</button>
         <details class="transcript-box"><summary>Ver transcrição completa</summary><p id="transcriptText"></p></details>
       </section>
@@ -674,6 +754,19 @@
         </div>
       </div>
     </main>
+
+    <!-- MODAL DE ESCOLHA DE PRESET PARA O MODO AUTOMÁTICO -->
+    <div id="autoPresetModal" class="pwa-save-modal" hidden>
+      <div class="pwa-modal-card">
+        <div class="pwa-modal-head">
+          <strong>🤖 Escolha o Estilo do Automático</strong>
+          <button type="button" id="closeAutoPresetModalBtn" class="pwa-close-x" aria-label="Voltar">✕ Voltar</button>
+        </div>
+        <p class="pwa-modal-hint">Você tem mais de um estilo salvo. Toque no preset que deseja aplicar automaticamente neste vídeo:</p>
+        <div id="autoPresetList" class="auto-preset-list"></div>
+        <button type="button" id="autoUseDefaultBtn" class="secondary-btn download-btn">✨ Deixar o Automático combinar sozinho</button>
+      </div>
+    </div>
 
     <!-- MODAL IN-APP DE SALVAMENTO / DOWNLOAD (evita tela branca em PWA iOS/Android) -->
     <div id="pwaSaveModal" class="pwa-save-modal" hidden>

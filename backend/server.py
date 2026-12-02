@@ -26,6 +26,7 @@ from processor import (
     render_video,
     resolve_export_size,
     sync_edited_captions,
+    generate_thumbnail_png,
     transcribe_video,
 )
 from storage import BROLLS_DIR, CARDS_DIR, STORAGE_ROOT, cleanup_stale_jobs
@@ -34,7 +35,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = BASE_DIR / "web"
 JOBS_DIR = STORAGE_ROOT
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
-cleanup_stale_jobs()
+_TTL_HOURS = float(os.environ.get("EU_EDITO_TTL_HOURS", "4.0"))
+cleanup_stale_jobs(_TTL_HOURS)
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 600 * 1024 * 1024  # 600 MB
@@ -43,6 +45,20 @@ HW_PROFILE = detect_hardware()
 HW_PROFILE["max_export_res"] = "4k"
 JOBS = {}
 JOBS_LOCK = threading.Lock()
+
+
+def _periodic_cleanup_loop():
+    import time as _time
+    while True:
+        _time.sleep(1200)
+        pruned = cleanup_stale_jobs(_TTL_HOURS)
+        if pruned:
+            with JOBS_LOCK:
+                for jid in pruned:
+                    JOBS.pop(jid, None)
+
+
+threading.Thread(target=_periodic_cleanup_loop, daemon=True).start()
 
 
 def _set_job(job_id, **updates):
@@ -446,6 +462,7 @@ def _run_render_pipeline(job_id, opts):
             studio_audio=bool(opts.get("studio_audio", False)),
             broll_items=broll_items,
             color_grade=bool(opts.get("color_grade", False)),
+            color_filter=str(opts.get("color_filter", "none")),
             card_items=card_items,
             compositions=resolved_compositions,
         )
@@ -518,6 +535,47 @@ def api_download_video(job_id):
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Cache-Control"] = "private, max-age=3600"
     return resp
+
+
+@app.route("/api/thumbnail", methods=["POST"])
+def api_thumbnail():
+    import time as _time
+    data = request.get_json(silent=True) or {}
+    job_id = secure_filename(str(data.get("job_id") or ""))
+    j = _get_job(job_id) if job_id else None
+    if not j:
+        return jsonify({"error": "Job não encontrado."}), 404
+    jdir = JOBS_DIR / job_id
+    rendered_mp4 = jdir / "eu_edito_pronto.mp4"
+    src_mp4 = Path(j["src_path"]) if j.get("src_path") else None
+    frame_src = rendered_mp4 if (rendered_mp4.exists() and data.get("use_rendered")) else src_mp4
+    if not frame_src or not frame_src.exists():
+        return jsonify({"error": "Vídeo de origem não encontrado."}), 404
+    out_png = jdir / "thumb.png"
+    try:
+        generate_thumbnail_png(
+            frame_src,
+            out_png,
+            time_s=float(data.get("time_s", 1.0)),
+            title=str(data.get("title") or ""),
+            badge=str(data.get("badge") or ""),
+            thumb_style=str(data.get("thumb_style") or "neon"),
+            accent_hex=str(data.get("accent_color") or "#FACC15"),
+            color_filter=str(data.get("color_filter") or "none"),
+            color_grade=bool(data.get("color_grade", False)),
+        )
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    return jsonify({"ok": True, "thumb_url": f"/api/download/{job_id}/thumb?v={int(_time.time())}"})
+
+
+@app.route("/api/download/<job_id>/thumb")
+def api_download_thumb(job_id):
+    p = JOBS_DIR / secure_filename(job_id) / "thumb.png"
+    if not p.exists():
+        return jsonify({"error": "Capa ainda não foi gerada."}), 404
+    as_att = request.args.get("dl") == "1"
+    return send_file(str(p), mimetype="image/png", as_attachment=as_att, download_name=f"eu-edito-capa-{job_id}.png")
 
 
 @app.route("/api/download/<job_id>/srt")
