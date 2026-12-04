@@ -53,6 +53,29 @@ HW_PROFILE["max_export_res"] = "4k"
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 
+# Render queue: the economic server (0.5 GB RAM) renders ONE video at a
+# time; extra renders wait their turn instead of fighting over memory.
+_RENDER_SEM = threading.Semaphore(1)
+_RENDER_WAITING = []
+_RENDER_WAIT_LOCK = threading.Lock()
+
+
+def _render_queue_enter(job_id):
+    if _RENDER_SEM.acquire(blocking=False):
+        return
+    with _RENDER_WAIT_LOCK:
+        _RENDER_WAITING.append(job_id)
+        pos = len(_RENDER_WAITING)
+    _set_job(job_id, message=f"Na fila de renderização (posição {pos}) — um render por vez pra não travar o servidor…")
+    _RENDER_SEM.acquire()
+    with _RENDER_WAIT_LOCK:
+        if job_id in _RENDER_WAITING:
+            _RENDER_WAITING.remove(job_id)
+
+
+def _render_queue_exit():
+    _RENDER_SEM.release()
+
 
 def _periodic_cleanup_loop():
     import time as _time
@@ -71,6 +94,11 @@ threading.Thread(target=_periodic_cleanup_loop, daemon=True).start()
 def _set_job(job_id, **updates):
     with JOBS_LOCK:
         cur = JOBS.get(job_id, {"id": job_id})
+        if "created_at" not in cur:
+            import time as _time
+
+            cur["created_at"] = _time.time()
+            cur["expires_at"] = cur["created_at"] + _TTL_HOURS * 3600
         cur.update(updates)
         JOBS[job_id] = cur
         jfile = JOBS_DIR / job_id / "job.json"
@@ -258,11 +286,8 @@ def _run_transcribe_pipeline(job_id, opts):
         rhythm = opts.get("rhythm", "natural")
         keep_ranges = compute_keep_ranges(words, duration, cuts_enabled=cuts_on, rhythm=rhythm)
         captions = build_captions(words, keep_ranges, max_chars=int(opts.get("max_chars", 26)))
-        # A posição dinâmica ("legenda caminhante", dyn_pos) é exclusiva do modelo
-        # Editorial Dinâmico (editorial-motion) e é calculada na renderização,
-        # quando o modelo já foi escolhido. Não aplicar aqui: gravar dyn_pos em
-        # todas as legendas na transcrição fazia TODOS os modelos variarem de
-        # posição em vez de ficarem fixos na posição definida (pos_y/alinhamento).
+        is_portrait = int(info.get("height") or 1920) >= int(info.get("width") or 1080)
+        captions = compute_dynamic_caption_layout(captions, face_timeline, is_portrait=is_portrait)
         contrast_idxs = pick_contrast_cut_indices(captions)
         blur_idxs = pick_blur_focus_indices(captions, exclude_indices=contrast_idxs)
         for ci, cap in enumerate(captions):
@@ -289,6 +314,7 @@ def _run_transcribe_pipeline(job_id, opts):
 
 def _run_render_pipeline(job_id, opts):
     try:
+        _render_queue_enter(job_id)
         j = _get_job(job_id)
         src_path = Path(j["src_path"])
         jdir = JOBS_DIR / job_id
@@ -302,8 +328,7 @@ def _run_render_pipeline(job_id, opts):
             captions = sync_edited_captions(raw_captions)
         else:
             captions = j.get("captions") or []
-        is_editorial_motion = opts.get("style") == "editorial-motion" or any(c.get("style_id") == "editorial-motion" for c in captions)
-        if is_editorial_motion:
+        if opts.get("style") == "editorial-motion" or any(c.get("style_id") == "editorial-motion" for c in captions):
             ft = j.get("face_timeline") or []
             if not ft:
                 try:
@@ -313,11 +338,6 @@ def _run_render_pipeline(job_id, opts):
                     ft = []
             is_portrait = int(info.get("height") or 1920) >= int(info.get("width") or 1080)
             captions = compute_dynamic_caption_layout(captions, ft, is_portrait=is_portrait)
-        else:
-            # Qualquer outro modelo: legenda FIXA na posição definida pelo usuário.
-            # Remove um dyn_pos herdado (de transcrição antiga ou do frontend) para
-            # o generate_ass usar pos_y/alinhamento em vez da posição caminhante.
-            captions = [{k: v for k, v in c.items() if k != "dyn_pos"} for c in captions]
         impacts = pick_impact_moments(captions)
 
         ass_path = jdir / "captions.ass"
@@ -535,6 +555,8 @@ def _run_render_pipeline(job_id, opts):
         )
     except Exception as exc:
         _set_job(job_id, status="error", progress=0, message=str(exc))
+    finally:
+        _render_queue_exit()
 
 
 @app.route("/api/transcribe", methods=["POST"])
