@@ -1740,13 +1740,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         bs = max(36, int(round(base_scale or 100)))
         fade_ms = 55 if in_anim == "none" else min(280, max(130, int(in_ms * 0.62)))
         # Sync directly with real spoken word onset (never premature before vocal onset)
-        t0 = min(max(0, dur_ms - fade_ms - 50), max(0, int(round(rel_ms)))) if in_anim != "none" else 0
+        t0 = min(max(0, dur_ms - fade_ms - 50), max(0, int(round(rel_ms))))
         exit_dur = 45 if out_anim == "none" else min(200, max(110, int(dur_ms * 0.18)))
         exit_s = max(t0 + fade_ms + 35, dur_ms - exit_dur)
         has_clean_exit = (out_anim != "none" and dur_ms > (exit_s + 40))
         exit_blur = "\\blur2.4" if in_anim == "blur-fade" else ""
         exit_tag = f"\\t({exit_s},{dur_ms},0.42,\\alpha&HFF&{exit_blur})" if has_clean_exit else ""
-        start_alpha = "\\alpha&H00&" if in_anim == "none" else "\\alpha&HFF&"
+        start_alpha = "\\alpha&HFF&"
         # Smooth, rhythmic per-word motion with cushioned settle (preserving container base_scale)
         b_tag = ""
         if in_anim == "blur-fade" and not is_glow:
@@ -1799,10 +1799,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         s3a = "&HFF&" if is_ed_contrast else "&HE4&"
         s4a = "&H92&" if is_ed_contrast else "&H9E&"
         if is_glow:
-            return f"\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&{exit_tag}" if in_anim == "none" else f"{start_alpha}\\t({t0},{t0 + fade_ms},0.28,\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&){exit_tag}"
+            return f"{start_alpha}\\t({t0},{t0 + fade_ms},0.28,\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&){exit_tag}"
         if is_main_tok:
-            return f"\\1a&H00&\\3a{m3a}\\4a&H72&{exit_tag}" if in_anim == "none" else f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.28,\\1a&H00&\\3a{m3a}\\4a&H72&){exit_tag}"
-        return f"\\1a&H00&\\3a{s3a}\\4a{s4a}{exit_tag}" if in_anim == "none" else f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.28,\\1a&H00&\\3a{s3a}\\4a{s4a}){exit_tag}"
+            return f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.28,\\1a&H00&\\3a{m3a}\\4a&H72&){exit_tag}"
+        return f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.28,\\1a&H00&\\3a{s3a}\\4a{s4a}){exit_tag}"
 
     def _entry_motion(x, y, dur_ms, is_main=False, target_scale=100, est_w_px=300.0, row_h_px=90.0, eff_align=None):
         al = eff_align or align_norm
@@ -2124,10 +2124,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             dur_ms_p = max(160, int(round((pe - ps) * 1000)))
             fad_ms = int(max(150, min(650, dur_ms_p * 0.30)))
             fg_ass = _hex_to_ass_bgr(fg_hex or "#FFFFFF")
-            # The highlight color is ALWAYS the caption model's accent,
-            # never the plate's — it cannot change mid-video.
-            acc_ass = _hex_to_ass_bgr(inline_acc_hex or acc_hex or "#FFFFFF")
             is_light_bg = bool(bg_hex and fg_hex and fg_hex.lower().startswith(("#0", "#1", "#2")))
+            # The highlight color is the caption model's accent — it cannot
+            # change mid-video. Exception: on a LIGHT plate background the
+            # phase's own dark accent wins, otherwise a light model accent
+            # would be invisible on the light background (flip phase 2).
+            acc_ass = _hex_to_ass_bgr((acc_hex if is_light_bg else inline_acc_hex) or acc_hex or "#FFFFFF")
 
             # Layer 4: Fullscreen backdrop plate + radial studio depth (no distracting top/bottom lines)
             if bg_hex:
