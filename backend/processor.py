@@ -1511,6 +1511,14 @@ def generate_ass(
     user_scale = max(0.60, min(1.45, float(caption_scale or 100) / 100.0))
     s_size = max(20, int(cfg["small_size"] * scale_f * user_scale))
     m_size = max(28, int(cfg["main_size"] * scale_f * user_scale))
+    # Script/calligraphic faces render far smaller than their nominal size
+    # (thin strokes, small x-height): at the same \fs a cursive hero word
+    # measured a fraction of a bold sans' visual weight. Compensate per family.
+    if (cfg.get("main_font") or "").strip().lower() in {
+        "allura", "great vibes", "alex brush", "parisienne", "dancing script", "caveat",
+    }:
+        m_size = int(m_size * 1.38)
+        s_size = int(s_size * 1.15)
     is_ed_contrast = bool(cfg.get("editorial_contrast"))
     outline = 0.0 if is_ed_contrast else round(max(0.0, float(outline_val if outline_val is not None else 0.8) * scale_f), 1)
     shadow = round(max(1.2, 2.2 * scale_f), 1) if is_ed_contrast else round(max(0.0, float(shadow_val if shadow_val is not None else 2.0) * scale_f), 1)
@@ -1838,13 +1846,30 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         need_wide_gap = has_main and len(tokens) > 1 and row_fx in ("circle", "circle-open", "circle-ring", "hand-circle", "pill", "hand-mark")
         join_sp = "  " if need_wide_gap else " "
         eff_sp_px = space_unit_px * (2.0 if need_wide_gap else 1.0)
-        est_w = 0.0
-        for idx, w in enumerate(tokens):
-            is_m = idx in m_set
-            txt = w["w"].upper() if (is_m and ecfg["upper"]) else w["w"]
-            est_w += _measure(txt, is_main=is_m, custom_sz=(inline_m_sz if is_m else s_size))
-        est_w += eff_sp_px * max(0, len(tokens) - 1)
+        def _row_width(main_sz):
+            tw = 0.0
+            for idx, w in enumerate(tokens):
+                is_m = idx in m_set
+                txt = w["w"].upper() if (is_m and ecfg["upper"]) else w["w"]
+                tw += _measure(txt, is_main=is_m, custom_sz=(main_sz if is_m else s_size))
+            return tw + eff_sp_px * max(0, len(tokens) - 1)
+
+        est_w = _row_width(inline_m_sz)
         fit_pct = min(100, max(36, int((max_w / max(est_w, 1.0)) * 100)))
+        # Legibility floor: a wide row used to crush EVERY word through
+        # fit_pct (context words measured ~14px tall). The hero word has
+        # size to spare — shrink it first; scale the whole row down only
+        # as a last resort.
+        if has_main and len(tokens) > 1 and fit_pct < 62:
+            for shrink in (0.84, 0.70, 0.58):
+                trial_m = max(int(s_size * 1.12), int(inline_m_sz * shrink))
+                if trial_m >= inline_m_sz:
+                    continue
+                trial_w = _row_width(trial_m)
+                trial_fit = min(100, max(36, int((max_w / max(trial_w, 1.0)) * 100)))
+                inline_m_sz, est_w, fit_pct = trial_m, trial_w, trial_fit
+                if fit_pct >= 62:
+                    break
         half_w = (est_w * (fit_pct / 100.0)) / 2.0
         safe_x = int(max(width * 0.07 + half_w, min(width * 0.93 - half_w, x_center))) if r_align == "center" else int(x_center)
         if r_align == "center" and not max_w_override and half_w * 2 > width * 0.82:
@@ -2382,6 +2407,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             s_lo = ms_local[0]
             s_hi = ms_local[-1] if contig_l else s_lo
             s_bef, s_main, s_aft = seg_words[:s_lo], seg_words[s_lo:s_hi + 1], seg_words[s_hi + 1:]
+            # Anti-orphan: a lone hero word stacked under/over a context row
+            # reads as a dangling word (the UI promises "sem palavra solta").
+            # For short captions, fall back to one mixed line, hero inline.
+            if len(s_main) == 1 and (s_bef or s_aft) and len(seg_words) <= 5 and eff_req_lines != 1:
+                [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.94))], c_pos_y, fx_extra)
+                _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=seg_m_set, inline_main_scale=0.94, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)), row_align=c_align, max_w_override=c_max_w)
+                return
             if not s_bef and not s_aft:
                 [ry] = _stack_rows_y([_row_visual_h(s_main, set(range(len(s_main))), m_size)], c_pos_y, fx_extra)
                 _emit_mixed_line(s_main, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(range(len(s_main))), inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
