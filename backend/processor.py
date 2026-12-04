@@ -2278,11 +2278,22 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             elif dir_mode == "rtl":
                 _render_card_phase(c_words, 0, seg_s, seg_e, spec["bg2"], spec["fg2"], spec["acc2"])
             else:
-                flip_i = max(1, (n_w + 1) // 2)
+                # Owner (2026-12-04): the flip NEVER cuts the highlight
+                # phrase in half — scene 1 holds the context before it,
+                # scene 2 the whole phrase ("mais de" | "10 mil reais").
+                _hero_sorted = sorted(emph_set) if emph_set else []
+                if _hero_sorted and 0 < _hero_sorted[0] < n_w:
+                    flip_i = _hero_sorted[0]
+                elif _hero_sorted and _hero_sorted[-1] + 1 < n_w:
+                    flip_i = _hero_sorted[-1] + 1
+                else:
+                    flip_i = max(1, (n_w + 1) // 2)
                 t_flip_raw = float(c_words[flip_i].get("s", seg_s + total_dur * 0.5))
                 t_flip = max(seg_s + 0.28, min(seg_e - 0.34, t_flip_raw))
-                _render_card_phase(c_words[:flip_i], 0, seg_s, t_flip, spec["bg1"], spec["fg1"], spec["acc1"])
-                _render_card_phase(c_words[flip_i:], flip_i, t_flip, seg_e, spec["bg2"], spec["fg2"], spec["acc2"])
+                # The phases overlap by 0.25s so the plates crossfade into
+                # each other instead of gapping mid-caption.
+                _render_card_phase(c_words[:flip_i], 0, seg_s, min(seg_e, t_flip + 0.25), spec["bg1"], spec["fg1"], spec["acc1"])
+                _render_card_phase(c_words[flip_i:], flip_i, max(seg_s, t_flip - 0.25), seg_e, spec["bg2"], spec["fg2"], spec["acc2"])
         else:
             _render_card_phase(
                 c_words,
