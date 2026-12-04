@@ -1868,18 +1868,34 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             else:
                 exit_tag = f"\\t({exit_s},{dur_ms},0.45,\\fscx{s_exit}\\fscy{s_exit})"
 
+        # ASS honours only the FIRST positioning tag of an event: a slide
+        # exit appended as a second \\move after \\pos (or after the entry
+        # \\move) is silently dropped by the renderer, so every slide exit
+        # used to render as a plain fade-out. When the entry is
+        # position-based, the slide exit's \\move BECOMES the position tag
+        # (it holds at (x, y) until exit_s, then slides out). Slide and
+        # bounce entries already own a \\move, so their slide exits fall
+        # back to the shrink exit.
+        pos_tag = f"\\pos({x},{y})"
+        if exit_tag.startswith("\\move("):
+            if in_anim in ("slide-up", "slide-down", "slide-left", "slide-right", "bounce"):
+                exit_tag = f"\\t({exit_s},{dur_ms},0.45,\\fscx{s_exit}\\fscy{s_exit})"
+            else:
+                pos_tag = exit_tag
+                exit_tag = ""
+
         if in_anim == "none":
-            return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}"
+            return f"{pos_tag}\\fscx{target_scale}\\fscy{target_scale}"
         if in_anim in ("blur-fade", "fade-in", "stagger"):
             # fade-in: pure alpha (per word), no scale drift. stagger: the
             # cascade lives in the per-word layer; the row itself stays put.
-            return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
+            return f"{pos_tag}\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
         if in_anim == "scale-in":
             s_lo = max(68, int(target_scale * (0.82 if is_main else 0.90)))
             s_ov = int(target_scale * 1.03)
             t_m = int(in_ms * 0.66)
             sp_tag = f"\\fsp{max(6, int(18 * scale_f))}\\t(0,{in_ms},0.22,\\fsp{fsp_base})" if (cfg["id"] == "big-word" and is_main) else ""
-            return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_m},0.22,\\fscx{s_ov}\\fscy{s_ov})\\t({t_m},{in_ms},0.48,\\fscx{target_scale}\\fscy{target_scale}){sp_tag}{exit_tag}"
+            return f"{pos_tag}\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_m},0.22,\\fscx{s_ov}\\fscy{s_ov})\\t({t_m},{in_ms},0.48,\\fscx{target_scale}\\fscy{target_scale}){sp_tag}{exit_tag}"
         if in_anim == "reveal":
             # Reveal: vertical curtain — the clip window opens top to bottom.
             half_rw = int((est_w_px * (target_scale / 100.0)) / 2.0) + int(28 * scale_f)
@@ -1888,7 +1904,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             ax1 = ax0 + half_rw * 2
             cx0, cx1 = max(0, ax0), min(width, ax1)
             cy0, cy1 = max(0, y - half_rh), min(height, y + half_rh)
-            return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}\\clip({cx0},{cy0},{cx1},{cy0 + 6})\\t(0,{in_ms},0.24,\\clip({cx0},{cy0},{cx1},{cy1})){exit_tag}"
+            return f"{pos_tag}\\fscx{target_scale}\\fscy{target_scale}\\clip({cx0},{cy0},{cx1},{cy0 + 6})\\t(0,{in_ms},0.24,\\clip({cx0},{cy0},{cx1},{cy1})){exit_tag}"
         if in_anim == "draw":
             # Draw: horizontal wipe — the line is "drawn" left to right.
             half_rw = int((est_w_px * (target_scale / 100.0)) / 2.0) + int(28 * scale_f)
@@ -1897,7 +1913,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             ax1 = ax0 + half_rw * 2
             cx0, cx1 = max(0, ax0), min(width, ax1)
             cy0, cy1 = max(0, y - half_rh), min(height, y + half_rh)
-            return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}\\clip({cx0},{cy0},{cx0 + 6},{cy1})\\t(0,{in_ms},0.24,\\clip({cx0},{cy0},{cx1},{cy1})){exit_tag}"
+            return f"{pos_tag}\\fscx{target_scale}\\fscy{target_scale}\\clip({cx0},{cy0},{cx0 + 6},{cy1})\\t(0,{in_ms},0.24,\\clip({cx0},{cy0},{cx1},{cy1})){exit_tag}"
         if in_anim == "slide-up":
             s_lo = max(88, int(target_scale * 0.95))
             return f"\\move({x},{y + d},{x},{y},0,{in_ms})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.22,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
@@ -1920,9 +1936,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             s_lo = max(72, int(target_scale * (0.84 if is_main else 0.92)))
             s_hi = int(target_scale * (1.05 if is_main else 1.02))
             t_mid = int(in_ms * 0.60)
-            return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_mid},0.22,\\fscx{s_hi}\\fscy{s_hi})\\t({t_mid},{in_ms},0.48,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
+            return f"{pos_tag}\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_mid},0.22,\\fscx{s_hi}\\fscy{s_hi})\\t({t_mid},{in_ms},0.48,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
         s_lo = max(84, int(target_scale * 0.95))
-        return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.24,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
+        return f"{pos_tag}\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.24,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
 
     def _inline_switch(is_main_tok, is_glow=False, main_sz_override=None, is_cine=False, eff_cfg=None, eff_acc_ass=None, eff_fx=None):
         ecfg = eff_cfg or cfg
