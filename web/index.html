@@ -656,6 +656,24 @@
                 </div>
               </details>
               <div class="row-2" style="margin-top:10px">
+                <label class="field"><span>Aplicar o efeito em</span>
+                  <select id="fxScopeSelect">
+                    <option value="word">Palavra(s) escolhida(s)</option>
+                    <option value="phrase">A frase toda</option>
+                    <option value="scene">Uma cena (várias frases)</option>
+                  </select>
+                </label>
+                <label class="field" id="fxSpanField" hidden><span>Quantas frases a cena dura</span>
+                  <select id="fxSpanSelect">
+                    <option value="2">2 frases</option>
+                    <option value="3">3 frases</option>
+                    <option value="4">4 frases</option>
+                    <option value="5">5 frases</option>
+                    <option value="6">6 frases</option>
+                  </select>
+                </label>
+              </div>
+              <div class="row-2" style="margin-top:10px">
                 <button type="button" id="applyCardFxBtn" class="primary-btn" style="padding:13px;font-size:13.5px">✓ OK, Salvar Efeito</button>
                 <button type="button" id="removeCardFxBtn" class="danger-pill-btn" disabled>🗑️ Tirar efeito</button>
               </div>
