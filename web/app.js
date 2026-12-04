@@ -2275,7 +2275,20 @@ function renderTranscriptPicker(containerId, mode) {
       const btn = document.createElement('button'); btn.type = 'button';
       btn.className = 'tx-word-btn' + (hlSet.has(wIdx) ? ' is-hl' : '') + (hasFxSet.has(wIdx) ? ' is-has-fx' : '') + (pickedSet.has(wIdx) ? ' is-picked' : '');
       btn.textContent = tok;
-      btn.addEventListener('click', () => openFxWordEditor(cIdx, wIdx));
+      btn.addEventListener('click', () => {
+        // FX mode with the editor already open on THIS caption: tapping a
+        // word toggles it in the effect's word set, so the user picks
+        // exactly which words receive the effect (tap again to remove).
+        if (mode === 'fx' && fxPickedTarget && fxPickedTarget.cardIdx === cIdx && $('fxViewEditor') && !$('fxViewEditor').hidden) {
+          const arr = [...fxPickedTarget.wordIndices];
+          const k = arr.indexOf(wIdx);
+          if (k >= 0) { if (arr.length > 1) arr.splice(k, 1); } else { arr.push(wIdx); }
+          fxPickedTarget = { cardIdx: cIdx, wordIndices: arr.sort((a, b) => a - b) };
+          syncSelectionUI();
+          return;
+        }
+        openFxWordEditor(cIdx, wIdx);
+      });
       wRow.append(btn);
     });
     card.append(head, wRow);
