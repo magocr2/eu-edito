@@ -2395,12 +2395,62 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 _emit_mixed_line(rtok, c_pos_x, ry, cap_s, cap_e, t0s, t1s, main_local_set=rm, inline_main_scale=sc_inline, row_fx=cap_fx, cine_local_set=rc, fx_local_set=rf, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(rtok)), row_align=c_align, max_w_override=c_max_w)
             continue
 
+        _NUM_PHRASE_WORDS = {"mil", "milhão", "milhões", "bilhão", "bilhões", "trilhão", "trilhões",
+                             "reais", "real", "dólares", "dólar", "euros", "euro", "centavos",
+                             "%", "por", "cento", "kg", "quilos", "quilo", "gramas", "g", "mg",
+                             "metros", "metro", "km", "cm", "mm", "litros", "litro", "ml",
+                             "horas", "hora", "minutos", "minuto", "segundos", "segundo",
+                             "dias", "dia", "meses", "mês", "anos", "ano", "vezes", "x", "r$"}
+
+        def _expand_phrase_main(words_list, m_set):
+            """Single-line captions: highlight the WHOLE quantity phrase, not
+            just one word — 'mais de [10 mil reais]', not 'mais de 10 mil [REAIS]'.
+            Expands the main span across numeric/unit tokens (with a 'de'
+            bridge, e.g. '1 milhão de reais'); non-numeric heroes stay solo."""
+            if not m_set or len(words_list) < 2:
+                return m_set
+
+            def _clean_tok(tok):
+                return (tok or "").strip().lower().strip(".,!?;:\"'()")
+
+            def _is_num_tok(tok):
+                t = _clean_tok(tok)
+                return any(ch.isdigit() for ch in t) or t in _NUM_PHRASE_WORDS
+
+            def _ends_clause(tok):
+                return (tok or "").rstrip().endswith((",", ".", "!", "?", ";"))
+
+            lo, hi = min(m_set), max(m_set)
+            if not any(_is_num_tok(words_list[i]["w"]) for i in range(lo, hi + 1)):
+                return m_set
+            while lo > 0:
+                prev = words_list[lo - 1]["w"]
+                if _is_num_tok(prev) and not _ends_clause(prev):
+                    lo -= 1
+                elif _clean_tok(prev) == "de" and lo > 1 and _is_num_tok(words_list[lo - 2]["w"]) and not _ends_clause(words_list[lo - 2]["w"]):
+                    lo -= 2
+                else:
+                    break
+            while hi < len(words_list) - 1:
+                nxt = words_list[hi + 1]["w"]
+                if _is_num_tok(nxt):
+                    hi += 1
+                    if _ends_clause(nxt):
+                        break
+                elif _clean_tok(nxt) == "de" and hi + 2 < len(words_list) and _is_num_tok(words_list[hi + 2]["w"]):
+                    hi += 2
+                    if _ends_clause(words_list[hi]["w"]):
+                        break
+                else:
+                    break
+            return set(range(lo, hi + 1))
+
         def _emit_isolated_caption(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset=0, depth=0):
             if not seg_words:
                 return
             if eff_req_lines == 1 or len(seg_words) == 1:
                 [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.88))], c_pos_y, fx_extra if eff_req_lines != 1 else 0)
-                _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=seg_m_set, inline_main_scale=0.88, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)), row_align=c_align, max_w_override=c_max_w)
+                _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=_expand_phrase_main(seg_words, seg_m_set), inline_main_scale=0.88, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)), row_align=c_align, max_w_override=c_max_w)
                 return
             ms_local = sorted(seg_m_set) if seg_m_set else [0]
             contig_l = len(ms_local) > 1 and (ms_local[-1] - ms_local[0] == len(ms_local) - 1) and len(ms_local) <= 4
@@ -2412,7 +2462,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             # For short captions, fall back to one mixed line, hero inline.
             if len(s_main) == 1 and (s_bef or s_aft) and len(seg_words) <= 5 and eff_req_lines != 1:
                 [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.94))], c_pos_y, fx_extra)
-                _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=seg_m_set, inline_main_scale=0.94, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)), row_align=c_align, max_w_override=c_max_w)
+                _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=_expand_phrase_main(seg_words, seg_m_set), inline_main_scale=0.94, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)), row_align=c_align, max_w_override=c_max_w)
                 return
             if not s_bef and not s_aft:
                 [ry] = _stack_rows_y([_row_visual_h(s_main, set(range(len(s_main))), m_size)], c_pos_y, fx_extra)
