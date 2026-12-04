@@ -2130,6 +2130,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         anim_kind = in_anim or spec.get("anim", "elastic-pop")
 
         def _render_card_phase(sub_words, sub_offset, ps, pe, bg_hex, fg_hex, acc_hex, edge_hex=None):
+            nonlocal hero_sz, ctx_sz
             if not sub_words or pe <= ps + 0.08:
                 return
             pt0, pt1 = _fmt_ass_time(ps), _fmt_ass_time(pe)
@@ -2656,6 +2657,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.88))], c_pos_y, fx_extra if eff_req_lines != 1 else 0)
                 _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=_expand_phrase_main(seg_words, seg_m_set), inline_main_scale=0.88, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)), row_align=c_align, max_w_override=c_max_w)
                 return
+            # Owner's phrase rule (2026-12-04): the row split uses the
+            # EXPANDED highlight span — a quantity phrase ("10 mil reais")
+            # is the highlight as a whole, never just its last word.
+            if seg_m_set:
+                seg_m_set = _expand_phrase_main(seg_words, seg_m_set)
             ms_local = sorted(seg_m_set) if seg_m_set else [0]
             contig_l = len(ms_local) > 1 and (ms_local[-1] - ms_local[0] == len(ms_local) - 1) and len(ms_local) <= 4
             s_lo = ms_local[0]
