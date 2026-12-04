@@ -1613,6 +1613,11 @@ def generate_ass(
         main_bord = round(max(0.85, 1.15 * scale_f), 1)
         main_shadow = 0.0
 
+    # Script heroes (owner, 2026-12-04): a thin script word over a bright
+    # or split background used to vanish — guarantee a readable outline.
+    if str(cfg.get("main_font", "")).strip().lower() in ("allura", "great vibes", "alex brush", "parisienne", "dancing script", "caveat"):
+        main_bord = max(main_bord, round(2.4 * scale_f, 1))
+
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -1745,7 +1750,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         exit_s = max(t0 + fade_ms + 35, dur_ms - exit_dur)
         has_clean_exit = (out_anim != "none" and dur_ms > (exit_s + 40))
         exit_blur = "\\blur2.4" if in_anim == "blur-fade" else ""
-        exit_tag = f"\\t({exit_s},{dur_ms},0.42,\\alpha&HFF&{exit_blur})" if has_clean_exit else ""
+        if has_clean_exit:
+            exit_tag = f"\\t({exit_s},{dur_ms},0.42,\\alpha&HFF&{exit_blur})"
+        elif out_anim != "none" and dur_ms > t0 + fade_ms + 220:
+            # Smoothness (owner, 2026-12-04): no word ever cuts out in a
+            # single frame — a short eased alpha tail closes the event.
+            exit_tag = f"\\t({dur_ms - 150},{dur_ms},0.5,\\alpha&HFF&)"
+        else:
+            exit_tag = ""
         start_alpha = "\\alpha&HFF&"
         # Smooth, rhythmic per-word motion with cushioned settle (preserving container base_scale)
         b_tag = ""
@@ -1807,7 +1819,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     def _entry_motion(x, y, dur_ms, is_main=False, target_scale=100, est_w_px=300.0, row_h_px=90.0, eff_align=None):
         al = eff_align or align_norm
         d = int(20 * scale_f * inten)
-        exit_dur = min(145, max(85, int(dur_ms * 0.14)))
+        exit_dur = min(210, max(115, int(dur_ms * 0.19)))
         exit_s = max(in_ms + 80, dur_ms - exit_dur)
         s_exit = max(36, int(round(target_scale * (0.90 if out_anim == "scale-in" else 0.96))))
         exit_tag = ""
@@ -1939,18 +1951,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             return tw + eff_sp_px * max(0, len(tokens) - 1)
 
         est_w = _row_width(inline_m_sz)
-        fit_pct = min(100, max(36, int((max_w / max(est_w, 1.0)) * 100)))
+        fit_pct = min(100, max(26, int((max_w / max(est_w, 1.0)) * 100)))
         # Legibility floor: a wide row used to crush EVERY word through
         # fit_pct (context words measured ~14px tall). The hero word has
         # size to spare — shrink it first; scale the whole row down only
         # as a last resort.
         if has_main and len(tokens) > 1 and fit_pct < 62:
-            for shrink in (0.84, 0.70, 0.58):
-                trial_m = max(int(s_size * 1.12), int(inline_m_sz * shrink))
+            for shrink in (0.84, 0.70, 0.58, 0.46):
+                trial_m = max(int(s_size * 1.0), int(inline_m_sz * shrink))
                 if trial_m >= inline_m_sz:
                     continue
                 trial_w = _row_width(trial_m)
-                trial_fit = min(100, max(36, int((max_w / max(trial_w, 1.0)) * 100)))
+                trial_fit = min(100, max(26, int((max_w / max(trial_w, 1.0)) * 100)))
                 inline_m_sz, est_w, fit_pct = trial_m, trial_w, trial_fit
                 if fit_pct >= 62:
                     break
@@ -2182,13 +2194,25 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             # inside a plate either — one context row, one highlight row;
             # the fit scale shrinks a wide row instead of splitting it.
             final_rows = list(row_defs)
+            # Hard fit (owner, 2026-12-04): a plate row NEVER overflows the
+            # frame — shrink the hero/context size until the widest row
+            # fits (long script heroes used to spill past both edges).
+            for _r_toks, _r_hero, _r_off in final_rows:
+                _r_txt = " ".join(str(_t.get("w", "")) for _t in _r_toks)
+                _r_w = _measure(_r_txt, is_main=_r_hero, custom_sz=(hero_sz if _r_hero else ctx_sz))
+                if _r_w > width * 0.94:
+                    _f = max(0.30, (width * 0.94) / max(_r_w, 1.0))
+                    if _r_hero:
+                        hero_sz = max(20.0, hero_sz * _f)
+                    else:
+                        ctx_sz = max(16.0, ctx_sz * _f)
 
             row_hs = [(hero_sz * 1.02 if is_h else ctx_sz * 1.02) for _, is_h, _ in final_rows]
             gap_c = -min(row_hs) * 0.08 if len(final_rows) > 1 else 0.0
             tot_h = sum(row_hs) + gap_c * max(0, len(row_hs) - 1)
             base_cy = height * 0.50 if bg_hex else float(max(int(height * 0.16), min(int(height * 0.80), video_pos_y if video_pos_y is not None else pos_y)))
             cur_y = base_cy - tot_h * 0.5
-            exit_ms = min(100, max(65, int(dur_ms_p * 0.11)))
+            exit_ms = min(170, max(95, int(dur_ms_p * 0.16)))
             exit_s_p = max(120, dur_ms_p - exit_ms)
 
             for r_toks, is_hero_row, r_off in final_rows:
