@@ -285,6 +285,66 @@ _PT_WORD_FIXES = {
 }
 
 
+def _retime_implausible_words(words):
+    """Safety net for weak local Whisper word timestamps.
+
+    Small local models often 'tile' words across the whole speech run —
+    every word ends exactly when the next starts and short words get
+    absurd durations (measured: 'mais' = 1.38s, 'e' = 0.88s). Karaoke and
+    word-reveal follow those times literally, so words surface up to
+    ~1.4s after being spoken. When a run of words looks tiled/implausible,
+    redistribute the run's span across its words proportionally to word
+    length (longer words naturally take longer), preserving the run's
+    start/end and the real pauses between runs. Plausible timings
+    (e.g. Groq large-v3) pass through untouched.
+    """
+    if not words or len(words) < 2:
+        return words
+    out = [dict(w) for w in words]
+    # Split into runs separated by real pauses (> 0.30s of silence)
+    runs = []
+    run = [0]
+    for i in range(1, len(out)):
+        if out[i]["s"] - out[i - 1]["e"] > 0.30:
+            runs.append(run)
+            run = [i]
+        else:
+            run.append(i)
+    runs.append(run)
+
+    def _letters(w):
+        return max(2, len(re.sub(r"[^\wà-úÀ-Ú]", "", w["w"])))
+
+    for run in runs:
+        if len(run) < 2:
+            continue
+        ws = [out[i] for i in run]
+        span = ws[-1]["e"] - ws[0]["s"]
+        if span < 1.1:
+            continue
+        durs = [w["e"] - w["s"] for w in ws]
+        implausible = (
+            any(d > 0.75 and _letters(w) <= 5 for w, d in zip(ws, durs))
+            or (sum(durs) / len(durs) > 0.62 and max(durs) > 0.85)
+        )
+        if not implausible:
+            continue
+        weights = [float(_letters(w)) for w in ws]
+        total_w = sum(weights) or 1.0
+        run_end = ws[-1]["e"]
+        cursor = ws[0]["s"]
+        for j, w in enumerate(ws):
+            if j == len(ws) - 1:
+                w["s"] = round(min(cursor, run_end - 0.09), 3)
+                w["e"] = round(run_end, 3)
+            else:
+                d = max(0.09, span * weights[j] / total_w)
+                w["s"] = round(cursor, 3)
+                w["e"] = round(cursor + d, 3)
+                cursor += d
+    return out
+
+
 def _postprocess_transcript_words(words):
     """Clean ASR punctuation splits, broken currency/percent tokens, and frequent PT-BR accent drops."""
     if not words:
@@ -329,7 +389,7 @@ def _postprocess_transcript_words(words):
             cleaned[-1]["e"] = max(cleaned[-1]["e"], e_t)
             continue
         cleaned.append({"w": txt, "s": s_t, "e": e_t})
-    return cleaned
+    return _retime_implausible_words(cleaned)
 
 
 def _transcribe_worker_subprocess(audio_input, model_name, device, compute_type, cpu_threads, beam, language):
@@ -411,7 +471,13 @@ def transcribe_video(video_path, hw, language="pt"):
                 capture_output=True, timeout=120
             )
             if mp3_path.exists() and mp3_path.stat().st_size > 1000:
-                return _transcribe_groq(mp3_path, groq_key, language=language)
+                try:
+                    return _transcribe_groq(mp3_path, groq_key, language=language)
+                except Exception as e1:
+                    # One retry before degrading to the weak local model —
+                    # a silent fallback here is what made word timings unreliable.
+                    print("Groq attempt 1 failed, retrying once:", e1)
+                    return _transcribe_groq(mp3_path, groq_key, language=language)
         except Exception as e:
             print("Groq fallback to local Whisper:", e)
         finally:
@@ -1263,8 +1329,18 @@ def collect_backdrop_timeline(captions, style_id="classic"):
         if not spec or not str(spec.get("kind", "")).startswith("video_"):
             continue
         s = max(0.0, float(c.get("s", 0.0)))
+        e_cap = float(c.get("e", s + 0.8))
+        # An FX applied to specific word(s) hugs those words (±0.30s) instead of
+        # swallowing the whole caption block; automatic FX keep the block window.
+        fx_idxs = info[1] or []
+        cap_words = [w for w in (c.get("words") or []) if isinstance(w, dict)]
+        if fx_idxs and cap_words:
+            sel = [cap_words[i] for i in fx_idxs if 0 <= i < len(cap_words)]
+            if sel:
+                s = max(s, min(float(w["s"]) for w in sel) - 0.30)
+                e_cap = min(e_cap, max(float(w["e"]) for w in sel) + 0.30)
         next_s = float(captions[idx + 1]["s"]) if idx + 1 < n else 9999.0
-        e = min(float(c.get("e", s + 0.8)) + 0.14, max(float(c.get("e", s + 0.8)) + 0.04, next_s - 0.02))
+        e = min(e_cap + 0.14, max(e_cap + 0.04, next_s - 0.02))
         if e > s + 0.08:
             windows.append((
                 round(s, 3),
@@ -1942,7 +2018,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 bg_ass = _hex_to_ass_bgr(bg_hex)
                 events.append(
                     f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                    f"{{\\an7\\pos(0,0)\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
+                    f"{{\\an7\\pos(0,0)\\fad(230,230)\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
                     f"m 0 0 l {width} 0 l {width} {height} l 0 {height}{{\\p0}}"
                 )
                 if edge_hex:
@@ -1951,7 +2027,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     cx_e, cy_e = width // 2, height // 2
                     events.append(
                         f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                        f"{{\\an7\\pos(0,0)\\p1\\1c{edge_ass}\\1a&H64&\\bord0\\shad0\\blur95}}"
+                        f"{{\\an7\\pos(0,0)\\fad(230,230)\\p1\\1c{edge_ass}\\1a&H64&\\bord0\\shad0\\blur95}}"
                         f"m {cx_e} {cy_e - rh} b {cx_e + rw} {cy_e - rh} {cx_e + rw} {cy_e + rh} {cx_e} {cy_e + rh} "
                         f"b {cx_e - rw} {cy_e + rh} {cx_e - rw} {cy_e - rh} {cx_e} {cy_e - rh}{{\\p0}}"
                     )
@@ -3084,10 +3160,19 @@ def render_video(
                 f_expr = _vfx_filters.get(fxk)
                 if not f_expr or not wins:
                     continue
-                en_bd = "+".join(f"between(t,{ws:.3f},{we:.3f})" for ws, we in wins)
+                # Ramp the treated branch's alpha in/out of each window (~220ms)
+                # instead of switching it with a hard enable= cut — the FX now
+                # crossfades with the original video on both edges.
+                ramp_chain = "format=rgba,colorchannelmixer=aa=0"
+                for ws, we in wins:
+                    r = max(0.05, min(0.22, (float(we) - float(ws)) * 0.32))
+                    ramp_chain += (
+                        f",fade=t=in:st={float(ws):.3f}:d={r:.3f}:alpha=1"
+                        f",fade=t=out:st={max(float(ws), float(we) - r):.3f}:d={r:.3f}:alpha=1"
+                    )
                 fc_parts.append(f"{cur_v}split=2[vbd_a{bi_g}][vbd_b{bi_g}]")
-                fc_parts.append(f"[vbd_b{bi_g}]{f_expr}[vbd_fx{bi_g}]")
-                fc_parts.append(f"[vbd_a{bi_g}][vbd_fx{bi_g}]overlay=0:0:enable='{en_bd}'[vbd_out{bi_g}]")
+                fc_parts.append(f"[vbd_b{bi_g}]{f_expr},{ramp_chain}[vbd_fx{bi_g}]")
+                fc_parts.append(f"[vbd_a{bi_g}][vbd_fx{bi_g}]overlay=0:0[vbd_out{bi_g}]")
                 cur_v = f"[vbd_out{bi_g}]"
 
         fc_parts.append(f"{cur_v}subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'[vout]")
