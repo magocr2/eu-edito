@@ -2087,10 +2087,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         # Resolve which tokens receive the big Bold hero highlight
         m_local = set(card_m_set or [])
         fx_sub = {int(i) for i in (fx_idxs or []) if 0 <= int(i) < n_w}
-        if 0 < len(fx_sub) < n_w:
+        # Owner (2026-12-04): inside a scene plate the highlight is the
+        # caption's own highlight, expanded to its full phrase — the same
+        # rule as everywhere else, never the effect's word pick.
+        if m_local:
+            emph_set = _expand_phrase_main(c_words, m_local)
+        elif 0 < len(fx_sub) < n_w:
             emph_set = fx_sub
-        elif 0 < len(m_local) < n_w:
-            emph_set = m_local
         else:
             best_i = max(range(n_w), key=lambda k: _word_score(c_words[k]))
             emph_set = {best_i}
@@ -2202,9 +2205,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 for wi, wt in enumerate(r_toks):
                     g_idx = sub_offset + r_off + wi
                     is_tok_emph = is_hero_row or (g_idx in emph_set)
+                    w_txt = wt["w"].upper() if (is_tok_emph and cfg.get("upper")) else wt["w"]
                     raw_rel = max(0, int(round((max(ps, float(wt.get("s", ps))) - ps) * 1000)))
                     r0 = min(max(0, exit_s_p - 120), int(raw_rel * (0.20 if spec.get("flash_strobe") else 0.72))) if wi > 0 or is_hero_row else 0
-                    ex_tag = f"\\t({exit_s_p},{dur_ms_p},0.45,\\alpha&HFF&\\blur2.2)" if dur_ms_p > exit_s_p + 40 else ""
+                    ex_tag = f"\\t({exit_s_p},{dur_ms_p},0.45,\\alpha&HFF&)" if dur_ms_p > exit_s_p + 40 else ""
 
                     if is_tok_emph:
                         s_lo = max(36, int(round(fit_c * (0.82 if anim_kind == "elastic-pop" else (1.16 if anim_kind == "impact-punch" else 0.88)))))
@@ -2213,21 +2217,21 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                         t2 = min(exit_s_p - 25, t1 + 110)
                         if t2 > t1 + 25:
                             anim_t = (
-                                f"\\alpha&HFF&\\blur2.4\\fscx{s_lo}\\fscy{s_lo}"
+                                f"\\alpha&HFF&\\fscx{s_lo}\\fscy{s_lo}"
                                 f"\\t({r0},{t1},0.25,\\alpha&H00&\\blur0\\fscx{s_pk}\\fscy{s_pk})"
                                 f"\\t({t1},{t2},0.55,\\fscx{fit_c}\\fscy{fit_c}){ex_tag}"
                             )
                         else:
-                            anim_t = f"\\alpha&HFF&\\blur2.2\\fscx{s_lo}\\fscy{s_lo}\\t({r0},{min(dur_ms_p - 30, r0 + 120)},0.25,\\alpha&H00&\\blur0\\fscx{fit_c}\\fscy{fit_c}){ex_tag}"
-                        fg_tags.append(f"{{{anim_t}}}{wt['w']}")
-                        glow_tags.append(f"{{\\alpha&HFF&\\fscx{fit_c}\\fscy{fit_c}\\t({r0},{t1},0.25,\\1a&H96&\\3a&H8E&\\4a&HFF&){ex_tag}}}{wt['w']}")
+                            anim_t = f"\\alpha&HFF&\\fscx{s_lo}\\fscy{s_lo}\\t({r0},{min(dur_ms_p - 30, r0 + 120)},0.25,\\alpha&H00&\\blur0\\fscx{fit_c}\\fscy{fit_c}){ex_tag}"
+                        fg_tags.append(f"{{{anim_t}}}{w_txt}")
+                        glow_tags.append(f"{{\\alpha&HFF&\\fscx{fit_c}\\fscy{fit_c}\\t({r0},{t1},0.25,\\1a&H96&\\3a&H8E&\\4a&HFF&){ex_tag}}}{w_txt}")
                         hero_word_ms.append((r0, t1))
                     else:
                         s_ctx0 = max(36, int(round(fit_c * 0.95)))
                         t1_c = min(dur_ms_p - 40, r0 + 115)
                         fg_tags.append(
-                            f"{{\\alpha&HFF&\\blur2.6\\fscx{s_ctx0}\\fscy{s_ctx0}"
-                            f"\\t({r0},{t1_c},0.26,\\1a&H00&\\blur0\\fscx{fit_c}\\fscy{fit_c}){ex_tag}}}{wt['w']}"
+                            f"{{\\alpha&HFF&\\fscx{s_ctx0}\\fscy{s_ctx0}"
+                            f"\\t({r0},{t1_c},0.26,\\1a&H00&\\blur0\\fscx{fit_c}\\fscy{fit_c}){ex_tag}}}{w_txt}"
                         )
 
                 if is_hero_row:
@@ -2426,7 +2430,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 card_m_set=m_set_all,
                 fx_idxs=bd_idxs,
                 card_gfx=bd_gfx or card_gfx,
-                inline_acc_hex=bd_acc or c.get("accent_color") or "",
+                inline_acc_hex=chosen_hex,
                 video_pos_y=c_pos_y,
             )
             continue
