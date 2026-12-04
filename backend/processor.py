@@ -3157,20 +3157,27 @@ def render_video(
                 f_expr = _vfx_filters.get(fxk)
                 if not f_expr or not wins:
                     continue
-                # Ramp the treated branch's alpha in/out of each window (~220ms)
-                # instead of switching it with a hard enable= cut — the FX now
-                # crossfades with the original video on both edges.
-                ramp_chain = "format=rgba,colorchannelmixer=aa=0"
-                for ws, we in wins:
-                    r = max(0.05, min(0.22, (float(we) - float(ws)) * 0.32))
-                    ramp_chain += (
-                        f",fade=t=in:st={float(ws):.3f}:d={r:.3f}:alpha=1"
-                        f",fade=t=out:st={max(float(ws), float(we) - r):.3f}:d={r:.3f}:alpha=1"
-                    )
+                # Crossfade the treated branch in/out of each window (~220ms
+                # ramps) instead of switching it with a hard enable= cut.
+                # Each window gets its OWN branch copy: fade is multiplicative
+                # on alpha, so chained in/out pairs for several windows on one
+                # stream leave alpha stuck at 0 after the first fade-out — and
+                # pre-zeroing alpha (aa=0) breaks fade-in the same way, since
+                # it ramps back to the alpha the frames already carry.
+                nw = len(wins)
                 fc_parts.append(f"{cur_v}split=2[vbd_a{bi_g}][vbd_b{bi_g}]")
-                fc_parts.append(f"[vbd_b{bi_g}]{f_expr},{ramp_chain}[vbd_fx{bi_g}]")
-                fc_parts.append(f"[vbd_a{bi_g}][vbd_fx{bi_g}]overlay=0:0[vbd_out{bi_g}]")
-                cur_v = f"[vbd_out{bi_g}]"
+                split_outs = "".join(f"[vbd_t{bi_g}_{k}]" for k in range(nw))
+                fc_parts.append(f"[vbd_b{bi_g}]{f_expr},format=rgba,split={nw}{split_outs}")
+                cur_w = f"[vbd_a{bi_g}]"
+                for k, (ws, we) in enumerate(wins):
+                    r = max(0.05, min(0.22, (float(we) - float(ws)) * 0.32))
+                    fc_parts.append(
+                        f"[vbd_t{bi_g}_{k}]fade=t=in:st={float(ws):.3f}:d={r:.3f}:alpha=1,"
+                        f"fade=t=out:st={max(float(ws), float(we) - r):.3f}:d={r:.3f}:alpha=1[vbd_fx{bi_g}_{k}]"
+                    )
+                    fc_parts.append(f"{cur_w}[vbd_fx{bi_g}_{k}]overlay=0:0[vbd_out{bi_g}_{k}]")
+                    cur_w = f"[vbd_out{bi_g}_{k}]"
+                cur_v = cur_w
 
         fc_parts.append(f"{cur_v}subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'[vout]")
 
