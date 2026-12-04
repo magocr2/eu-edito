@@ -1902,7 +1902,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         c3_s = "&HFF000000&" if is_ed_contrast else "&HE4000000&"
         return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b{ecfg['small_bold']}\\i{ecfg['small_italic']}\\1c{text_ass}\\3c{c3_s}\\4c&H9E000000&\\bord{outline}\\shad{shadow}\\blur0"
 
-    def _emit_mixed_line(tokens, x_center, y_row, cap_s, cap_e, t0s, t1s, main_local_set=None, inline_main_scale=1.0, row_fx="none", cine_local_set=None, fx_local_set=None, card_gfx_cfg=None, card_accent_ass=None, card_in_anim=None, card_out_anim=None, card_cfg=None, extra_fx_rows=None, row_align=None, max_w_override=None):
+    def _emit_mixed_line(tokens, x_center, y_row, cap_s, cap_e, t0s, t1s, main_local_set=None, inline_main_scale=1.0, row_fx="none", cine_local_set=None, fx_local_set=None, card_gfx_cfg=None, card_accent_ass=None, card_in_anim=None, card_out_anim=None, card_cfg=None, extra_fx_rows=None, row_align=None, max_w_override=None, block_reveal=False):
         if not tokens:
             return
         ecfg = card_cfg or cfg
@@ -2043,7 +2043,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 is_c = idx in c_set
                 txt = w["w"].upper() if (is_m and ecfg["upper"]) else w["w"]
                 if is_m or (is_c and cine_glow):
-                    rel_ms = max(0, (float(w["s"]) - cap_s) * 1000)
+                    rel_ms = 0 if block_reveal else max(0, (float(w["s"]) - cap_s) * 1000)
                     sw = _inline_switch(is_m, is_glow=True, main_sz_override=inline_m_sz, is_cine=is_c, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=row_fx)
                     g_chunks.append(f"{{{sw}{_word_reveal(rel_ms, dur_ms, is_glow=True, is_main_tok=True, base_scale=fit_pct)}}}{txt}")
                 else:
@@ -2060,7 +2060,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             is_m = idx in m_set
             is_c = idx in c_set
             txt = w["w"].upper() if (is_m and ecfg["upper"]) else w["w"]
-            rel_ms = max(0, (float(w["s"]) - cap_s) * 1000)
+            rel_ms = 0 if block_reveal else max(0, (float(w["s"]) - cap_s) * 1000)
             rev = _word_reveal(rel_ms, dur_ms, is_glow=False, is_main_tok=(is_m or is_c), base_scale=fit_pct)
             if (has_main and not solo_main) or (is_m and row_fx == "pill") or is_c:
                 fg_chunks.append(f"{{{_inline_switch(is_m, is_glow=False, main_sz_override=inline_m_sz, is_cine=is_c, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=row_fx)}{rev}}}{txt}")
@@ -2569,6 +2569,39 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             # a single inline line (force_single_line, e.g. clean-10 "Apoio &
             # Destaque Inline") keep their inline design too — the sequence
             # belongs to the user-picked 1-line FORMAT, not to them.
+            _layout = str(cfg.get("layout") or "empilhado").strip().lower()
+            if _layout == "fluido" and len(seg_words) > 1:
+                # FLUXO pattern (owner's per-model pattern map, 2026-12-04):
+                # the whole phrase flows in wrapped lines and appears at
+                # once (no word-by-word reveal); the highlight sits in place
+                # inside its line, and the highlight's line is anchored at
+                # the model's center position.
+                m_exp = _expand_phrase_main(seg_words, seg_m_set)
+                n_rows = max(1, min(3, int(eff_req_lines or 3)))
+                widths = [_measure(w["w"].upper() if (i in m_exp and cfg.get("upper")) else w["w"], is_main=(i in m_exp)) for i, w in enumerate(seg_words)]
+                space_w = _measure(" ")
+                total_w = sum(widths) + space_w * max(0, len(seg_words) - 1)
+                hero_lo = min(m_exp) if m_exp else 0
+                hero_hi = max(m_exp) if m_exp else 0
+                rows_idx, cur, cur_w = [], [], 0.0
+                ideal = total_w / float(n_rows)
+                for i, ww in enumerate(widths):
+                    add = ww if not cur else ww + space_w
+                    inside_hero = hero_lo < i <= hero_hi
+                    if cur and len(rows_idx) < n_rows - 1 and not inside_hero and (cur_w + add > ideal * 1.18 or cur_w + add > c_max_w * 0.97):
+                        rows_idx.append(cur); cur, cur_w = [], 0.0; add = ww
+                    cur.append(i); cur_w += add
+                if cur: rows_idx.append(cur)
+                hero_row = next((r for r, idxs in enumerate(rows_idx) if any(i in m_exp for i in idxs)), 0)
+                row_hs = [_row_visual_h([seg_words[i] for i in idxs], {j for j, i in enumerate(idxs) if i in m_exp}, int(m_size * 0.94)) for idxs in rows_idx]
+                ys = _stack_rows_y(row_hs, c_pos_y, fx_extra, hero_idx=hero_row)
+                for r, idxs in enumerate(rows_idx):
+                    rtoks = [seg_words[i] for i in idxs]
+                    rm = {j for j, i in enumerate(idxs) if i in m_exp}
+                    rc = {j for j, i in enumerate(idxs) if i in seg_c_set}
+                    rf = {j for j, i in enumerate(idxs) if i in seg_fx_set}
+                    _emit_mixed_line(rtoks, c_pos_x, ys[r], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=rm, inline_main_scale=0.94, row_fx=cap_fx, cine_local_set=rc, fx_local_set=rf, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + idxs[0], len(rtoks)), row_align=c_align, max_w_override=c_max_w, block_reveal=True)
+                return
             _model_single = bool(cfg.get("force_single_line") or (card_cfg or {}).get("force_single_line"))
             if eff_req_lines == 1 and not _model_single and len(seg_words) > 1 and _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
                 return
@@ -2597,7 +2630,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 _emit_mixed_line(s_main, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(range(len(s_main))), inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
             elif s_bef and s_aft:
                 # Respect strict 2-line limit cleanly while guaranteeing readable hold on Part A & Part B
-                if eff_req_lines == 2 and depth < 2:
+                if eff_req_lines == 2 and depth < 2 and _layout != "sanduiche":
                     t_mid = float(seg_words[s_hi].get("e", (seg_s + seg_e) * 0.5))
                     if (seg_e - seg_s) >= 1.06:
                         t_split = max(seg_s + 0.48, min(seg_e - 0.58, t_mid))
