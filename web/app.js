@@ -1650,6 +1650,8 @@ async function tryResumeSavedJob() {
     const st = await safeJson(await fetch('/api/jobs/' + saved.id));
     if (!st || st.error || !st.status) { clearSessionJob(); return; }
     currentJobId = saved.id;
+    videoUnlocked = true;
+    if (Array.isArray(st.captions) && st.captions.length) currentCaptions = st.captions.map((c) => ({ ...c }));
     if (Array.isArray(st.keep_ranges) && st.keep_ranges.length) currentKeepRanges = st.keep_ranges;
     if (st.status === 'done' && st.video_url) {
       lastVideoUrl = st.video_url; cachedVideoBlob = null; cachedShareFile = null;
@@ -1666,14 +1668,16 @@ async function tryResumeSavedJob() {
       if ($('expiryNote')) $('expiryNote').textContent = st.expires_at ? `⏳ Este vídeo fica disponível até às ${new Date(st.expires_at * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — baixe agora pra não perder.` : '';
       if ($('resultBox')) $('resultBox').hidden = false;
       flowStage = 'render';
+      goToStep(5);
     } else if (st.status === 'review' && Array.isArray(st.captions) && st.captions.length) {
       const freshCaps = st.captions.map((c) => ({ ...c }));
-      analyzeCaptionsSmart(freshCaps, true);
-      renderCaptionEditor(freshCaps);
+      currentCaptions = freshCaps;
       if ($('reviewCard')) $('reviewCard').hidden = false;
       flowStage = 'render';
       if ($('transcribeBtn')) { $('transcribeBtn').disabled = false; $('transcribeBtn').textContent = '🔄 Reprocessar Transcrição'; }
       if ($('generateBtn')) { $('generateBtn').textContent = '🚀 Gerar Vídeo Pronto →'; $('generateBtn').disabled = false; }
+      goToStep(2);
+      try { analyzeCaptionsSmart(freshCaps, true); renderCaptionEditor(freshCaps); } catch {}
     }
   } catch {}
 }
