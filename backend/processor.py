@@ -2526,10 +2526,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         def _emit_isolated_caption(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset=0, depth=0):
             if not seg_words:
                 return
-            # General rule (owner): whenever a caption has context + highlight,
-            # in ANY model or line format, the context gets its own moment and
-            # the highlight stands alone on screen at its moment.
-            if len(seg_words) > 1 and _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
+            # Owner's highlight rule — SINGLE-LINE format only: the context
+            # gets its own moment and the highlight stands alone on screen
+            # at its moment. In 2-line / 2-or-3-line formats the models keep
+            # their own existing stacked rule (context row + highlight row),
+            # so the sequence does NOT fire there.
+            if eff_req_lines == 1 and len(seg_words) > 1 and _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
                 return
             if eff_req_lines == 1 or len(seg_words) == 1:
                 [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.88))], c_pos_y, fx_extra if eff_req_lines != 1 else 0)
