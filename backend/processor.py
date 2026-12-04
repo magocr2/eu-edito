@@ -902,6 +902,10 @@ def sync_edited_captions(edited_captions):
                 ef_indices = [int(x) for x in (ef.get("fx_indices") or []) if 0 <= int(x) < len(words)]
                 if not ef_indices:
                     continue
+                try:
+                    _ef_span = max(1, int(ef.get("span") or 1))
+                except Exception:
+                    _ef_span = 1
                 clean_fx.append({
                     "id": str(ef.get("id") or ""),
                     "fx": str(ef["fx"]),
@@ -910,6 +914,11 @@ def sync_edited_captions(edited_captions):
                     "accent_color": str(ef.get("accent_color") or ""),
                     "start": ef.get("start"),
                     "end": ef.get("end"),
+                    # Alcance do efeito (palavra/frase/cena): sem preservar estes
+                    # dois campos aqui, a sincronização os descartava e a cena
+                    # nunca se estendia além da própria fala no render.
+                    "scope": str(ef.get("scope") or ""),
+                    "span": _ef_span,
                 })
             if clean_fx:
                 item["effects"] = clean_fx
