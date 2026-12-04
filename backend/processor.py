@@ -310,9 +310,14 @@ def _retime_caption_words(cap):
         return max(2, len(re.sub(r"[^\wà-úÀ-Ú]", "", w["w"])))
 
     durs = [float(w["e"]) - float(w["s"]) for w in words]
+    starts_span = float(words[-1]["s"]) - float(words[0]["s"])
     implausible = (
         any(d > 0.75 and _letters(w) <= 5 for w, d in zip(words, durs))
         or (sum(durs) / len(durs) > 0.62 and max(durs) > 0.85)
+        # Degenerate starts: every word stamped at (nearly) the same time,
+        # so the whole caption would pop in at once instead of following
+        # the speech (owner, 2026-12-04).
+        or (len(words) >= 3 and starts_span < 0.38 * span)
     )
     if not implausible:
         return
@@ -2117,6 +2122,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 return
             pt0, pt1 = _fmt_ass_time(ps), _fmt_ass_time(pe)
             dur_ms_p = max(160, int(round((pe - ps) * 1000)))
+            fad_ms = int(max(150, min(650, dur_ms_p * 0.30)))
             fg_ass = _hex_to_ass_bgr(fg_hex or "#FFFFFF")
             # The highlight color is ALWAYS the caption model's accent,
             # never the plate's — it cannot change mid-video.
@@ -2128,7 +2134,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 bg_ass = _hex_to_ass_bgr(bg_hex)
                 events.append(
                     f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                    f"{{\\an7\\pos(0,0)\\fad(500,500)\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
+                    f"{{\\an7\\pos(0,0)\\fad({fad_ms},{fad_ms})\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
                     f"m 0 0 l {width} 0 l {width} {height} l 0 {height}{{\\p0}}"
                 )
                 if edge_hex:
@@ -2137,7 +2143,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     cx_e, cy_e = width // 2, height // 2
                     events.append(
                         f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                        f"{{\\an7\\pos(0,0)\\fad(500,500)\\p1\\1c{edge_ass}\\1a&H64&\\bord0\\shad0\\blur95}}"
+                        f"{{\\an7\\pos(0,0)\\fad({fad_ms},{fad_ms})\\p1\\1c{edge_ass}\\1a&H64&\\bord0\\shad0\\blur95}}"
                         f"m {cx_e} {cy_e - rh} b {cx_e + rw} {cy_e - rh} {cx_e + rw} {cy_e + rh} {cx_e} {cy_e + rh} "
                         f"b {cx_e - rw} {cy_e + rh} {cx_e - rw} {cy_e - rh} {cx_e} {cy_e - rh}{{\\p0}}"
                     )
@@ -2170,18 +2176,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 if aft:
                     row_defs.append((aft, False, e_hi + 1))
 
-            # Wrap wide context rows >3 words cleanly onto 2 short balanced lines
-            final_rows = []
-            for r_toks, is_hero_row, r_off in row_defs:
-                sz_probe = hero_sz if is_hero_row else ctx_sz
-                est_row = sum(_measure(t["w"], is_main=is_hero_row, custom_sz=sz_probe) for t in r_toks) + space_unit_px * max(0, len(r_toks) - 1)
-                if len(r_toks) >= 3 and est_row > width * 0.78:
-                    p1, p2 = _split_two_balanced(r_toks, len(r_toks))
-                    if p1 and p2:
-                        final_rows.append((p1, is_hero_row, r_off))
-                        final_rows.append((p2, is_hero_row, r_off + len(p1)))
-                        continue
-                final_rows.append((r_toks, is_hero_row, r_off))
+            # Owner (2026-12-04): rows are NEVER wrapped onto extra lines
+            # inside a plate either — one context row, one highlight row;
+            # the fit scale shrinks a wide row instead of splitting it.
+            final_rows = list(row_defs)
 
             row_hs = [(hero_sz * 1.02 if is_h else ctx_sz * 1.02) for _, is_h, _ in final_rows]
             gap_c = -min(row_hs) * 0.08 if len(final_rows) > 1 else 0.0
@@ -2361,8 +2359,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             m_indices = [int(i) for i in c["main_indices"] if 0 <= int(i) < len(words)]
         elif c.get("main_idx") is not None and 0 <= int(c["main_idx"]) < len(words):
             m_indices = [int(c["main_idx"])]
-        elif len(words) == 2 and len(" ".join(w["w"] for w in words)) <= 16 and not words[0]["w"].endswith((".", "!", "?", ",", ";")):
-            m_indices = [0, 1]
         else:
             m_indices = [max(range(len(words)), key=lambda i: _word_score(words[i]))]
         m_set_all = set(m_indices)
@@ -2685,15 +2681,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 mm = set(range(len(s_main)))
                 cm = {i - s_lo for i in seg_c_set if s_lo <= i <= s_hi}
                 fm = {i - s_lo for i in seg_fx_set if s_lo <= i <= s_hi}
-                if (card_cfg or cfg).get("editorial_contrast") and c_max_w < width * 0.62 and len(s_bef) >= 3:
-                    b1, b2 = _split_two_balanced(s_bef, len(s_bef))
-                    if b1 and b2:
-                        k_b = len(b1)
-                        ys = _stack_rows_y([_row_visual_h(b1, set(), s_size), _row_visual_h(b2, set(), s_size), _row_visual_h(s_main, mm, m_size)], c_pos_y, fx_extra, hero_idx=2)
-                        _emit_mixed_line(b1, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx="none", cine_local_set=set(), fx_local_set=set(), card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, row_align=c_align, max_w_override=c_max_w)
-                        _emit_mixed_line(b2, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx="none", cine_local_set=set(), fx_local_set=set(), card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, row_align=c_align, max_w_override=c_max_w)
-                        _emit_mixed_line(s_main, c_pos_x, ys[2], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
-                        return
+                # Owner (2026-12-04): the support text NEVER splits into
+                # two rows — one row of context, one row of highlight. The
+                # old editorial_contrast split did exactly that and made
+                # every caption three lines tall.
                 ys = _stack_rows_y([_row_visual_h(s_bef, mb, int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size)], c_pos_y, fx_extra, hero_idx=1)
                 _emit_mixed_line(s_bef, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mb, row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(s_bef)), row_align=c_align, max_w_override=c_max_w)
                 _emit_mixed_line(s_main, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
