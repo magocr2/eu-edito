@@ -19,6 +19,7 @@ function flash(msg) {
 let selectedFile = null;
 let selectedFiles = []; // [{ file, name, sizeMB, duration, thumbUrl }]
 let currentTakeRanges = [];
+let currentKeepRanges = [];
 let appendVideoMode = false;
 let selectedStyle = 'classic';
 let selectedAlign = 'center';
@@ -242,7 +243,14 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   });
 
   const isBold = !!$('boldToggle')?.checked;
-  const activeCap = (activePreviewCaptionIdx >= 0 && currentCaptions[activePreviewCaptionIdx]) ? currentCaptions[activePreviewCaptionIdx] : null;
+  let activeCap = (activePreviewCaptionIdx >= 0 && currentCaptions[activePreviewCaptionIdx]) ? currentCaptions[activePreviewCaptionIdx] : null;
+  if (!activeCap && currentCaptions.length) {
+    // Sem bloco selecionado, a prévia mostrava o texto de EXEMPLO do modelo
+    // em vez da legenda real (e trocar de modelo "não atualizava" a prévia).
+    // Cai para o bloco do instante atual do vídeo, ou o primeiro bloco.
+    const vt = Number($('previewVideo')?.currentTime || 0);
+    activeCap = currentCaptions.find((c) => vt >= Number(c.orig_s ?? c.s ?? 0) && vt <= Number(c.orig_e ?? c.e ?? 0)) || currentCaptions[0];
+  }
   const modelDefFx = PV.STYLE_DEFAULTS[selectedStyle]?.fx || 'none';
   const activeFx = (currentStep === 4 && draftFx) ? draftFx : modelDefFx;
   const activeCapFxs = (activeCap?.effects || []).map((ef) => ef.fx);
@@ -1308,9 +1316,9 @@ $('previewVideo')?.addEventListener('timeupdate', () => {
   const vid = $('previewVideo'); if (!vid) return;
   const t = vid.currentTime || 0;
   const dur = Number(vid.duration || 0);
-  if ($('pvTimeReadout')) $('pvTimeReadout').textContent = `${fmtMMSS(t)} / ${fmtMMSS(dur)}`;
+  if ($('pvTimeReadout')) $('pvTimeReadout').textContent = `${fmtMMSS(editedTimeFromOrig(t))} / ${fmtMMSS(editedDuration() || dur)}`;
   if (!$('resultBox').hidden) return;
-  if ($('stlPlayheadVal')) $('stlPlayheadVal').textContent = t.toFixed(1) + 's';
+  if ($('stlPlayheadVal')) $('stlPlayheadVal').textContent = editedTimeFromOrig(t).toFixed(1) + 's';
   if (currentCaptions.length) {
     const capIdx = currentCaptions.findIndex((c) => t >= Number(c.orig_s ?? c.s ?? 0) && t <= Number(c.orig_e ?? c.e ?? 999));
     if (capIdx >= 0 && activePreviewCaptionIdx !== capIdx) {
@@ -1457,6 +1465,9 @@ function syncPrimaryFilePreview() {
     vid.muted = true; vid.hidden = false; $('emptyStage').hidden = true;
     vid.addEventListener('loadedmetadata', () => {
       try {
+        if ($('uploadSub') && vid.videoWidth && vid.videoHeight) {
+          $('uploadSub').textContent = `Vídeo ${vid.videoWidth}×${vid.videoHeight} · ${fmtMMSS(vid.duration || 0)} — toque para trocar`;
+        }
         vid.currentTime = 0.001;
         vid.play().then(() => setTimeout(() => { vid.pause(); vid.muted = false; vid.currentTime = 0.001; refreshFaceZone(); }, 110)).catch(() => { vid.muted = false; });
       } catch {}
@@ -1495,7 +1506,7 @@ async function handleVideoFilesSelected(fileList, append = false) {
     });
   }
 
-  videoUnlocked = true; currentJobId = ''; cachedVideoBlob = null; currentCaptions = []; currentTakeRanges = [];
+  videoUnlocked = true; currentJobId = ''; cachedVideoBlob = null; currentCaptions = []; currentTakeRanges = []; currentKeepRanges = [];
   flowStage = 'transcribe'; activePreviewCaptionIdx = -1; fxPickedTarget = null; brollPickedMoment = null; pendingCardBrollIdx = -1;
   clearMediaPreview();
   $('reviewCard').hidden = true;
@@ -1601,6 +1612,26 @@ function analyzeCaptionsSmart(captions, autoApply = false) {
     }
   });
   return { total: caps.length, suggestedHighlights, suggestedCines, suggestedBrolls };
+}
+
+// O vídeo da prévia é o ORIGINAL (com os trechos cortados), mas o relógio
+// deve mostrar o tempo do vídeo FINAL (editado) — como o render entrega.
+function editedTimeFromOrig(t) {
+  const ranges = (typeof currentKeepRanges !== 'undefined' && currentKeepRanges.length) ? currentKeepRanges : null;
+  if (!ranges) return t;
+  let acc = 0;
+  for (const r of ranges) {
+    const s = Number(r.s || 0), e = Number(r.e || 0);
+    if (t < s) return acc;
+    if (t <= e) return acc + (t - s);
+    acc += (e - s);
+  }
+  return acc;
+}
+function editedDuration() {
+  const ranges = (typeof currentKeepRanges !== 'undefined' && currentKeepRanges.length) ? currentKeepRanges : null;
+  if (!ranges) return Number($('previewVideo')?.duration || 0);
+  return ranges.reduce((a, r) => a + Math.max(0, Number(r.e || 0) - Number(r.s || 0)), 0);
 }
 
 function fmtMMSS(sec) {
@@ -1906,6 +1937,7 @@ async function runOneClickPipeline(chosenPreset = null) {
       $('progressText').textContent = st.message || 'Analisando falas…'; $('progressPct').textContent = (st.progress || 0) + '%'; $('progressFill').style.width = (st.progress || 0) + '%';
       if (st.status === 'review') {
         const freshCaps = (st.captions || []).map((c) => ({ ...c }));
+        if (Array.isArray(st.keep_ranges) && st.keep_ranges.length) currentKeepRanges = st.keep_ranges;
         analyzeCaptionsSmart(freshCaps, true);
         if (chosenPreset) {
           applyPresetObj(chosenPreset);
@@ -1994,6 +2026,7 @@ async function runTranscribeOnly() {
       $('progressText').textContent = st.message || 'Transcrevendo…'; $('progressPct').textContent = (st.progress || 0) + '%'; $('progressFill').style.width = (st.progress || 0) + '%';
       if (st.status === 'review') {
         const freshCaps = (st.captions || []).map((c) => ({ ...c }));
+        if (Array.isArray(st.keep_ranges) && st.keep_ranges.length) currentKeepRanges = st.keep_ranges;
         analyzeCaptionsSmart(freshCaps, true);
         renderCaptionEditor(freshCaps);
         $('progressBox').hidden = true;
