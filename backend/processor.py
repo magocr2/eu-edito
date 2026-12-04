@@ -2115,7 +2115,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 bg_ass = _hex_to_ass_bgr(bg_hex)
                 events.append(
                     f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                    f"{{\\an7\\pos(0,0)\\fad(230,230)\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
+                    f"{{\\an7\\pos(0,0)\\fad(420,420)\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
                     f"m 0 0 l {width} 0 l {width} {height} l 0 {height}{{\\p0}}"
                 )
                 if edge_hex:
@@ -2124,7 +2124,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     cx_e, cy_e = width // 2, height // 2
                     events.append(
                         f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                        f"{{\\an7\\pos(0,0)\\fad(230,230)\\p1\\1c{edge_ass}\\1a&H64&\\bord0\\shad0\\blur95}}"
+                        f"{{\\an7\\pos(0,0)\\fad(420,420)\\p1\\1c{edge_ass}\\1a&H64&\\bord0\\shad0\\blur95}}"
                         f"m {cx_e} {cy_e - rh} b {cx_e + rw} {cy_e - rh} {cx_e + rw} {cy_e + rh} {cx_e} {cy_e + rh} "
                         f"b {cx_e - rw} {cy_e + rh} {cx_e - rw} {cy_e - rh} {cx_e} {cy_e - rh}{{\\p0}}"
                     )
@@ -2434,7 +2434,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if fullscreen_mode == "on" or bool(c.get("fullscreen")):
             events.append(f"Dialogue: 0,{t0s},{t1s},Main,,0,0,0,,{{\\an7\\pos(0,0)\\p1\\1c&H000000&\\1a&H42&\\bord0\\shad0}}m 0 0 l {width} 0 l {width} {height} l 0 {height}{{\\p0}}")
 
-        if False and cfg.get("layered_overlap") and words:
+        if cfg.get("layered_overlap") and words:
             bg_word = words[main_idx]["w"].upper()
             bg_sz = int(m_size * 1.65)
             bg_y = max(int(height * 0.14), c_pos_y - int(m_size * 0.10))
@@ -2565,8 +2565,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             # gets its own moment and the highlight stands alone on screen
             # at its moment. In 2-line / 2-or-3-line formats the models keep
             # their own existing stacked rule (context row + highlight row),
-            # so the sequence does NOT fire there.
-            if eff_req_lines == 1 and len(seg_words) > 1 and _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
+            # so the sequence does NOT fire there. Models whose own DESIGN is
+            # a single inline line (force_single_line, e.g. clean-10 "Apoio &
+            # Destaque Inline") keep their inline design too — the sequence
+            # belongs to the user-picked 1-line FORMAT, not to them.
+            _model_single = bool(cfg.get("force_single_line") or (card_cfg or {}).get("force_single_line"))
+            if eff_req_lines == 1 and not _model_single and len(seg_words) > 1 and _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
                 return
             if eff_req_lines == 1 or len(seg_words) == 1:
                 [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.88))], c_pos_y, fx_extra if eff_req_lines != 1 else 0)
@@ -2577,10 +2581,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             s_lo = ms_local[0]
             s_hi = ms_local[-1] if contig_l else s_lo
             s_bef, s_main, s_aft = seg_words[:s_lo], seg_words[s_lo:s_hi + 1], seg_words[s_hi + 1:]
-            # Anti-orphan: a lone hero word stacked under/over a context row
-            # reads as a dangling word (the UI promises "sem palavra solta").
-            # For short captions, fall back to one mixed line, hero inline.
-            if len(s_main) == 1 and (s_bef or s_aft) and len(seg_words) <= 5 and eff_req_lines != 1:
+            # Model fidelity (owner, 2026-12-04): the old anti-orphan inline
+            # fallback flattened EVERY model into one mixed line for short
+            # captions — 2/3-line models rendered as a single line and all
+            # models looked the same. Disabled: in 2+ line formats the
+            # stacked design always applies; the hero row is anchored at the
+            # model's center position (hero_idx), so a lone hero word is the
+            # anchor of the design, not a dangling orphan.
+            if False and len(s_main) == 1 and (s_bef or s_aft) and len(seg_words) <= 5 and eff_req_lines != 1:
                 [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.94))], c_pos_y, fx_extra)
                 _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=_expand_phrase_main(seg_words, seg_m_set), inline_main_scale=0.94, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)), row_align=c_align, max_w_override=c_max_w)
                 return
@@ -3337,7 +3345,7 @@ def render_video(
                     f"scale=w=trunc(iw/3/2)*2:h=trunc(ih/3/2)*2,gblur=sigma=8.0,"
                     f"scale=w={w_even}:h={h_even}:flags=bilinear,eq=brightness=-0.18:contrast=1.06"
                 ),
-                "spotlight-dim": "gblur=sigma=2.2,eq=brightness=-0.34:contrast=1.08",
+                "spotlight-dim": "vignette=a=PI/4.2,eq=brightness=-0.10:contrast=1.06",
                 "duotone-noir": "hue=s=0,eq=contrast=1.24:brightness=-0.10",
                 "freeze-zoom": (
                     f"scale=w=trunc(iw*1.16/2)*2:h=trunc(ih*1.16/2)*2:flags=bilinear,"
@@ -3372,7 +3380,7 @@ def render_video(
                 fc_parts.append(f"[vbd_b{bi_g}]{f_expr},format=rgba,split={nw}{split_outs}")
                 cur_w = f"[vbd_a{bi_g}]"
                 for k, (ws, we) in enumerate(wins):
-                    r = max(0.05, min(0.22, (float(we) - float(ws)) * 0.32))
+                    r = max(0.12, min(0.45, (float(we) - float(ws)) * 0.40))
                     fc_parts.append(
                         f"[vbd_t{bi_g}_{k}]fade=t=in:st={float(ws):.3f}:d={r:.3f}:alpha=1,"
                         f"fade=t=out:st={max(float(ws), float(we) - r):.3f}:d={r:.3f}:alpha=1[vbd_fx{bi_g}_{k}]"
