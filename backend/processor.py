@@ -1272,6 +1272,7 @@ def resolve_caption_backdrop_state(captions, style_id="classic"):
     """Resolve backdrop/climax FX (blur, spotlight, P&B, emotional plates) consistently for ASS & video filters."""
     cfg = resolve_caption_model(style_id)
     backdrop_map = {}
+    scene_owners = []
     has_manual_contrast = False
     has_manual_blur = False
 
@@ -1289,6 +1290,7 @@ def resolve_caption_backdrop_state(captions, style_id="classic"):
                 fx_idxs = [int(i) for i in (ef.get("fx_indices") or [])]
                 fx_gfx = ef.get("gfx_cfg") if isinstance(ef.get("gfx_cfg"), dict) else fx_gfx
                 fx_acc = ef.get("accent_color") or fx_acc
+                scene_owners.append((cap_idx, ef))
                 break
         if not found_fx and cap_fx in BACKDROP_FX_SPECS and cap_fx not in _REMOVED_SCENE_FX:
             found_fx = cap_fx
@@ -1302,6 +1304,27 @@ def resolve_caption_backdrop_state(captions, style_id="classic"):
                 has_manual_contrast = True
             if found_fx in ("blur-focus", "spotlight-dim", "duotone-noir", "freeze-zoom", "glitch-shift", "flash-impact"):
                 has_manual_blur = True
+
+    # Scene scope (owner): a backdrop applied as "scene" covers the owner
+    # caption plus the next (span - 1) captions under the SAME background;
+    # each covered caption keeps its own text and highlight on the plate.
+    for oi, oef in scene_owners:
+        if (oef.get("scope") or "").strip().lower() != "scene":
+            continue
+        try:
+            o_span = max(1, int(oef.get("span") or 1))
+        except Exception:
+            o_span = 1
+        if o_span <= 1:
+            continue
+        o_fx = (oef.get("fx") or "").strip().lower()
+        if o_fx not in BACKDROP_FX_SPECS or o_fx in _REMOVED_SCENE_FX:
+            continue
+        o_gfx = oef.get("gfx_cfg") if isinstance(oef.get("gfx_cfg"), dict) else None
+        o_acc = oef.get("accent_color") or ""
+        for j in range(oi + 1, min(len(captions or []), oi + o_span)):
+            if j not in backdrop_map:
+                backdrop_map[j] = (o_fx, [], o_gfx, o_acc)
 
     if cfg.get("auto_contrast_cut") and not has_manual_contrast:
         flagged = {i for i, c in enumerate(captions or []) if c.get("auto_contrast_cut") and i not in backdrop_map}
@@ -2093,7 +2116,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         fg_text = _join_row(fg_chunks, _inline_switch(False, is_glow=False, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=row_fx)) if (has_main and not solo_main) else " ".join(fg_chunks)
         events.append(f"Dialogue: {layer_id},{t0s},{t1s},{style_name},,0,0,0,,{{\\an{r_an}{motion}}}{fg_text}")
 
-    def _emit_backdrop_card(c_words, seg_s, seg_e, fx_id, card_m_set=None, fx_idxs=None, card_gfx=None, inline_acc_hex="", video_pos_y=None):
+    def _emit_backdrop_card(c_words, seg_s, seg_e, fx_id, card_m_set=None, fx_idxs=None, card_gfx=None, inline_acc_hex="", video_pos_y=None, cont_before=False, cont_after=False):
         """Emit upgraded full-screen P&B, emotional backdrop plates, or video-blur typography with full keyword emphasis."""
         if not c_words:
             return
@@ -2144,12 +2167,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             # would be invisible on the light background (flip phase 2).
             acc_ass = _hex_to_ass_bgr((acc_hex if is_light_bg else inline_acc_hex) or acc_hex or "#FFFFFF")
 
+            # Scene continuity: when the neighbouring caption carries the
+            # same plate (scene scope), the background must not fade out
+            # and back in at the junction — only the text changes.
+            _bg_fi = 0 if (cont_before and spec.get("kind") == "fullscreen") else fad_ms
+            _bg_fo = 0 if (cont_after and spec.get("kind") == "fullscreen") else fad_ms
+
             # Layer 4: Fullscreen backdrop plate + radial studio depth (no distracting top/bottom lines)
             if bg_hex:
                 bg_ass = _hex_to_ass_bgr(bg_hex)
                 events.append(
                     f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                    f"{{\\an7\\pos(0,0)\\fad({fad_ms},{fad_ms})\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
+                    f"{{\\an7\\pos(0,0)\\fad({_bg_fi},{_bg_fo})\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
                     f"m 0 0 l {width} 0 l {width} {height} l 0 {height}{{\\p0}}"
                 )
                 if edge_hex:
@@ -2158,7 +2187,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     cx_e, cy_e = width // 2, height // 2
                     events.append(
                         f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                        f"{{\\an7\\pos(0,0)\\fad({fad_ms},{fad_ms})\\p1\\1c{edge_ass}\\1a&H64&\\bord0\\shad0\\blur95}}"
+                        f"{{\\an7\\pos(0,0)\\fad({_bg_fi},{_bg_fo})\\p1\\1c{edge_ass}\\1a&H64&\\bord0\\shad0\\blur95}}"
                         f"m {cx_e} {cy_e - rh} b {cx_e + rw} {cy_e - rh} {cx_e + rw} {cy_e + rh} {cx_e} {cy_e + rh} "
                         f"b {cx_e - rw} {cy_e + rh} {cx_e - rw} {cy_e - rh} {cx_e} {cy_e - rh}{{\\p0}}"
                     )
@@ -2320,6 +2349,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 _render_card_phase(c_words[:flip_i], 0, seg_s, min(seg_e, t_flip + 0.25), spec["bg1"], spec["fg1"], spec["acc1"])
                 _render_card_phase(c_words[flip_i:], flip_i, max(seg_s, t_flip - 0.25), seg_e, spec["bg2"], spec["fg2"], spec["acc2"])
         else:
+            # Light plates (Papel Editorial): _render_card_phase picks the
+            # plate's own dark accent when the background is light, so the
+            # highlight never renders white-on-cream; on dark plates the
+            # model accent still wins inside the phase renderer.
             _render_card_phase(
                 c_words,
                 0,
@@ -2327,7 +2360,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 seg_e,
                 spec.get("bg1"),
                 spec.get("fg1", "#FFFFFF"),
-                inline_acc_hex or spec.get("accent", "#FFFFFF"),
+                spec.get("accent", "#FFFFFF"),
                 edge_hex=spec.get("edge"),
             )
 
@@ -2456,6 +2489,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
         if cap_idx in backdrop_map:
             bd_fx, bd_idxs, bd_gfx, bd_acc = backdrop_map[cap_idx]
+            _cont_b = backdrop_map.get(cap_idx - 1, (None,))[0] == bd_fx
+            _cont_a = backdrop_map.get(cap_idx + 1, (None,))[0] == bd_fx
             _emit_backdrop_card(
                 words,
                 cap_s,
@@ -2466,6 +2501,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 card_gfx=bd_gfx or card_gfx,
                 inline_acc_hex=chosen_hex,
                 video_pos_y=c_pos_y,
+                cont_before=_cont_b,
+                cont_after=_cont_a,
             )
             continue
 
