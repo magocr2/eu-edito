@@ -984,13 +984,7 @@ GRAPHIC_EFFECTS = [
     {"id": "arrow-straight", "category": "arrows", "name": "Seta Reta", "desc": "Traço reto direcional"},
     {"id": "arrow-angled", "category": "arrows", "name": "Seta Angular", "desc": "Conector em 90° desenhado"},
     # --- Categoria E: Cenas, Desfoque, Câmera & Emoções ---
-    {"id": "blur-focus", "category": "backdrops", "name": "Desfoque Cinema", "desc": "Desfoca o fundo do vídeo e destaca a palavra"},
     {"id": "contrast-flash", "category": "backdrops", "name": "Clímax P&B", "desc": "Tela cheia Preto/Branco alternado"},
-    {"id": "spotlight-dim", "category": "backdrops", "name": "Holofote Escuro", "desc": "Escurece o vídeo atrás dando foco total ao texto"},
-    {"id": "duotone-noir", "category": "backdrops", "name": "Cinema P&B + Cor", "desc": "Vídeo em P&B com palavra colorida em destaque"},
-    {"id": "freeze-zoom", "category": "backdrops", "name": "Zoom Impacto", "desc": "Aproxima a câmera no orador com destaque dinâmico"},
-    {"id": "glitch-shift", "category": "backdrops", "name": "Glitch RGB", "desc": "Aberração cromática dinâmica no vídeo"},
-    {"id": "flash-impact", "category": "backdrops", "name": "Flash Viral", "desc": "Flash branco + zoom rápido de transição"},
     {"id": "obsidian-gold", "category": "backdrops", "name": "Impacto Dourado", "desc": "Fundo escuro profundo com palavra dourada"},
     {"id": "crimson-alert", "category": "backdrops", "name": "Alerta & Urgência", "desc": "Fundo dramático vermelho escuro para avisos fortes"},
     {"id": "emerald-win", "category": "backdrops", "name": "Virada & Conquista", "desc": "Fundo esmeralda escuro para resultados"},
