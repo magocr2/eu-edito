@@ -19,6 +19,7 @@ CAPTION_MODELS = {
     # =====================================================================
     "classic": {
         "id": "classic",
+        "layout": "empilhado",
         "category": "traditional",
         "name": "Impacto Bold",
         "tag": "Original · Clássico",
@@ -43,6 +44,7 @@ CAPTION_MODELS = {
     },
     "clean-9": {
         "id": "clean-9",
+        "layout": "fluido",
         "category": "traditional",
         "name": "Minimalista Suave",
         "tag": "Original · Clean 01",
@@ -68,6 +70,7 @@ CAPTION_MODELS = {
     },
     "clean-10": {
         "id": "clean-10",
+        "layout": "fluido",
         "category": "traditional",
         "name": "Apoio & Destaque Inline",
         "tag": "Original · Clean 02",
@@ -93,6 +96,7 @@ CAPTION_MODELS = {
     },
     "clean-11": {
         "id": "clean-11",
+        "layout": "empilhado",
         "category": "traditional",
         "name": "Editorial Garamond",
         "tag": "Original · Clean 03",
@@ -117,6 +121,7 @@ CAPTION_MODELS = {
     },
     "clean-15": {
         "id": "clean-15",
+        "layout": "empilhado",
         "category": "traditional",
         "name": "Entrada e Pausa",
         "tag": "Original · Clean 04",
@@ -141,6 +146,7 @@ CAPTION_MODELS = {
     },
     "clean-lavish": {
         "id": "clean-lavish",
+        "layout": "empilhado",
         "category": "traditional",
         "name": "Lavish Elegance",
         "tag": "Original · Clean 05",
@@ -165,6 +171,7 @@ CAPTION_MODELS = {
     },
     "clean": {
         "id": "clean",
+        "layout": "empilhado",
         "category": "traditional",
         "name": "Composições Brancas",
         "tag": "Original · Clean 06",
@@ -193,6 +200,7 @@ CAPTION_MODELS = {
     # =====================================================================
     "big-word": {
         "id": "big-word",
+        "layout": "sanduiche",
         "category": "dynamic",
         "name": "Big Word",
         "tag": "Novo · Palavra Gigante",
@@ -217,6 +225,7 @@ CAPTION_MODELS = {
     },
     "editorial-serif": {
         "id": "editorial-serif",
+        "layout": "sanduiche",
         "category": "dynamic",
         "name": "Editorial Serif",
         "tag": "Novo · Tipografia Editorial",
@@ -241,6 +250,7 @@ CAPTION_MODELS = {
     },
     "layered-type": {
         "id": "layered-type",
+        "layout": "sanduiche",
         "category": "dynamic",
         "name": "Layered Typography",
         "tag": "Novo · Camadas",
@@ -266,6 +276,7 @@ CAPTION_MODELS = {
     },
     "pink-highlight": {
         "id": "pink-highlight",
+        "layout": "sanduiche",
         "category": "dynamic",
         "name": "Pink Highlight",
         "tag": "Novo · Destaque Rosa",
@@ -319,6 +330,7 @@ CAPTION_MODELS = {
     },
     "clean-dynamic": {
         "id": "clean-dynamic",
+        "layout": "sanduiche",
         "category": "dynamic",
         "name": "Clean Dynamic",
         "tag": "Novo · Educativo Pro",
@@ -343,6 +355,7 @@ CAPTION_MODELS = {
     },
     "clean-12": {
         "id": "clean-12",
+        "layout": "empilhado",
         "category": "dynamic",
         "name": "Keyframe Motion DM",
         "tag": "Original · Dinâmica 03",
@@ -367,6 +380,7 @@ CAPTION_MODELS = {
     },
     "clean-13": {
         "id": "clean-13",
+        "layout": "empilhado",
         "category": "dynamic",
         "name": "Entrada Lateral Serif",
         "tag": "Original · Dinâmica 04",
@@ -395,6 +409,7 @@ CAPTION_MODELS = {
     # =====================================================================
     "highlight-words": {
         "id": "highlight-words",
+        "layout": "sanduiche",
         "category": "highlight",
         "name": "Highlight Words",
         "tag": "Novo · Hierarquia",
@@ -419,6 +434,7 @@ CAPTION_MODELS = {
     },
     "model-07": {
         "id": "model-07",
+        "layout": "empilhado",
         "category": "highlight",
         "name": "Foco Neon Serif",
         "tag": "Original · Dinâmica 02",
@@ -443,6 +459,7 @@ CAPTION_MODELS = {
     },
     "clean-14": {
         "id": "clean-14",
+        "layout": "empilhado",
         "category": "highlight",
         "name": "Editorial Destaque",
         "tag": "Original · Dinâmica 05",
@@ -471,6 +488,7 @@ CAPTION_MODELS = {
     # =====================================================================
     "thin-cursive": {
         "id": "thin-cursive",
+        "layout": "caligrafia",
         "category": "minimal_cursive",
         "name": "Cursiva Fina Leve",
         "tag": "Novo · Fino & Cursivo",
@@ -495,6 +513,7 @@ CAPTION_MODELS = {
     },
     "thin-vibes": {
         "id": "thin-vibes",
+        "layout": "caligrafia",
         "category": "minimal_cursive",
         "name": "Caligrafia Dourada",
         "tag": "Novo · Cursivo Luxo",
@@ -519,6 +538,7 @@ CAPTION_MODELS = {
     },
     "thin-alex": {
         "id": "thin-alex",
+        "layout": "caligrafia",
         "category": "minimal_cursive",
         "name": "Manuscrito Elegante",
         "tag": "Novo · Cursivo Fluido",
@@ -543,6 +563,7 @@ CAPTION_MODELS = {
     },
     "paris-editorial": {
         "id": "paris-editorial",
+        "layout": "fluido",
         "category": "minimal_cursive",
         "name": "Paris Light",
         "tag": "Novo · Poético Fino",
@@ -567,6 +588,7 @@ CAPTION_MODELS = {
     },
     "script-pop": {
         "id": "script-pop",
+        "layout": "caligrafia",
         "category": "minimal_cursive",
         "name": "Cursiva Dinâmica",
         "tag": "Novo · Brilho & Script",
@@ -591,6 +613,7 @@ CAPTION_MODELS = {
     },
     "caveat-casual": {
         "id": "caveat-casual",
+        "layout": "caligrafia",
         "category": "minimal_cursive",
         "name": "Notas à Mão",
         "tag": "Novo · Orgânico Pro",
@@ -615,6 +638,7 @@ CAPTION_MODELS = {
     },
     "instrument-chic": {
         "id": "instrument-chic",
+        "layout": "fluido",
         "category": "minimal_cursive",
         "name": "Vogue Editorial",
         "tag": "Novo · Alta Moda",
@@ -639,6 +663,7 @@ CAPTION_MODELS = {
     },
     "playfair-lux": {
         "id": "playfair-lux",
+        "layout": "fluido",
         "category": "minimal_cursive",
         "name": "Revista Luxo",
         "tag": "Novo · Serif Fina+Bold",
@@ -663,6 +688,7 @@ CAPTION_MODELS = {
     },
     "anton-impact": {
         "id": "anton-impact",
+        "layout": "empilhado",
         "category": "highlight",
         "name": "Anton Viral Punch",
         "tag": "Novo · Ultra Impacto",
@@ -687,6 +713,7 @@ CAPTION_MODELS = {
     },
     "oswald-clean": {
         "id": "oswald-clean",
+        "layout": "empilhado",
         "category": "dynamic",
         "name": "Oswald Urbano",
         "tag": "Novo · Fina + Condensada",
