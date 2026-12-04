@@ -1723,15 +1723,33 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     f"\\t({bm1},{bm2},0.46,\\fscx{s_dn}\\fscy{s_dn})"
                     f"\\t({bm2},{bm3},0.65,\\fscx{bs}\\fscy{bs})"
                 )
-            elif in_anim in ("pop", "scale-in"):
-                s_start = max(30, int(round(bs * (0.86 if is_main_tok else 0.91))))
-                s_peak = int(round(bs * (1.04 if is_main_tok else 1.02)))
-                bm1 = t0 + min(avail_w - 30, max(95, int(fade_ms * 0.62)))
-                bm2 = min(t0 + avail_w, bm1 + max(65, int(fade_ms * 0.42)))
+            elif in_anim == "pop":
+                # Pop: fast attack with a real overshoot, then settle.
+                s_start = max(28, int(round(bs * 0.78)))
+                s_peak = int(round(bs * (1.10 if is_main_tok else 1.06)))
+                bm1 = t0 + min(avail_w - 30, max(80, int(fade_ms * 0.52)))
+                bm2 = min(t0 + avail_w, bm1 + max(60, int(fade_ms * 0.40)))
                 b_tag = (
                     f"\\fscx{s_start}\\fscy{s_start}"
-                    f"\\t({t0},{bm1},0.26,\\fscx{s_peak}\\fscy{s_peak})"
-                    f"\\t({bm1},{bm2},0.52,\\fscx{bs}\\fscy{bs})"
+                    f"\\t({t0},{bm1},0.20,\\fscx{s_peak}\\fscy{s_peak})"
+                    f"\\t({bm1},{bm2},0.50,\\fscx{bs}\\fscy{bs})"
+                )
+            elif in_anim == "scale-in":
+                # Scale In: smooth growth, NO overshoot (distinct from Pop).
+                s_start = max(30, int(round(bs * 0.90)))
+                bm1 = t0 + min(avail_w - 30, max(95, int(fade_ms * 0.85)))
+                b_tag = (
+                    f"\\fscx{s_start}\\fscy{s_start}"
+                    f"\\t({t0},{bm1},0.30,\\fscx{bs}\\fscy{bs})"
+                )
+            elif in_anim == "stagger":
+                # Stagger: cascade — later words (bigger rel_ms) start later.
+                stag = min(150, int(rel_ms * 0.30))
+                st0 = min(t0 + stag, max(t0, dur_ms - fade_ms - 60))
+                s_start = max(30, int(round(bs * 0.82)))
+                b_tag = (
+                    f"\\fscx{s_start}\\fscy{s_start}"
+                    f"\\t({st0},{min(st0 + fade_ms, dur_ms)},0.30,\\fscx{bs}\\fscy{bs})"
                 )
         m3a = "&HFF&" if is_ed_contrast else "&HAA&"
         s3a = "&HFF&" if is_ed_contrast else "&HE4&"
@@ -1758,12 +1776,24 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 exit_tag = f"\\move({x},{y},{x - int(d * 1.1)},{y},{exit_s},{dur_ms})"
             elif out_anim == "slide-right":
                 exit_tag = f"\\move({x},{y},{x + int(d * 1.1)},{y},{exit_s},{dur_ms})"
+            elif out_anim == "fade-out":
+                exit_tag = ""  # pure alpha fade (handled per word) — no shrink
+            elif out_anim == "reveal" and in_anim not in ("reveal", "draw"):
+                _hrw = int((est_w_px * (target_scale / 100.0)) / 2.0) + int(28 * scale_f)
+                _hrh = int((row_h_px * (target_scale / 100.0)) * 0.78) + int(22 * scale_f)
+                _ax0 = x if al == "left" else (x - _hrw * 2 if al == "right" else x - _hrw)
+                _ax1 = _ax0 + _hrw * 2
+                _cx0, _cx1 = max(0, _ax0), min(width, _ax1)
+                _cy0, _cy1 = max(0, y - _hrh), min(height, y + _hrh)
+                exit_tag = f"\\clip({_cx0},{_cy0},{_cx1},{_cy1})\\t({exit_s},{dur_ms},0.45,\\clip({_cx0},{_cy0},{_cx0 + 6},{_cy1}))"
             else:
                 exit_tag = f"\\t({exit_s},{dur_ms},0.45,\\fscx{s_exit}\\fscy{s_exit})"
 
         if in_anim == "none":
             return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}"
-        if in_anim == "blur-fade":
+        if in_anim in ("blur-fade", "fade-in", "stagger"):
+            # fade-in: pure alpha (per word), no scale drift. stagger: the
+            # cascade lives in the per-word layer; the row itself stays put.
             return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}{exit_tag}"
         if in_anim == "scale-in":
             s_lo = max(68, int(target_scale * (0.82 if is_main else 0.90)))
@@ -1772,6 +1802,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             sp_tag = f"\\fsp{max(6, int(18 * scale_f))}\\t(0,{in_ms},0.22,\\fsp{fsp_base})" if (cfg["id"] == "big-word" and is_main) else ""
             return f"\\pos({x},{y})\\fscx{s_lo}\\fscy{s_lo}\\t(0,{t_m},0.22,\\fscx{s_ov}\\fscy{s_ov})\\t({t_m},{in_ms},0.48,\\fscx{target_scale}\\fscy{target_scale}){sp_tag}{exit_tag}"
         if in_anim == "reveal":
+            # Reveal: vertical curtain — the clip window opens top to bottom.
+            half_rw = int((est_w_px * (target_scale / 100.0)) / 2.0) + int(28 * scale_f)
+            half_rh = int((row_h_px * (target_scale / 100.0)) * 0.78) + int(22 * scale_f)
+            ax0 = x if al == "left" else (x - half_rw * 2 if al == "right" else x - half_rw)
+            ax1 = ax0 + half_rw * 2
+            cx0, cx1 = max(0, ax0), min(width, ax1)
+            cy0, cy1 = max(0, y - half_rh), min(height, y + half_rh)
+            return f"\\pos({x},{y})\\fscx{target_scale}\\fscy{target_scale}\\clip({cx0},{cy0},{cx1},{cy0 + 6})\\t(0,{in_ms},0.24,\\clip({cx0},{cy0},{cx1},{cy1})){exit_tag}"
+        if in_anim == "draw":
+            # Draw: horizontal wipe — the line is "drawn" left to right.
             half_rw = int((est_w_px * (target_scale / 100.0)) / 2.0) + int(28 * scale_f)
             half_rh = int((row_h_px * (target_scale / 100.0)) * 0.78) + int(22 * scale_f)
             ax0 = x if al == "left" else (x - half_rw * 2 if al == "right" else x - half_rw)
@@ -2486,9 +2526,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         def _emit_isolated_caption(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset=0, depth=0):
             if not seg_words:
                 return
+            # General rule (owner): whenever a caption has context + highlight,
+            # in ANY model or line format, the context gets its own moment and
+            # the highlight stands alone on screen at its moment.
+            if len(seg_words) > 1 and _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
+                return
             if eff_req_lines == 1 or len(seg_words) == 1:
-                if depth == 0 and len(seg_words) > 1 and _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
-                    return
                 [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.88))], c_pos_y, fx_extra if eff_req_lines != 1 else 0)
                 _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=_expand_phrase_main(seg_words, seg_m_set), inline_main_scale=0.88, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)), row_align=c_align, max_w_override=c_max_w)
                 return
@@ -2501,8 +2544,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             # reads as a dangling word (the UI promises "sem palavra solta").
             # For short captions, fall back to one mixed line, hero inline.
             if len(s_main) == 1 and (s_bef or s_aft) and len(seg_words) <= 5 and eff_req_lines != 1:
-                if _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
-                    return
                 [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.94))], c_pos_y, fx_extra)
                 _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=_expand_phrase_main(seg_words, seg_m_set), inline_main_scale=0.94, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)), row_align=c_align, max_w_override=c_max_w)
                 return
