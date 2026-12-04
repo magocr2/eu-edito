@@ -207,7 +207,7 @@ function resolveActiveFx() {
 
 function readGfxConfig() {
   return {
-    color: $('gfxColor')?.value || ($('customColorToggle')?.checked ? $('accentColor').value : '#FACC15'),
+    color: $('gfxColor')?.value || ($('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15')),
     thickness: Number($('gfxThickness')?.value || 2.0),
     length_pct: Number($('gfxLength')?.value || 100),
     size_pct: Number($('gfxLength')?.value || 100),
@@ -528,7 +528,7 @@ $('styleGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
     btn.classList.add('is-active');
     selectedStyle = btn.dataset.style;
     const def = PV.STYLE_DEFAULTS[selectedStyle];
-    if (def) { if ($('accentColor')) $('accentColor').value = def.accent; if ($('posY')) $('posY').value = String(def.posY); }
+    if (def) { if ($('accentColor')) $('accentColor').value = def.accent; if ($('gfxColor')) $('gfxColor').value = def.accent; if ($('posY')) $('posY').value = String(def.posY); }
     syncOverlay(true); markDirtyAfterRender();
   });
 });
