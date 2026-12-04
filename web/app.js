@@ -2902,13 +2902,8 @@ function getCapBackdropFx(cap) {
   if (selectedStyle === 'editorial-motion' || cap.style_id === 'editorial-motion') {
     if (cap.auto_contrast_cut) return { fx: 'contrast-flash', fxIndices: [], accentColor: '' };
     if (cap.auto_blur_focus) {
-      const pool = ['blur-focus', 'freeze-zoom', 'duotone-noir'];
-      let bOrd = 0;
-      for (const c of currentCaptions) {
-        if (c === cap) break;
-        if (c.auto_blur_focus && !c.auto_contrast_cut && !(c.effects || []).some((ef) => bMap[ef.fx])) bOrd += 1;
-      }
-      return { fx: pool[bOrd % pool.length], fxIndices: [], accentColor: '' };
+      // Owner (2026-12-04): blur/spotlight scene FX removed — no auto assignment.
+      return null;
     }
   }
   return null;
