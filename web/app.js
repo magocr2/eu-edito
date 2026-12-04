@@ -348,6 +348,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   } else {
     ov.style.top = ($('posY')?.value || 74) + '%';
   }
+  const isLivePlaying = ($('previewVideo') && !$('previewVideo').paused);
   syncBackdropOverlayPhase(activeCap, curPlayT, animate && !isLivePlaying);
   const sc = Number($('capScale')?.value || 100);
   const wSp = Number($('wordSpacing')?.value || 1.0);
@@ -406,7 +407,6 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
 
   if ($('gfxDirField')) $('gfxDirField').hidden = !(activeFx || '').startsWith('arrow-');
 
-  const isLivePlaying = ($('previewVideo') && !$('previewVideo').paused);
   if (isLivePlaying && !previewExit) syncPlaybackWords();
 
   if (animate) {
