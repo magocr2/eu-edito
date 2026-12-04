@@ -1257,6 +1257,12 @@ def pick_cinematic_moments(captions, min_gap_s=6.0, max_moments=3):
     return chosen
 
 
+# Owner (2026-12-04): blur/spotlight-style scene FX are REMOVED. Only
+# background-swapping plates (fullscreen kinds) remain, and only when the
+# user picks them — nothing blur/spotlight-like may be resolved or applied.
+_REMOVED_SCENE_FX = {"blur-focus", "spotlight-dim", "duotone-noir", "freeze-zoom", "glitch-shift", "flash-impact"}
+
+
 def resolve_caption_backdrop_state(captions, style_id="classic"):
     """Resolve backdrop/climax FX (blur, spotlight, P&B, emotional plates) consistently for ASS & video filters."""
     cfg = resolve_caption_model(style_id)
@@ -1273,13 +1279,13 @@ def resolve_caption_backdrop_state(captions, style_id="classic"):
         fx_acc = c.get("accent_color") or ""
         for ef in card_effects:
             ef_id = (ef.get("fx") or "").strip().lower()
-            if ef_id in BACKDROP_FX_SPECS:
+            if ef_id in BACKDROP_FX_SPECS and ef_id not in _REMOVED_SCENE_FX:
                 found_fx = ef_id
                 fx_idxs = [int(i) for i in (ef.get("fx_indices") or [])]
                 fx_gfx = ef.get("gfx_cfg") if isinstance(ef.get("gfx_cfg"), dict) else fx_gfx
                 fx_acc = ef.get("accent_color") or fx_acc
                 break
-        if not found_fx and cap_fx in BACKDROP_FX_SPECS:
+        if not found_fx and cap_fx in BACKDROP_FX_SPECS and cap_fx not in _REMOVED_SCENE_FX:
             found_fx = cap_fx
             fx_idxs = [int(i) for i in (c.get("fx_indices") or [])]
         if not found_fx and c.get("contrast_cut"):
@@ -1313,10 +1319,8 @@ def resolve_caption_backdrop_state(captions, style_id="classic"):
                 flagged_b = pick_blur_focus_indices(captions, exclude_indices=excl)
             except Exception:
                 flagged_b = set()
-        _dyn_scene_pool = ("blur-focus", "freeze-zoom", "duotone-noir")
-        for b_ord, bi in enumerate(sorted(flagged_b)):
-            if bi not in backdrop_map:
-                backdrop_map[bi] = (_dyn_scene_pool[b_ord % len(_dyn_scene_pool)], [], None, "")
+        # No automatic scene FX anymore (owner, 2026-12-04): the old pool
+        # (blur-focus / freeze-zoom / duotone-noir) was removed.
 
     return backdrop_map
 
@@ -1729,10 +1733,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
     def _word_reveal(rel_ms, dur_ms, is_glow=False, is_main_tok=False, base_scale=100):
         bs = max(36, int(round(base_scale or 100)))
-        fade_ms = 55 if in_anim == "none" else min(190, max(95, int(in_ms * 0.52)))
+        fade_ms = 55 if in_anim == "none" else min(280, max(130, int(in_ms * 0.62)))
         # Sync directly with real spoken word onset (never premature before vocal onset)
         t0 = min(max(0, dur_ms - fade_ms - 50), max(0, int(round(rel_ms)))) if in_anim != "none" else 0
-        exit_dur = 45 if out_anim == "none" else min(145, max(85, int(dur_ms * 0.14)))
+        exit_dur = 45 if out_anim == "none" else min(200, max(110, int(dur_ms * 0.18)))
         exit_s = max(t0 + fade_ms + 35, dur_ms - exit_dur)
         has_clean_exit = (out_anim != "none" and dur_ms > (exit_s + 40))
         exit_blur = "\\blur2.4" if in_anim == "blur-fade" else ""
@@ -2091,15 +2095,19 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             best_i = max(range(n_w), key=lambda k: _word_score(c_words[k]))
             emph_set = {best_i}
 
-        s_font = spec.get("small_font", "Switzer Light")
-        m_font = spec.get("main_font", "Switzer Bold")
-        m_bold = spec.get("main_bold", -1)
-        m_italic = spec.get("main_italic", 0)
-        ctx_sz = max(36, int(62 * scale_f * user_scale))
-        hero_sz = max(52, int(ctx_sz * float(spec.get("main_scale", 1.48))))
+        # Owner (2026-12-04): a scene plate changes ONLY the background.
+        # The text keeps the caption model's own fonts, sizes and entry
+        # animation, so the highlight never changes color or format when
+        # a scene effect fires.
+        s_font = cfg.get("small_font", "Switzer Light")
+        m_font = cfg.get("main_font", "Switzer Bold")
+        m_bold = cfg.get("main_bold", -1)
+        m_italic = cfg.get("main_italic", 0)
+        ctx_sz = max(30, int(s_size))
+        hero_sz = max(40, int(m_size))
         tr_fsp = round(-3.2 * scale_f, 1)
         dir_mode = ((card_gfx or {}).get("direction") or "auto").strip().lower()
-        anim_kind = spec.get("anim", "elastic-pop")
+        anim_kind = in_anim or spec.get("anim", "elastic-pop")
 
         def _render_card_phase(sub_words, sub_offset, ps, pe, bg_hex, fg_hex, acc_hex, edge_hex=None):
             if not sub_words or pe <= ps + 0.08:
@@ -2107,7 +2115,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             pt0, pt1 = _fmt_ass_time(ps), _fmt_ass_time(pe)
             dur_ms_p = max(160, int(round((pe - ps) * 1000)))
             fg_ass = _hex_to_ass_bgr(fg_hex or "#FFFFFF")
-            acc_ass = _hex_to_ass_bgr(acc_hex or inline_acc_hex or "#FFFFFF")
+            # The highlight color is ALWAYS the caption model's accent,
+            # never the plate's — it cannot change mid-video.
+            acc_ass = _hex_to_ass_bgr(inline_acc_hex or acc_hex or "#FFFFFF")
             is_light_bg = bool(bg_hex and fg_hex and fg_hex.lower().startswith(("#0", "#1", "#2")))
 
             # Layer 4: Fullscreen backdrop plate + radial studio depth (no distracting top/bottom lines)
@@ -2115,7 +2125,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 bg_ass = _hex_to_ass_bgr(bg_hex)
                 events.append(
                     f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                    f"{{\\an7\\pos(0,0)\\fad(420,420)\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
+                    f"{{\\an7\\pos(0,0)\\fad(500,500)\\p1\\1c{bg_ass}\\1a&H00&\\bord0\\shad0}}"
                     f"m 0 0 l {width} 0 l {width} {height} l 0 {height}{{\\p0}}"
                 )
                 if edge_hex:
@@ -2124,7 +2134,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     cx_e, cy_e = width // 2, height // 2
                     events.append(
                         f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                        f"{{\\an7\\pos(0,0)\\fad(420,420)\\p1\\1c{edge_ass}\\1a&H64&\\bord0\\shad0\\blur95}}"
+                        f"{{\\an7\\pos(0,0)\\fad(500,500)\\p1\\1c{edge_ass}\\1a&H64&\\bord0\\shad0\\blur95}}"
                         f"m {cx_e} {cy_e - rh} b {cx_e + rw} {cy_e - rh} {cx_e + rw} {cy_e + rh} {cx_e} {cy_e + rh} "
                         f"b {cx_e - rw} {cy_e + rh} {cx_e - rw} {cy_e - rh} {cx_e} {cy_e - rh}{{\\p0}}"
                     )
@@ -3266,7 +3276,7 @@ def render_video(
             if kind == "overlay_png":
                 _, c_idx, cs, cd, anim_in, anim_out, anim_dur, anim_int, tx, ty = st
                 ce = cs + cd
-                fd_in = 0.05 if anim_in == "none" else min(0.45, max(0.18, anim_dur))
+                fd_in = 0.05 if anim_in == "none" else min(0.60, max(0.30, anim_dur))
                 fd_out = 0.05 if anim_out == "none" else min(0.45, max(0.18, anim_dur))
                 ox, oy = motion_overlay_expr(anim_in, anim_out, anim_dur, anim_int, cs, ce, tx, ty, w_even, h_even)
                 fc_parts.append(
@@ -3279,7 +3289,7 @@ def render_video(
             elif kind == "floating":
                 _, m_idx, is_img, bw, bh, rad, comp_rot, cs, cd, anim_in, anim_out, anim_dur, anim_int, tx, ty = st
                 ce = cs + cd
-                fd_in = 0.05 if anim_in == "none" else min(0.45, max(0.18, anim_dur))
+                fd_in = 0.05 if anim_in == "none" else min(0.60, max(0.30, anim_dur))
                 fd_out = 0.05 if anim_out == "none" else min(0.45, max(0.18, anim_dur))
                 rot_rad = f"{comp_rot * 3.14159265 / 180.0:.5f}"
                 rot_f = f",rotate={rot_rad}:c=none:ow='rotw({rot_rad})':oh='roth({rot_rad})'" if abs(comp_rot) > 0.25 else ""
