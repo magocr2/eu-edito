@@ -1506,7 +1506,7 @@ async function handleVideoFilesSelected(fileList, append = false) {
     });
   }
 
-  videoUnlocked = true; currentJobId = ''; cachedVideoBlob = null; currentCaptions = []; currentTakeRanges = []; currentKeepRanges = [];
+  videoUnlocked = true; currentJobId = ''; clearSessionJob(); cachedVideoBlob = null; currentCaptions = []; currentTakeRanges = []; currentKeepRanges = [];
   flowStage = 'transcribe'; activePreviewCaptionIdx = -1; fxPickedTarget = null; brollPickedMoment = null; pendingCardBrollIdx = -1;
   clearMediaPreview();
   $('reviewCard').hidden = true;
@@ -1632,6 +1632,50 @@ function editedDuration() {
   const ranges = (typeof currentKeepRanges !== 'undefined' && currentKeepRanges.length) ? currentKeepRanges : null;
   if (!ranges) return Number($('previewVideo')?.duration || 0);
   return ranges.reduce((a, r) => a + Math.max(0, Number(r.e || 0) - Number(r.s || 0)), 0);
+}
+
+// Sessão recuperável: se a página recarregar no meio do trabalho, o job
+// (que vive ~4h no servidor) é reanexado em vez de perdido.
+function saveSessionJob() {
+  try { if (currentJobId) localStorage.setItem('euEditoJob', JSON.stringify({ id: currentJobId, ts: Date.now() })); } catch {}
+}
+function clearSessionJob() {
+  try { localStorage.removeItem('euEditoJob'); } catch {}
+}
+async function tryResumeSavedJob() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('euEditoJob') || 'null'); } catch {}
+  if (!saved || !saved.id || (Date.now() - Number(saved.ts || 0)) > 4 * 3600 * 1000) return;
+  try {
+    const st = await safeJson(await fetch('/api/jobs/' + saved.id));
+    if (!st || st.error || !st.status) { clearSessionJob(); return; }
+    currentJobId = saved.id;
+    if (Array.isArray(st.keep_ranges) && st.keep_ranges.length) currentKeepRanges = st.keep_ranges;
+    if (st.status === 'done' && st.video_url) {
+      lastVideoUrl = st.video_url; cachedVideoBlob = null; cachedShareFile = null;
+      if ($('previewCard')) $('previewCard').hidden = false;
+      setPreviewVideoSrcSafe(st.video_url, false);
+      if ($('previewVideo')) { $('previewVideo').muted = false; $('previewVideo').hidden = false; }
+      if ($('emptyStage')) $('emptyStage').hidden = true;
+      if ($('liveOverlay')) $('liveOverlay').hidden = true;
+      $('downloadMp4').href = st.video_url + '?dl=1'; $('downloadMp4').download = `eu-edito-${currentJobId || 'pronto'}.mp4`;
+      if (st.srt_url) { $('downloadSrt').href = st.srt_url; $('downloadSrt').download = `eu-edito-${currentJobId || 'pronto'}.srt`; }
+      if ($('shareBtn')) $('shareBtn').hidden = !(navigator.share || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
+      if ($('transcriptText')) $('transcriptText').textContent = st.transcript || '';
+      if ($('statsRow') && st.stats) $('statsRow').innerHTML = `<div class="stat-pill"><strong>${st.stats.resolution}</strong><small>Qualidade</small></div><div class="stat-pill"><strong>${st.stats.duration}s</strong><small>Duração</small></div><div class="stat-pill"><strong>${st.stats.removed_seconds}s</strong><small>Cortados</small></div>`;
+      if ($('expiryNote')) $('expiryNote').textContent = st.expires_at ? `⏳ Este vídeo fica disponível até às ${new Date(st.expires_at * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — baixe agora pra não perder.` : '';
+      if ($('resultBox')) $('resultBox').hidden = false;
+      flowStage = 'render';
+    } else if (st.status === 'review' && Array.isArray(st.captions) && st.captions.length) {
+      const freshCaps = st.captions.map((c) => ({ ...c }));
+      analyzeCaptionsSmart(freshCaps, true);
+      renderCaptionEditor(freshCaps);
+      if ($('reviewCard')) $('reviewCard').hidden = false;
+      flowStage = 'render';
+      if ($('transcribeBtn')) { $('transcribeBtn').disabled = false; $('transcribeBtn').textContent = '🔄 Reprocessar Transcrição'; }
+      if ($('generateBtn')) { $('generateBtn').textContent = '🚀 Gerar Vídeo Pronto →'; $('generateBtn').disabled = false; }
+    }
+  } catch {}
 }
 
 function fmtMMSS(sec) {
@@ -1871,6 +1915,7 @@ function buildRenderPayload() {
 }
 
 async function pollRenderCompletion() {
+  saveSessionJob();
   while (true) {
     await new Promise((r) => setTimeout(r, 1400));
     const st = await safeJson(await fetch('/api/jobs/' + currentJobId));
@@ -1889,6 +1934,7 @@ async function pollRenderCompletion() {
       $('shareBtn').hidden = !(navigator.share || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
       $('transcriptText').textContent = st.transcript || '';
       $('statsRow').innerHTML = `<div class="stat-pill"><strong>${st.stats.resolution}</strong><small>Qualidade</small></div><div class="stat-pill"><strong>${st.stats.duration}s</strong><small>Duração</small></div><div class="stat-pill"><strong>${st.stats.removed_seconds}s</strong><small>Cortados</small></div>`;
+      if ($('expiryNote')) $('expiryNote').textContent = st.expires_at ? `⏳ Este vídeo fica disponível até às ${new Date(st.expires_at * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — baixe agora pra não perder.` : '';
       $('progressBox').hidden = true; $('resultBox').hidden = false; $('resultBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
       $('generateBtn').disabled = false; setStickyVisible(false); break;
     }
@@ -1938,6 +1984,7 @@ async function runOneClickPipeline(chosenPreset = null) {
       if (st.status === 'review') {
         const freshCaps = (st.captions || []).map((c) => ({ ...c }));
         if (Array.isArray(st.keep_ranges) && st.keep_ranges.length) currentKeepRanges = st.keep_ranges;
+        saveSessionJob();
         analyzeCaptionsSmart(freshCaps, true);
         if (chosenPreset) {
           applyPresetObj(chosenPreset);
@@ -2027,6 +2074,7 @@ async function runTranscribeOnly() {
       if (st.status === 'review') {
         const freshCaps = (st.captions || []).map((c) => ({ ...c }));
         if (Array.isArray(st.keep_ranges) && st.keep_ranges.length) currentKeepRanges = st.keep_ranges;
+        saveSessionJob();
         analyzeCaptionsSmart(freshCaps, true);
         renderCaptionEditor(freshCaps);
         $('progressBox').hidden = true;
@@ -2864,3 +2912,4 @@ renderPresetsUI();
 syncVideoFilterClasses();
 syncOverlay(false);
 goToStep(1);
+tryResumeSavedJob();
