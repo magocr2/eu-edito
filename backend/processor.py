@@ -1657,8 +1657,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             return m_line_h * (inline_m_sz / max(m_size, 1))
         return s_line_h
 
-    def _stack_rows_y(row_heights, base_y, fx_pad_px=0):
-        """Distribute 1/2/3 lines in a tight, compact editorial block around base_y."""
+    def _stack_rows_y(row_heights, base_y, fx_pad_px=0, hero_idx=None):
+        """Distribute 1/2/3 lines in a tight, compact editorial block around base_y.
+
+        With hero_idx set (owner's rule for 2+ line formats), the highlight
+        row is the anchor: its center sits exactly on base_y and the context
+        rows hang above/below it — the highlight never ends up as a lone top
+        row with the text continuing underneath, nor pushed below center.
+        """
         if not row_heights:
             return []
         if len(row_heights) == 1:
@@ -1674,7 +1680,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if fx_pad_px > 0:
             gap_px = max(gap_px, fx_pad_px * 0.56)
         total_h = sum(row_heights) + gap_px * (len(row_heights) - 1)
-        top_edge = base_y - total_h / 2.0
+        if hero_idx is not None and 0 <= int(hero_idx) < len(row_heights):
+            hi = int(hero_idx)
+            hero_center_off = sum(row_heights[:hi]) + gap_px * hi + row_heights[hi] / 2.0
+            top_edge = base_y - hero_center_off
+        else:
+            top_edge = base_y - total_h / 2.0
         min_top, max_bot = height * 0.08, height * 0.90
         if top_edge < min_top:
             top_edge = min_top
@@ -2608,7 +2619,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 mm = set(range(len(s_main)))
                 cm = {i - s_lo for i in seg_c_set if s_lo <= i <= s_hi}
                 fm = {i - s_lo for i in seg_fx_set if s_lo <= i <= s_hi}
-                ys = _stack_rows_y([_row_visual_h(s_bef, mb, int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size), _row_visual_h(s_aft, ma, int(m_size * 0.94))], c_pos_y, fx_extra)
+                ys = _stack_rows_y([_row_visual_h(s_bef, mb, int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size), _row_visual_h(s_aft, ma, int(m_size * 0.94))], c_pos_y, fx_extra, hero_idx=1)
                 _emit_mixed_line(s_bef, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mb, inline_main_scale=0.94 if mb else 1.0, row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(s_bef)), row_align=c_align, max_w_override=c_max_w)
                 _emit_mixed_line(s_main, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
                 _emit_mixed_line(s_aft, c_pos_x, ys[2], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=ma, inline_main_scale=0.94 if ma else 1.0, row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1, len(s_aft)), row_align=c_align, max_w_override=c_max_w)
@@ -2623,12 +2634,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     b1, b2 = _split_two_balanced(s_bef, len(s_bef))
                     if b1 and b2:
                         k_b = len(b1)
-                        ys = _stack_rows_y([_row_visual_h(b1, set(), s_size), _row_visual_h(b2, set(), s_size), _row_visual_h(s_main, mm, m_size)], c_pos_y, fx_extra)
+                        ys = _stack_rows_y([_row_visual_h(b1, set(), s_size), _row_visual_h(b2, set(), s_size), _row_visual_h(s_main, mm, m_size)], c_pos_y, fx_extra, hero_idx=2)
                         _emit_mixed_line(b1, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx="none", cine_local_set=set(), fx_local_set=set(), card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, row_align=c_align, max_w_override=c_max_w)
                         _emit_mixed_line(b2, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx="none", cine_local_set=set(), fx_local_set=set(), card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, row_align=c_align, max_w_override=c_max_w)
                         _emit_mixed_line(s_main, c_pos_x, ys[2], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
                         return
-                ys = _stack_rows_y([_row_visual_h(s_bef, mb, int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size)], c_pos_y, fx_extra)
+                ys = _stack_rows_y([_row_visual_h(s_bef, mb, int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size)], c_pos_y, fx_extra, hero_idx=1)
                 _emit_mixed_line(s_bef, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mb, row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(s_bef)), row_align=c_align, max_w_override=c_max_w)
                 _emit_mixed_line(s_main, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
             else:
@@ -2638,7 +2649,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 mm = set(range(len(s_main)))
                 cm = {i - s_lo for i in seg_c_set if s_lo <= i <= s_hi}
                 fm = {i - s_lo for i in seg_fx_set if s_lo <= i <= s_hi}
-                ys = _stack_rows_y([_row_visual_h(s_main, mm, m_size), _row_visual_h(s_aft, ma, int(m_size * 0.94))], c_pos_y, fx_extra)
+                ys = _stack_rows_y([_row_visual_h(s_main, mm, m_size), _row_visual_h(s_aft, ma, int(m_size * 0.94))], c_pos_y, fx_extra, hero_idx=0)
                 _emit_mixed_line(s_main, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
                 _emit_mixed_line(s_aft, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=ma, row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1, len(s_aft)), row_align=c_align, max_w_override=c_max_w)
 
