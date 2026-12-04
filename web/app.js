@@ -2360,7 +2360,8 @@ function renderAppliedEffectsList() {
     dot.style.background = it.ef.accent_color || it.ef.gfx_cfg?.color || '#FACC15';
     const meta = document.createElement('div'); meta.className = 'fx-list-meta';
     const st = document.createElement('strong'); st.textContent = `${FX_LABELS[it.ef.fx] || it.ef.fx} · "${it.expr}"`;
-    const sm = document.createElement('small'); sm.textContent = `Fala ${it.cIdx + 1} · ${Number(it.s || 0).toFixed(1)}s–${Number(it.e || 0).toFixed(1)}s`;
+    const scopeTxt = it.ef.scope === 'phrase' ? ' · frase toda' : (it.ef.scope === 'scene' ? ` · cena (${it.ef.span || 2} frases)` : '');
+    const sm = document.createElement('small'); sm.textContent = `Fala ${it.cIdx + 1}${scopeTxt} · ${Number(it.s || 0).toFixed(1)}s–${Number(it.e || 0).toFixed(1)}s`;
     meta.append(st, sm);
     const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'fx-del-btn'; delBtn.textContent = '🗑️ Tirar';
     delBtn.addEventListener('click', () => {
@@ -2376,6 +2377,10 @@ function renderAppliedEffectsList() {
   });
 }
 
+$('fxScopeSelect')?.addEventListener('change', () => {
+  if ($('fxSpanField')) $('fxSpanField').hidden = ($('fxScopeSelect')?.value !== 'scene');
+});
+
 $('applyCardFxBtn')?.addEventListener('click', () => {
   const sel = getFxSelection();
   if (!sel || !currentCaptions[sel.cardIdx]) { flash('Transcreva o vídeo na Etapa 2 primeiro.'); return; }
@@ -2383,15 +2388,32 @@ $('applyCardFxBtn')?.addEventListener('click', () => {
   if (!fx || fx === 'none') { flash('Escolha um efeito gráfico na lista acima.'); return; }
   const cap = currentCaptions[sel.cardIdx];
   const cfg = readGfxConfig();
+  // Alcance do efeito: palavra(s) / frase toda / cena (várias frases).
+  const scope = $('fxScopeSelect')?.value || 'word';
+  let fxIndices = [...sel.wordIndices];
+  let fxEnd = sel.end;
+  let span = 1;
+  if (scope === 'phrase' || scope === 'scene') {
+    const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    fxIndices = toks.map((_, i) => i);
+    fxEnd = Number(cap.e || sel.end);
+    if (scope === 'scene') {
+      span = Math.max(2, parseInt($('fxSpanSelect')?.value || '2', 10) || 2);
+      const lastCap = currentCaptions[Math.min(currentCaptions.length - 1, sel.cardIdx + span - 1)];
+      if (lastCap) fxEnd = Number(lastCap.e || fxEnd);
+    }
+  }
   cap.effects = cap.effects || [];
   cap.effects.push({
     id: 'fx_' + Date.now(),
     fx,
-    fx_indices: [...sel.wordIndices],
+    fx_indices: fxIndices,
+    scope,
+    span,
     gfx_cfg: { ...cfg },
     accent_color: cfg.color,
     start: Number(sel.start.toFixed(2)),
-    end: Number(sel.end.toFixed(2)),
+    end: Number(fxEnd.toFixed(2)),
   });
   closeFxWordEditor();
   renderAppliedEffectsList();
