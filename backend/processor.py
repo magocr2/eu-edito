@@ -285,64 +285,58 @@ _PT_WORD_FIXES = {
 }
 
 
-def _retime_implausible_words(words):
-    """Safety net for weak local Whisper word timestamps.
+def _retime_caption_words(cap):
+    """Safety net for tiled/implausible word timestamps, applied per caption block.
 
-    Small local models often 'tile' words across the whole speech run —
-    every word ends exactly when the next starts and short words get
-    absurd durations (measured: 'mais' = 1.38s, 'e' = 0.88s). Karaoke and
+    Some transcription paths return words 'tiled' across the block — every
+    word ends exactly when the next starts and short words get absurd
+    durations (measured: 'mais' = 1.38s, 'e' = 0.88s). Karaoke and
     word-reveal follow those times literally, so words surface up to
-    ~1.4s after being spoken. When a run of words looks tiled/implausible,
-    redistribute the run's span across its words proportionally to word
-    length (longer words naturally take longer), preserving the run's
-    start/end and the real pauses between runs. Plausible timings
-    (e.g. Groq large-v3) pass through untouched.
+    ~1.4s after being spoken. When a block looks tiled, redistribute the
+    block's own span across its words proportionally to word length
+    (longer words naturally take longer), preserving the block's
+    start/end. Per-block on purpose: redistributing across the whole
+    transcript stretches dense passages and compresses sparse ones.
+    Plausible timings pass through untouched.
     """
-    if not words or len(words) < 2:
-        return words
-    out = [dict(w) for w in words]
-    # Split into runs separated by real pauses (> 0.30s of silence)
-    runs = []
-    run = [0]
-    for i in range(1, len(out)):
-        if out[i]["s"] - out[i - 1]["e"] > 0.30:
-            runs.append(run)
-            run = [i]
-        else:
-            run.append(i)
-    runs.append(run)
+    words = cap.get("words") or []
+    if len(words) < 2:
+        return
+    span = float(words[-1]["e"]) - float(words[0]["s"])
+    if span < 1.1:
+        return
 
     def _letters(w):
         return max(2, len(re.sub(r"[^\wà-úÀ-Ú]", "", w["w"])))
 
-    for run in runs:
-        if len(run) < 2:
-            continue
-        ws = [out[i] for i in run]
-        span = ws[-1]["e"] - ws[0]["s"]
-        if span < 1.1:
-            continue
-        durs = [w["e"] - w["s"] for w in ws]
-        implausible = (
-            any(d > 0.75 and _letters(w) <= 5 for w, d in zip(ws, durs))
-            or (sum(durs) / len(durs) > 0.62 and max(durs) > 0.85)
-        )
-        if not implausible:
-            continue
-        weights = [float(_letters(w)) for w in ws]
-        total_w = sum(weights) or 1.0
-        run_end = ws[-1]["e"]
-        cursor = ws[0]["s"]
-        for j, w in enumerate(ws):
-            if j == len(ws) - 1:
-                w["s"] = round(min(cursor, run_end - 0.09), 3)
-                w["e"] = round(run_end, 3)
-            else:
-                d = max(0.09, span * weights[j] / total_w)
-                w["s"] = round(cursor, 3)
-                w["e"] = round(cursor + d, 3)
-                cursor += d
-    return out
+    durs = [float(w["e"]) - float(w["s"]) for w in words]
+    implausible = (
+        any(d > 0.75 and _letters(w) <= 5 for w, d in zip(words, durs))
+        or (sum(durs) / len(durs) > 0.62 and max(durs) > 0.85)
+    )
+    if not implausible:
+        return
+    weights = [float(_letters(w)) for w in words]
+    total_w = sum(weights) or 1.0
+    cap_s = float(words[0]["s"])
+    cap_e = float(words[-1]["e"])
+    o_span = float(cap.get("orig_e", cap_e)) - float(cap.get("orig_s", cap_s))
+    o_base = float(cap.get("orig_s", cap_s))
+    cursor = cap_s
+    for j, w in enumerate(words):
+        if j == len(words) - 1:
+            new_s = min(cursor, cap_e - 0.09)
+            new_e = cap_e
+        else:
+            d = max(0.09, span * weights[j] / total_w)
+            new_s = cursor
+            new_e = cursor + d
+            cursor += d
+        if o_span > 0 and span > 0:
+            w["orig_s"] = round(o_base + (new_s - cap_s) / span * o_span, 3)
+            w["orig_e"] = round(o_base + (new_e - cap_s) / span * o_span, 3)
+        w["s"] = round(new_s, 3)
+        w["e"] = round(new_e, 3)
 
 
 def _postprocess_transcript_words(words):
@@ -389,7 +383,7 @@ def _postprocess_transcript_words(words):
             cleaned[-1]["e"] = max(cleaned[-1]["e"], e_t)
             continue
         cleaned.append({"w": txt, "s": s_t, "e": e_t})
-    return _retime_implausible_words(cleaned)
+    return cleaned
 
 
 def _transcribe_worker_subprocess(audio_input, model_name, device, compute_type, cpu_threads, beam, language):
@@ -790,6 +784,9 @@ def build_captions(words, keep_ranges, max_chars=26):
                 wb.insert(0, tok)
                 b["s"], b["orig_s"] = tok["s"], tok["orig_s"]
                 b["text"] = " ".join(x["w"] for x in wb)
+    # Final pass: repair tiled word timings inside each block (see _retime_caption_words)
+    for cap in merged:
+        _retime_caption_words(cap)
     return merged
 
 
