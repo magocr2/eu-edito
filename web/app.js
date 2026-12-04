@@ -1926,6 +1926,10 @@ async function pollRenderCompletion() {
   while (true) {
     await new Promise((r) => setTimeout(r, 1400));
     const st = await safeJson(await fetch('/api/jobs/' + currentJobId));
+    if (st.error) {
+      if (/job não encontrado/i.test(st.error)) throw new Error('O servidor reiniciou durante o processamento e a sessão se perdeu. Envie o vídeo novamente.');
+      throw new Error(st.error);
+    }
     $('progressText').textContent = st.message || 'Renderizando…'; $('progressPct').textContent = (st.progress || 0) + '%'; $('progressFill').style.width = (st.progress || 0) + '%';
     if (st.status === 'done') {
       clearMediaPreview(); lastVideoUrl = st.video_url; cachedVideoBlob = null; cachedShareFile = null;
@@ -2443,10 +2447,30 @@ async function executeRenderFromCurrentState() {
   }
   $('progressBox').hidden = false; $('progressBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
   try {
-    const ren = await safeJson(await fetch('/api/render', {
+    let ren = await safeJson(await fetch('/api/render', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(buildRenderPayload()),
     }));
+    if (ren.error && /job não encontrado/i.test(ren.error)) {
+      // O servidor perdeu o job (reiniciou/atualizou no meio do trabalho).
+      if (selectedFile) {
+        // Recupera sozinho: reenvia o vídeo preservando as legendas editadas.
+        flash('O servidor reiniciou e perdeu a sessão — reenviando seu vídeo automaticamente, sem perder suas edições…');
+        const savedCaps = currentCaptions.map((c) => ({ ...c }));
+        const savedRanges = currentKeepRanges;
+        const ok = await runTranscribeOnly();
+        if (!ok) throw new Error('Não consegui recuperar a sessão. Envie o vídeo novamente.');
+        currentCaptions = savedCaps;
+        if (savedRanges && savedRanges.length) currentKeepRanges = savedRanges;
+        ren = await safeJson(await fetch('/api/render', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(buildRenderPayload()),
+        }));
+      } else {
+        clearSessionJob();
+        throw new Error('Sua sessão expirou no servidor. Envie o vídeo novamente pra continuar.');
+      }
+    }
     if (ren.error) throw new Error(ren.error);
     await pollRenderCompletion();
   } catch (err) {
