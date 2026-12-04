@@ -2239,8 +2239,35 @@ function openFxWordEditor(cIdx, wIdx) {
   if ($('fxViewEditor')) $('fxViewEditor').hidden = false;
   focusCaptionCard(cIdx, false);
   syncSelectionUI();
+  renderFxEditorWords();
   startFxMiniLoop();
   $('fxViewEditor')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+// Word chips inside the FX editor: the user taps to choose EXACTLY which
+// words of the caption receive the effect (tap again to remove; at least
+// one word always stays selected).
+function renderFxEditorWords() {
+  const box = $('fxEditorWords');
+  if (!box) return;
+  box.replaceChildren();
+  if (!fxPickedTarget || !currentCaptions[fxPickedTarget.cardIdx]) return;
+  const cap = currentCaptions[fxPickedTarget.cardIdx];
+  const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const picked = new Set(fxPickedTarget.wordIndices);
+  toks.forEach((tok, wIdx) => {
+    const btn = document.createElement('button'); btn.type = 'button';
+    btn.className = 'tx-word-btn' + (picked.has(wIdx) ? ' is-picked' : '');
+    btn.textContent = tok;
+    btn.addEventListener('click', () => {
+      const arr = [...fxPickedTarget.wordIndices];
+      const k = arr.indexOf(wIdx);
+      if (k >= 0) { if (arr.length > 1) arr.splice(k, 1); } else { arr.push(wIdx); }
+      fxPickedTarget = { cardIdx: fxPickedTarget.cardIdx, wordIndices: arr.sort((a, b) => a - b) };
+      syncSelectionUI();
+      renderFxEditorWords();
+    });
+    box.append(btn);
+  });
 }
 function closeFxWordEditor() {
   stopFxMiniLoop();
@@ -2275,20 +2302,7 @@ function renderTranscriptPicker(containerId, mode) {
       const btn = document.createElement('button'); btn.type = 'button';
       btn.className = 'tx-word-btn' + (hlSet.has(wIdx) ? ' is-hl' : '') + (hasFxSet.has(wIdx) ? ' is-has-fx' : '') + (pickedSet.has(wIdx) ? ' is-picked' : '');
       btn.textContent = tok;
-      btn.addEventListener('click', () => {
-        // FX mode with the editor already open on THIS caption: tapping a
-        // word toggles it in the effect's word set, so the user picks
-        // exactly which words receive the effect (tap again to remove).
-        if (mode === 'fx' && fxPickedTarget && fxPickedTarget.cardIdx === cIdx && $('fxViewEditor') && !$('fxViewEditor').hidden) {
-          const arr = [...fxPickedTarget.wordIndices];
-          const k = arr.indexOf(wIdx);
-          if (k >= 0) { if (arr.length > 1) arr.splice(k, 1); } else { arr.push(wIdx); }
-          fxPickedTarget = { cardIdx: cIdx, wordIndices: arr.sort((a, b) => a - b) };
-          syncSelectionUI();
-          return;
-        }
-        openFxWordEditor(cIdx, wIdx);
-      });
+      btn.addEventListener('click', () => openFxWordEditor(cIdx, wIdx));
       wRow.append(btn);
     });
     card.append(head, wRow);
@@ -2321,6 +2335,7 @@ function syncSelectionUI() {
   const selWordHasFx = !!(targetCap?.effects || []).some((ef) => (ef.fx_indices || []).some((wi) => fxSel.wordIndices.includes(wi)));
   if ($('removeCardFxBtn')) $('removeCardFxBtn').disabled = !selWordHasFx;
   renderTranscriptPicker('fxTranscriptList', 'fx');
+  renderFxEditorWords();
 }
 
 function syncBrollMomentUI() {
