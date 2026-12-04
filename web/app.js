@@ -1506,7 +1506,7 @@ async function handleVideoFilesSelected(fileList, append = false) {
     });
   }
 
-  videoUnlocked = true; currentJobId = ''; clearSessionJob(); cachedVideoBlob = null; currentCaptions = []; currentTakeRanges = []; currentKeepRanges = [];
+  videoUnlocked = true; currentJobId = ''; clearSessionJob(); resumedFromServer = false; cachedVideoBlob = null; currentCaptions = []; currentTakeRanges = []; currentKeepRanges = [];
   flowStage = 'transcribe'; activePreviewCaptionIdx = -1; fxPickedTarget = null; brollPickedMoment = null; pendingCardBrollIdx = -1;
   clearMediaPreview();
   $('reviewCard').hidden = true;
@@ -1636,6 +1636,7 @@ function editedDuration() {
 
 // Sessão recuperável: se a página recarregar no meio do trabalho, o job
 // (que vive ~4h no servidor) é reanexado em vez de perdido.
+var resumedFromServer = false;
 function saveSessionJob() {
   try { if (currentJobId) localStorage.setItem('euEditoJob', JSON.stringify({ id: currentJobId, ts: Date.now() })); } catch {}
 }
@@ -1677,7 +1678,9 @@ async function tryResumeSavedJob() {
       if ($('transcribeBtn')) { $('transcribeBtn').disabled = false; $('transcribeBtn').textContent = '🔄 Reprocessar Transcrição'; }
       if ($('generateBtn')) { $('generateBtn').textContent = '🚀 Gerar Vídeo Pronto →'; $('generateBtn').disabled = false; }
       goToStep(2);
+      resumedFromServer = true;
       try { analyzeCaptionsSmart(freshCaps, true); renderCaptionEditor(freshCaps); } catch {}
+      flash('Sessão recuperada: suas legendas voltaram e o vídeo está no servidor — pode gerar normalmente.');
     }
   } catch {}
 }
@@ -2428,7 +2431,7 @@ function updateProjectSummary() {
 }
 
 async function executeRenderFromCurrentState() {
-  if (!selectedFile) return;
+  if (!selectedFile && !resumedFromServer) return;
   if ($('generateBtn')) $('generateBtn').disabled = true;
   $('errorMsg').hidden = true; $('resultBox').hidden = true;
   if (flowStage === 'transcribe') {
