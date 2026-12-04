@@ -1327,16 +1327,31 @@ def collect_backdrop_timeline(captions, style_id="classic"):
             continue
         s = max(0.0, float(c.get("s", 0.0)))
         e_cap = float(c.get("e", s + 0.8))
-        # An FX applied to specific word(s) hugs those words (±0.30s) instead of
-        # swallowing the whole caption block; automatic FX keep the block window.
+        # Effect scope (owner): "word" hugs the picked words (±0.30s);
+        # "phrase" covers the whole caption block; "scene" spans several
+        # captions — background FX that need real screen time.
+        scope = ""
+        span = 1
+        for ef in (c.get("effects") or []):
+            if isinstance(ef, dict) and (ef.get("fx") or "").strip().lower() == fx_id:
+                scope = (ef.get("scope") or "").strip().lower()
+                try:
+                    span = max(1, int(ef.get("span") or 1))
+                except Exception:
+                    span = 1
+                break
+        last_idx = idx
+        if scope == "scene" and span > 1:
+            last_idx = min(n - 1, idx + span - 1)
+            e_cap = max(e_cap, float(captions[last_idx].get("e", e_cap)))
         fx_idxs = info[1] or []
         cap_words = [w for w in (c.get("words") or []) if isinstance(w, dict)]
-        if fx_idxs and cap_words:
+        if scope not in ("phrase", "scene") and fx_idxs and cap_words:
             sel = [cap_words[i] for i in fx_idxs if 0 <= i < len(cap_words)]
             if sel:
                 s = max(s, min(float(w["s"]) for w in sel) - 0.30)
                 e_cap = min(e_cap, max(float(w["e"]) for w in sel) + 0.30)
-        next_s = float(captions[idx + 1]["s"]) if idx + 1 < n else 9999.0
+        next_s = float(captions[last_idx + 1]["s"]) if last_idx + 1 < n else 9999.0
         e = min(e_cap + 0.14, max(e_cap + 0.04, next_s - 0.02))
         if e > s + 0.08:
             windows.append((
