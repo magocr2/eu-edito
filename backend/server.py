@@ -258,8 +258,11 @@ def _run_transcribe_pipeline(job_id, opts):
         rhythm = opts.get("rhythm", "natural")
         keep_ranges = compute_keep_ranges(words, duration, cuts_enabled=cuts_on, rhythm=rhythm)
         captions = build_captions(words, keep_ranges, max_chars=int(opts.get("max_chars", 26)))
-        is_portrait = int(info.get("height") or 1920) >= int(info.get("width") or 1080)
-        captions = compute_dynamic_caption_layout(captions, face_timeline, is_portrait=is_portrait)
+        # A posição dinâmica ("legenda caminhante", dyn_pos) é exclusiva do modelo
+        # Editorial Dinâmico (editorial-motion) e é calculada na renderização,
+        # quando o modelo já foi escolhido. Não aplicar aqui: gravar dyn_pos em
+        # todas as legendas na transcrição fazia TODOS os modelos variarem de
+        # posição em vez de ficarem fixos na posição definida (pos_y/alinhamento).
         contrast_idxs = pick_contrast_cut_indices(captions)
         blur_idxs = pick_blur_focus_indices(captions, exclude_indices=contrast_idxs)
         for ci, cap in enumerate(captions):
@@ -299,7 +302,8 @@ def _run_render_pipeline(job_id, opts):
             captions = sync_edited_captions(raw_captions)
         else:
             captions = j.get("captions") or []
-        if opts.get("style") == "editorial-motion" or any(c.get("style_id") == "editorial-motion" for c in captions):
+        is_editorial_motion = opts.get("style") == "editorial-motion" or any(c.get("style_id") == "editorial-motion" for c in captions)
+        if is_editorial_motion:
             ft = j.get("face_timeline") or []
             if not ft:
                 try:
@@ -309,6 +313,11 @@ def _run_render_pipeline(job_id, opts):
                     ft = []
             is_portrait = int(info.get("height") or 1920) >= int(info.get("width") or 1080)
             captions = compute_dynamic_caption_layout(captions, ft, is_portrait=is_portrait)
+        else:
+            # Qualquer outro modelo: legenda FIXA na posição definida pelo usuário.
+            # Remove um dyn_pos herdado (de transcrição antiga ou do frontend) para
+            # o generate_ass usar pos_y/alinhamento em vez da posição caminhante.
+            captions = [{k: v for k, v in c.items() if k != "dyn_pos"} for c in captions]
         impacts = pick_impact_moments(captions)
 
         ass_path = jdir / "captions.ass"
