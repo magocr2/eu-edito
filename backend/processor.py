@@ -2445,10 +2445,50 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     break
             return set(range(lo, hi + 1))
 
+        def _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
+            """Owner's rule for lone-highlight captions: the context words get
+            their own moment FIRST; when the highlight moment comes, ONLY the
+            highlight (the whole quantity phrase) is on screen. Returns True
+            when the caption was emitted as a timed sequence."""
+            exp = _expand_phrase_main(seg_words, seg_m_set)
+            if not exp or len(exp) >= len(seg_words):
+                return False
+            lo, hi = min(exp), max(exp)
+            n = len(seg_words)
+            h_s = float(seg_words[lo].get("s", seg_s))
+            h_e = float(seg_words[hi].get("e", seg_e))
+            if h_e - h_s < 0.40:
+                need = 0.40 - (h_e - h_s)
+                room_before = (h_s - seg_s - 0.30) if lo > 0 else (h_s - seg_s)
+                take_b = min(need, max(0.0, room_before))
+                h_s -= take_b
+                room_after = (seg_e - h_e - 0.30) if hi < n - 1 else (seg_e - h_e)
+                h_e += min(need - take_b, max(0.0, room_after))
+            parts = []
+            if lo > 0:
+                parts.append((0, lo - 1, seg_s, h_s))
+            parts.append((lo, hi, h_s, h_e))
+            if hi < n - 1:
+                parts.append((hi + 1, n - 1, h_e, seg_e))
+            for k, (a, b, ss, ee) in enumerate(parts):
+                if ee - ss < 0.05:
+                    continue
+                seg_w = seg_words[a:b + 1]
+                loc_m = {i - a for i in exp if a <= i <= b}
+                loc_c = {i - a for i in seg_c_set if a <= i <= b}
+                loc_f = {i - a for i in seg_fx_set if a <= i <= b}
+                t0s = seg_t0s if k == 0 else _fmt_ass_time(ss)
+                t1s = seg_t1s if k == len(parts) - 1 else _fmt_ass_time(ee)
+                [ry] = _stack_rows_y([_row_visual_h(seg_w, loc_m, int(m_size * 0.94))], c_pos_y, fx_extra)
+                _emit_mixed_line(seg_w, c_pos_x, ry, ss, ee, t0s, t1s, main_local_set=loc_m, inline_main_scale=0.94, row_fx=cap_fx, cine_local_set=loc_c, fx_local_set=loc_f, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + a, len(seg_w)), row_align=c_align, max_w_override=c_max_w)
+            return True
+
         def _emit_isolated_caption(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset=0, depth=0):
             if not seg_words:
                 return
             if eff_req_lines == 1 or len(seg_words) == 1:
+                if depth == 0 and len(seg_words) > 1 and _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
+                    return
                 [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.88))], c_pos_y, fx_extra if eff_req_lines != 1 else 0)
                 _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=_expand_phrase_main(seg_words, seg_m_set), inline_main_scale=0.88, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)), row_align=c_align, max_w_override=c_max_w)
                 return
@@ -2461,6 +2501,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             # reads as a dangling word (the UI promises "sem palavra solta").
             # For short captions, fall back to one mixed line, hero inline.
             if len(s_main) == 1 and (s_bef or s_aft) and len(seg_words) <= 5 and eff_req_lines != 1:
+                if _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
+                    return
                 [ry] = _stack_rows_y([_row_visual_h(seg_words, seg_m_set, int(m_size * 0.94))], c_pos_y, fx_extra)
                 _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=_expand_phrase_main(seg_words, seg_m_set), inline_main_scale=0.94, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(seg_words)), row_align=c_align, max_w_override=c_max_w)
                 return
