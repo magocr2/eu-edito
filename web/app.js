@@ -888,7 +888,7 @@ function syncPrimaryFilePreview() {
           $('uploadSub').textContent = `Vídeo ${vid.videoWidth}×${vid.videoHeight} · ${fmtMMSS(vid.duration || 0)} — toque para trocar`;
         }
         vid.currentTime = 0.001;
-        vid.play().then(() => setTimeout(() => { vid.pause(); vid.muted = false; vid.currentTime = 0.001; refreshFaceZone(); }, 110)).catch(() => { vid.muted = false; });
+        vid.play().then(() => setTimeout(() => { vid.pause(); vid.muted = false; vid.currentTime = 0.001; }, 110)).catch(() => { vid.muted = false; });
       } catch {}
     }, { once: true });
     vid.load();
