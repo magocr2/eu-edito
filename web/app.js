@@ -1870,8 +1870,13 @@ function renderCaptionEditor(captions) {
       const toksOf = (t) => String(t || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
       const oldToks = toksOf(capEd.text);
       const oldSet = new Set(Array.isArray(capEd.main_indices) && capEd.main_indices.length ? capEd.main_indices : [Number(capEd.main_idx ?? 0)]);
-      let wanted = oldToks.filter((_, i2) => oldSet.has(i2)).map(normW).filter(Boolean);
-      if (!wanted.length && Array.isArray(capEd._mainWords)) wanted = capEd._mainWords;
+      // A memoria (_mainWords) manda durante a edicao: os indices atuais
+      // podem apontar pra outra palavra no texto intermediario (ex.: o
+      // indice antigo cai em "mil" enquanto "reais" ainda nao foi digitado)
+      // e nao podem trocar a identidade do destaque no meio da digitacao.
+      let wanted = [];
+      if (Array.isArray(capEd._mainWords) && capEd._mainWords.length) wanted = capEd._mainWords;
+      else wanted = oldToks.filter((_, i2) => oldSet.has(i2)).map(normW).filter(Boolean);
       capEd.text = inp.value;
       const newToks = toksOf(inp.value);
       const usedJ = new Set(); const mapped = [];
