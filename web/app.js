@@ -1650,6 +1650,11 @@ async function tryResumeSavedJob() {
   try {
     const st = await safeJson(await fetch('/api/jobs/' + saved.id));
     if (!st || st.error || !st.status) { clearSessionJob(); return; }
+    // Se o usuario ja comecou um trabalho novo nesta pagina (escolheu outro
+    // video ou ja tem outro job ativo), a sessao antiga nao pode sobrescrever
+    // o editor — era isso que fazia um texto antigo "piscar" na tela.
+    if ((typeof selectedFiles !== 'undefined' && selectedFiles && selectedFiles.length) || (typeof selectedFile !== 'undefined' && selectedFile)) return;
+    if (currentJobId && currentJobId !== saved.id) return;
     currentJobId = saved.id;
     videoUnlocked = true;
     if (Array.isArray(st.captions) && st.captions.length) currentCaptions = st.captions.map((c) => ({ ...c }));
@@ -1669,6 +1674,7 @@ async function tryResumeSavedJob() {
       if ($('expiryNote')) $('expiryNote').textContent = st.expires_at ? `⏳ Este vídeo fica disponível até às ${new Date(st.expires_at * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — baixe agora pra não perder.` : '';
       if ($('resultBox')) $('resultBox').hidden = false;
       flowStage = 'render';
+      resumedFromServer = true;
       goToStep(5);
     } else if (st.status === 'review' && Array.isArray(st.captions) && st.captions.length) {
       const freshCaps = st.captions.map((c) => ({ ...c }));
@@ -1677,7 +1683,7 @@ async function tryResumeSavedJob() {
       flowStage = 'render';
       if ($('transcribeBtn')) { $('transcribeBtn').disabled = false; $('transcribeBtn').textContent = '🔄 Reprocessar Transcrição'; }
       if ($('generateBtn')) { $('generateBtn').textContent = '🚀 Gerar Vídeo Pronto →'; $('generateBtn').disabled = false; }
-      goToStep(2);
+      goToStep(3);
       resumedFromServer = true;
       try { analyzeCaptionsSmart(freshCaps, true); renderCaptionEditor(freshCaps); } catch {}
       flash('Sessão recuperada: suas legendas voltaram e o vídeo está no servidor — pode gerar normalmente.');
@@ -1851,7 +1857,28 @@ function renderCaptionEditor(captions) {
     renderChipsAndSummary();
 
     inp.addEventListener('focus', () => focusCaptionCard(idx, false));
-    inp.addEventListener('input', () => { currentCaptions[idx].text = inp.value; activePreviewCaptionIdx = idx; renderChipsAndSummary(); syncOverlay(false); renderSyncTimeline(); markDirtyAfterRender(); });
+    inp.addEventListener('input', () => {
+      // O destaque acompanha a PALAVRA, nao a posicao: ao editar o texto, os
+      // indices sao remapeados para as mesmas palavras no texto novo; se a
+      // palavra de destaque sumiu, um novo destaque automatico e escolhido.
+      const capEd = currentCaptions[idx];
+      const normW = (w) => String(w || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+      const toksOf = (t) => String(t || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+      const oldToks = toksOf(capEd.text);
+      const oldSet = new Set(Array.isArray(capEd.main_indices) && capEd.main_indices.length ? capEd.main_indices : [Number(capEd.main_idx ?? 0)]);
+      const wanted = oldToks.filter((_, i2) => oldSet.has(i2)).map(normW).filter(Boolean);
+      capEd.text = inp.value;
+      const newToks = toksOf(inp.value);
+      const usedJ = new Set(); const mapped = [];
+      wanted.forEach((w) => {
+        const j = newToks.findIndex((t, ti) => !usedJ.has(ti) && normW(t) === w);
+        if (j >= 0) { usedJ.add(j); mapped.push(j); }
+      });
+      if (mapped.length) { capEd.main_indices = mapped.sort((a, b) => a - b); capEd.main_idx = capEd.main_indices[0]; }
+      else if (newToks.length) { const g = guessDefaultMainIdx(newToks); capEd.main_indices = [g]; capEd.main_idx = g; }
+      else { capEd.main_indices = []; }
+      activePreviewCaptionIdx = idx; renderChipsAndSummary(); syncOverlay(false); renderSyncTimeline(); markDirtyAfterRender();
+    });
 
     row.append(topBar, chipsBox);
     list.append(row);
@@ -2481,7 +2508,7 @@ $('clearAllFxBtn')?.addEventListener('click', () => {
 function updateProjectSummary() {
   const el = $('projectSummaryText'); if (!el) return;
   const fxCount = currentCaptions.reduce((acc, c) => acc + (c.effects?.length || (c.graphic_fx && c.graphic_fx !== 'none' ? 1 : 0)), 0);
-  el.innerHTML = `🎬 Vídeos: <b>${selectedFiles.length || (selectedFile ? 1 : 0)}</b> · 📝 Blocos de legenda: <b>${currentCaptions.length || 'Automático'}</b> · ✨ Efeitos aplicados: <b>${fxCount}</b>`;
+  el.innerHTML = `🎬 Vídeos: <b>${selectedFiles.length || (selectedFile ? 1 : 0) || (resumedFromServer ? 1 : 0)}</b> · 📝 Blocos de legenda: <b>${currentCaptions.length || 'Automático'}</b> · ✨ Efeitos aplicados: <b>${fxCount}</b>`;
 }
 
 async function executeRenderFromCurrentState() {
