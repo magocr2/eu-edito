@@ -1426,6 +1426,7 @@ def generate_ass(
     anim_out="fade-out",
     anim_dur=0.28,
     anim_intensity=1.0,
+    anim_blend=False,
     main_font_id="",
     small_font_id="",
     caption_bold=False,
@@ -1560,6 +1561,29 @@ def generate_ass(
         active_fx = "pill"
     in_anim = (anim_in or cfg.get("default_anim_in") or "pop").strip().lower()
     out_anim = (anim_out or cfg.get("default_anim_out") or "fade-out").strip().lower()
+    # "Mesclar animacoes": quando ligado, cada legenda usa uma animacao
+    # escolhida pelo seu tipo — destaque forte (frase de destaque com 2+
+    # palavras, fala longa ou momento de impacto) recebe animacao mais
+    # forte (pop/scale/reveal); apoio recebe animacao mais suave
+    # (fade/slide/stagger). A mescla e por legenda, nunca por palavra, e
+    # nunca repete a mesma animacao duas vezes em sequencia.
+    _blend_on = bool(anim_blend)
+    _blend_strong_in = ["pop", "scale-in", "reveal"]
+    _blend_soft_in = ["fade-in", "slide-up", "stagger", "slide-left"]
+    _blend_strong_out = ["scale-in", "reveal"]
+    _blend_soft_out = ["fade-out", "slide-up"]
+    _blend_last = {"in": None, "out": None}
+    _blend_pos = {"strong_in": 0, "soft_in": 0, "strong_out": 0, "soft_out": 0}
+    _blend_impacts = pick_impact_moments(captions) if _blend_on else []
+
+    def _blend_pick(pool, key, last_key):
+        for _ in range(len(pool)):
+            cand = pool[_blend_pos[key] % len(pool)]
+            _blend_pos[key] += 1
+            if cand != _blend_last[last_key]:
+                _blend_last[last_key] = cand
+                return cand
+        return pool[0]
     in_ms = max(120, min(850, int(float(anim_dur or 0.28) * 1000)))
     inten = max(0.35, min(1.6, float(anim_intensity or 1.0)))
 
@@ -2450,6 +2474,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             m_indices = [max(range(len(words)), key=lambda i: _word_score(words[i]))]
         m_set_all = set(m_indices)
         main_idx = m_indices[0] if m_indices else 0
+        if _blend_on:
+            _hero_n = len(_expand_phrase_main(words, m_set_all))
+            _is_impact = any((s - 0.05) <= cap_s <= e for (s, e) in _blend_impacts)
+            _is_strong = (_hero_n >= 2) or _is_impact or (len(words) >= 6)
+            if _is_strong:
+                in_anim = _blend_pick(_blend_strong_in, "strong_in", "in")
+                out_anim = _blend_pick(_blend_strong_out, "strong_out", "out")
+            else:
+                in_anim = _blend_pick(_blend_soft_in, "soft_in", "in")
+                out_anim = _blend_pick(_blend_soft_out, "soft_out", "out")
 
         # Resolve temporary Cinematic Word Highlight only when cine_mode is active
         cine_set_all = set()
