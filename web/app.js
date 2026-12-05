@@ -461,6 +461,7 @@ function renderStep3HighlightPicker() {
       if (curSet.has(wIdx) && curSet.size > 1) curSet.delete(wIdx); else curSet.add(wIdx);
       cap.main_indices = [...curSet].sort((a, b2) => a - b2);
       cap.main_idx = cap.main_indices[0];
+      cap._mainWords = cap.main_indices.map((i2) => String(toks[i2] || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
       activePreviewCaptionIdx = idx;
       renderStep3HighlightPicker();
       renderCaptionEditor(currentCaptions);
@@ -1849,6 +1850,7 @@ function renderCaptionEditor(captions) {
           if (curSet.has(wIdx) && curSet.size > 1) curSet.delete(wIdx); else curSet.add(wIdx);
           currentCaptions[idx].main_indices = [...curSet].sort((a, b) => a - b);
           currentCaptions[idx].main_idx = currentCaptions[idx].main_indices[0];
+          currentCaptions[idx]._mainWords = currentCaptions[idx].main_indices.map((i2) => String(toks[i2] || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
           activePreviewCaptionIdx = idx; renderChipsAndSummary(); syncOverlay(true); if (typeof syncSelectionUI === 'function') syncSelectionUI(); markDirtyAfterRender();
         });
         chipsBox.append(chip);
@@ -1889,17 +1891,30 @@ function renderCaptionEditor(captions) {
       activePreviewCaptionIdx = idx; renderChipsAndSummary(); syncOverlay(false); renderSyncTimeline(); markDirtyAfterRender();
     });
     inp.addEventListener('change', () => {
-      // Ao sair do campo: se a palavra de destaque nao existe mais no texto
-      // final, escolhe um novo destaque automatico para esta fala.
+      // Ao sair do campo, reconciliacao final: se a palavra guardada existe
+      // no texto final, os indices sao remapeados para ela; se sumiu de vez,
+      // um novo destaque automatico e escolhido para esta fala.
       const capEd = currentCaptions[idx];
       const normW = (w) => String(w || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
       const toks = String(capEd.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
       if (!toks.length) return;
-      const mem = Array.isArray(capEd._mainWords) ? capEd._mainWords : [];
-      const alive = mem.length
-        ? mem.some((w) => toks.some((t) => normW(t) === w))
-        : (Array.isArray(capEd.main_indices) && capEd.main_indices.length > 0);
-      if (!alive) {
+      const mem = Array.isArray(capEd._mainWords) ? capEd._mainWords.filter(Boolean) : [];
+      if (mem.length) {
+        const usedJ = new Set(); const mapped = [];
+        mem.forEach((w) => {
+          const j = toks.findIndex((t, ti) => !usedJ.has(ti) && normW(t) === w);
+          if (j >= 0) { usedJ.add(j); mapped.push(j); }
+        });
+        if (mapped.length) {
+          const sorted = mapped.sort((a, b) => a - b);
+          const changed = JSON.stringify(sorted) !== JSON.stringify([...(capEd.main_indices || [])].sort((a, b) => a - b));
+          capEd.main_indices = sorted; capEd.main_idx = sorted[0];
+          if (changed) { renderChipsAndSummary(); syncOverlay(false); markDirtyAfterRender(); }
+          return;
+        }
+      }
+      const valid = (capEd.main_indices || []).some((i2) => i2 >= 0 && i2 < toks.length);
+      if (!valid) {
         const g = guessDefaultMainIdx(toks); capEd.main_indices = [g]; capEd.main_idx = g;
         capEd._mainWords = [normW(toks[g])];
         renderChipsAndSummary(); syncOverlay(false); markDirtyAfterRender();
