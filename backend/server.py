@@ -379,6 +379,7 @@ def _run_render_pipeline(job_id, opts):
             anim_out=str(opts.get("anim_out", "fade-out")),
             anim_dur=float(opts.get("anim_dur", 0.28)),
             anim_intensity=float(opts.get("anim_intensity", 1.0)),
+            anim_blend=bool(opts.get("anim_blend", False)),
             main_font_id=opts.get("main_font", ""),
             small_font_id=opts.get("small_font", ""),
             caption_bold=bool(opts.get("caption_bold", False)),
