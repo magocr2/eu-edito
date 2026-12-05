@@ -301,6 +301,7 @@ CAPTION_MODELS = {
     },
     "editorial-motion": {
         "id": "editorial-motion",
+        "layout": "empilhado",
         "category": "dynamic",
         "name": "Editorial Dinâmico",
         "tag": "Original · Switzer & Corpo/P&B",

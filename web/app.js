@@ -34,20 +34,8 @@ let selectedColorFilter = 'none';
 let activePresetId = '';
 let autoPendingPreset = null;
 let autoReviewPending = false;
-let selectedCompositions = [];
-let selectedBrolls = [];
-let selectedCards = [];
-let activePreviewCompIdx = -1;
-let activePreviewBrollIdx = -1;
-let activePreviewCardIdx = -1;
-let activePosTarget = null; // { kind: 'broll'|'comp'|'card', idx: number }
-let brollDragMode = 'window'; // 'window' | 'crop'
-let detectedFaceZone = { x: 24, y: 12, w: 52, h: 42, detected: false };
 let activePreviewCaptionIdx = -1;
 let fxPickedTarget = null; // { cardIdx, wordIndices: [] }
-let brollPickedMoment = null; // { cardIdx, wordIndices: [], start, end, text }
-let pendingCompUploadIdx = -1;
-let pendingCardBrollIdx = -1;
 
 let deferredPrompt = null;
 let lastVideoUrl = '';
@@ -94,15 +82,19 @@ function classifyFxGapClass(fxList) {
   return '';
 }
 
-function stageRefs() {
-  return {
-    wrap: $('previewWrap'),
-    brollLayer: $('pvBrollLayer'),
-    brollImg: $('pvBrollImg'),
-    brollVid: $('pvBrollVid'),
-    splitStage: $('pvSplitStage'),
-    cardStage: $('pvCardStage'),
-  };
+function getModelAccentHex() {
+  return $('customColorToggle')?.checked
+    ? ($('accentColor')?.value || '#FACC15')
+    : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
+}
+
+function syncGfxWordLineField(fxId, savedWordLine = null) {
+  const field = $('gfxWordLineField'), toggle = $('gfxWordLineToggle');
+  const bSpec = PV.BACKDROP_FX?.[fxId];
+  if (field) field.hidden = !bSpec;
+  if (toggle && bSpec) {
+    toggle.checked = (typeof savedWordLine === 'boolean') ? savedWordLine : !!(bSpec.lightBg || bSpec.wordLine);
+  }
 }
 
 function syncStep2Nav() {
@@ -206,8 +198,8 @@ function resolveActiveFx() {
 }
 
 function readGfxConfig() {
-  return {
-    color: $('gfxColor')?.value || ($('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15')),
+  const cfg = {
+    color: $('gfxColor')?.value || getModelAccentHex(),
     thickness: Number($('gfxThickness')?.value || 2.0),
     length_pct: Number($('gfxLength')?.value || 100),
     size_pct: Number($('gfxLength')?.value || 100),
@@ -216,6 +208,10 @@ function readGfxConfig() {
     direction: $('gfxDirection')?.value || 'ltr',
     anim_out: $('gfxAnimOut')?.value || 'fade-out',
   };
+  if (PV.BACKDROP_FX?.[draftFx] && $('gfxWordLineToggle')) {
+    cfg.word_line = !!$('gfxWordLineToggle').checked;
+  }
+  return cfg;
 }
 
 function readCineConfig() {
@@ -367,7 +363,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   const frame = $('previewWrap');
   if (frame && frame.clientWidth) {
     let availW = frame.clientWidth * 0.90;
-    if (isDynMotion && !isContrastActive && activeCap?.dyn_pos) {
+    if (isDynMotion && !bdInfo && activeCap?.dyn_pos) {
       const dp = activeCap.dyn_pos;
       if (dp.align === 'left') availW = Math.max(frame.clientWidth * 0.28, frame.clientWidth * (0.94 - Number(dp.x ?? 55) / 100));
       else if (dp.align === 'right') availW = Math.max(frame.clientWidth * 0.28, frame.clientWidth * (Number(dp.x ?? 40) / 100 - 0.06));
@@ -410,7 +406,10 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   if (isLivePlaying && !previewExit) syncPlaybackWords();
 
   if (animate) {
-    const inKind = $('animInSelect')?.value || PV.STYLE_DEFAULTS[selectedStyle]?.animIn || 'pop';
+    let inKind = $('animInSelect')?.value || PV.STYLE_DEFAULTS[selectedStyle]?.animIn || 'pop';
+    if ($('blendAnimCheckbox')?.checked && activePreviewCaptionIdx >= 0 && (activePreviewCaptionIdx % 2 === 1)) {
+      inKind = (inKind === 'fade-in' || inKind === 'blur-fade') ? 'pop' : 'blur-fade';
+    }
     const outKind = $('animOutSelect')?.value || 'fade-out';
     const dSec = Number($('animDur')?.value || 0.28);
     const inten = Number($('animIntensity')?.value || 1.0);
@@ -521,7 +520,6 @@ function bindCategoryTabs(tabsId, gridId, attrName) {
 }
 bindCategoryTabs('catTabs', 'styleGrid', 'cat');
 bindCategoryTabs('gfxCatTabs', 'highlightFxGrid', 'gcat');
-bindCategoryTabs('compCatTabs', 'compAddGrid', 'ccat');
 
 $('styleGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -529,7 +527,12 @@ $('styleGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
     btn.classList.add('is-active');
     selectedStyle = btn.dataset.style;
     const def = PV.STYLE_DEFAULTS[selectedStyle];
-    if (def) { if ($('accentColor')) $('accentColor').value = def.accent; if ($('gfxColor')) $('gfxColor').value = def.accent; if ($('posY')) $('posY').value = String(def.posY); }
+    if (def) {
+      if ($('accentColor')) $('accentColor').value = def.accent;
+      if ($('gfxColor')) $('gfxColor').value = def.accent;
+      $('gfxSwatches')?.querySelectorAll('.swatch-btn').forEach((s) => s.classList.toggle('is-active', s.dataset.col?.toUpperCase() === (def.accent || '').toUpperCase()));
+      if ($('posY')) $('posY').value = String(def.posY);
+    }
     syncOverlay(true); markDirtyAfterRender();
   });
 });
@@ -549,9 +552,12 @@ $('highlightFxGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
     draftFx = btn.dataset.fx || 'underline';
     const bSpec = PV.BACKDROP_FX?.[draftFx];
     if (bSpec && $('gfxColor')) {
-      $('gfxColor').value = bSpec.acc || '#FFFFFF';
-      $('gfxSwatches')?.querySelectorAll('.swatch-btn').forEach((s) => s.classList.toggle('is-active', s.dataset.col?.toUpperCase() === (bSpec.acc || '').toUpperCase()));
+      const mAcc = getModelAccentHex();
+      const targetAcc = bSpec.lightBg ? (bSpec.acc || '#111111') : mAcc;
+      $('gfxColor').value = targetAcc;
+      $('gfxSwatches')?.querySelectorAll('.swatch-btn').forEach((s) => s.classList.toggle('is-active', s.dataset.col?.toUpperCase() === targetAcc.toUpperCase()));
     }
+    syncGfxWordLineField(draftFx);
     isDraftFxPreviewing = true;
     syncOverlay(true);
     if (typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
@@ -602,7 +608,7 @@ $('pickHarmonyPairBtn')?.addEventListener('click', () => {
 [
   'customColorToggle', 'accentColor', 'textColor', 'posY', 'capScale', 'boldToggle',
   'lineSpacing', 'wordSpacing', 'letterSpacing', 'outlineVal', 'shadowVal',
-  'gfxColor', 'gfxThickness', 'gfxLength', 'gfxDur', 'gfxPosY', 'gfxDirection', 'gfxAnimOut',
+  'gfxColor', 'gfxThickness', 'gfxLength', 'gfxDur', 'gfxPosY', 'gfxDirection', 'gfxAnimOut', 'gfxWordLineToggle',
 ].forEach((id) => {
   $(id)?.addEventListener('input', () => {
     if (id === 'customColorToggle' && $('accentColor')) $('accentColor').disabled = !$('customColorToggle').checked;
@@ -617,7 +623,7 @@ $('pickHarmonyPairBtn')?.addEventListener('click', () => {
   });
 });
 
-['fontSelect', 'smallFontSelect', 'animInSelect', 'animOutSelect', 'animDur', 'animIntensity'].forEach((id) => {
+['fontSelect', 'smallFontSelect', 'animInSelect', 'animOutSelect', 'animDur', 'animIntensity', 'blendAnimCheckbox'].forEach((id) => {
   $(id)?.addEventListener('change', () => { syncOverlay(true); markDirtyAfterRender(); });
   $(id)?.addEventListener('input', () => { syncOverlay(true); markDirtyAfterRender(); });
 });
@@ -657,584 +663,15 @@ $('cineReplayBtn')?.addEventListener('click', () => syncOverlay(false, false, tr
   window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
 })();
 
-/* ---------- Step 7 Compositions, Quick B-rolls & Cards ---------- */
+/* ---------- Limpeza de Palco / Fundo de Cena ---------- */
 function clearMediaPreview() {
-  activePreviewCompIdx = -1; activePreviewBrollIdx = -1; activePreviewCardIdx = -1;
-  const r = stageRefs(); r.wrap?.classList.remove('split-top', 'split-bottom');
-  if (r.brollVid) { try { r.brollVid.pause(); } catch {} r.brollVid.hidden = true; r.brollVid.removeAttribute('src'); }
-  if (r.brollImg) { r.brollImg.hidden = true; r.brollImg.removeAttribute('src'); }
-  if (r.brollLayer) { r.brollLayer.hidden = true; r.brollLayer.classList.remove('is-editable', 'is-overlap-warn'); }
-  const brh = r.brollLayer?.querySelector('.pv-resize-handle'); if (brh) brh.hidden = true;
-  if (r.splitStage) r.splitStage.hidden = true;
-  if (r.cardStage) { r.cardStage.hidden = true; r.cardStage.classList.remove('is-editable', 'is-overlap-warn'); r.cardStage.replaceChildren(); }
-  if ($('pvFaceBox')) $('pvFaceBox').hidden = true;
-  if ($('pvCapBox')) $('pvCapBox').hidden = true;
   if ($('pvFullscreenBg')) {
     clearBackdropClasses($('pvFullscreenBg'));
     $('pvFullscreenBg').hidden = true;
   }
   clearBackdropClasses($('liveOverlay'));
   if (typeof clearVideoVfxClasses === 'function') clearVideoVfxClasses();
-  if ($('clearPreviewMediaBtn')) $('clearPreviewMediaBtn').hidden = true;
 }
-$('clearPreviewMediaBtn')?.addEventListener('click', () => { activePosTarget = null; if ($('brollPosStudio')) $('brollPosStudio').hidden = true; clearMediaPreview(); });
-
-function getPosItemByTarget(tgt) {
-  if (!tgt) return null;
-  if (tgt.kind === 'broll' && selectedBrolls[tgt.idx]) return selectedBrolls[tgt.idx];
-  if (tgt.kind === 'comp' && selectedCompositions[tgt.idx]) return selectedCompositions[tgt.idx];
-  if (tgt.kind === 'card' && selectedCards[tgt.idx]) return selectedCards[tgt.idx];
-  return null;
-}
-
-function getAllPlacedBoxes(excludeTgt) {
-  const wrap = $('previewWrap');
-  const boxes = [];
-  selectedBrolls.forEach((b, i) => {
-    if (excludeTgt?.kind === 'broll' && excludeTgt.idx === i) return;
-    if (b.x != null && b.y != null) { const c = PV.computeBoxCss(wrap, b); boxes.push({ x: c.leftPct, y: c.topPct, w: c.widthPct, h: c.heightPct }); }
-  });
-  selectedCompositions.forEach((c, i) => {
-    if (excludeTgt?.kind === 'comp' && excludeTgt.idx === i) return;
-    if (c.type !== 'split-composition') { const css = PV.computeBoxCss(wrap, c); boxes.push({ x: css.leftPct, y: css.topPct, w: css.widthPct, h: css.heightPct }); }
-  });
-  selectedCards.forEach((c, i) => {
-    if (excludeTgt?.kind === 'card' && excludeTgt.idx === i) return;
-    if (c.x != null && c.y != null) { const css = PV.computeBoxCss(wrap, c, 1.0); boxes.push({ x: css.leftPct, y: css.topPct, w: css.widthPct, h: css.heightPct }); }
-  });
-  return boxes;
-}
-
-async function refreshFaceZone() {
-  const vid = $('previewVideo');
-  if (vid && !vid.hidden && vid.readyState >= 2) detectedFaceZone = await PV.detectVideoFaceZone(vid);
-  syncGuidesAndOverlap();
-}
-
-function syncGuidesAndOverlap() {
-  const fb = $('pvFaceBox'), cb = $('pvCapBox'), alertBox = $('brollOverlapAlert');
-  const item = getPosItemByTarget(activePosTarget);
-  const editing = !!item && !item.confirmed && currentStep === 5;
-  const bl = $('pvBrollLayer'), cs = $('pvCardStage');
-  bl?.classList.remove('is-overlap-warn'); cs?.classList.remove('is-overlap-warn');
-  if (!item) { if (fb) fb.hidden = true; if (cb) cb.hidden = true; if (alertBox) alertBox.hidden = true; return; }
-  const capY = Number($('posY')?.value || 74);
-  if (fb) {
-    fb.hidden = !editing;
-    fb.style.left = detectedFaceZone.x.toFixed(1) + '%'; fb.style.top = detectedFaceZone.y.toFixed(1) + '%';
-    fb.style.width = detectedFaceZone.w.toFixed(1) + '%'; fb.style.height = detectedFaceZone.h.toFixed(1) + '%';
-  }
-  if (cb) {
-    cb.hidden = !editing;
-    cb.style.left = '10%'; cb.style.top = Math.max(0, capY - 8) + '%'; cb.style.width = '80%'; cb.style.height = '16%';
-  }
-  const wrap = $('previewWrap');
-  const intrinsic = activePosTarget.kind === 'card' ? 1.0 : (activePosTarget.kind === 'comp' && item.type === 'editorial-card' ? 0.52 : undefined);
-  const boxCss = PV.computeBoxCss(wrap, item, intrinsic);
-  const warn = PV.computeOverlapWarnings({ x: boxCss.leftPct, y: boxCss.topPct, w: boxCss.widthPct, h: boxCss.heightPct }, detectedFaceZone, capY);
-  const showWarn = warn.hasOverlap && !item.ignoreOverlap;
-  if (alertBox) { alertBox.hidden = !showWarn; if ($('brollOverlapText')) $('brollOverlapText').textContent = warn.message; }
-  const stageEl = (activePosTarget.kind === 'broll' || (activePosTarget.kind === 'comp' && item.type === 'floating-media')) ? bl : cs;
-  if (showWarn && stageEl && !stageEl.hidden) stageEl.classList.add('is-overlap-warn');
-}
-
-function updatePosStudioUI() {
-  const studio = $('brollPosStudio');
-  const item = getPosItemByTarget(activePosTarget);
-  if (!studio || !item) { if (studio) studio.hidden = true; return; }
-  studio.hidden = false;
-  const kind = activePosTarget.kind;
-  const label = kind === 'broll' ? `🎞️ B${activePosTarget.idx + 1} · ${item.name || 'B-roll'}` : (kind === 'card' ? `🖼️ C${activePosTarget.idx + 1} · ${item.name || 'Card'}` : `✨ Comp ${activePosTarget.idx + 1}`);
-  if ($('posStudioLabel')) $('posStudioLabel').textContent = label;
-  if ($('brollInternalDesc')) $('brollInternalDesc').value = item.internal_desc || '';
-  const badge = $('posStatusBadge');
-  if (badge) { badge.textContent = item.confirmed ? 'Confirmado ✓' : 'Rascunho'; badge.classList.toggle('is-confirmed', !!item.confirmed); }
-  const isAspectItem = kind === 'broll' || (kind === 'comp' && item.type === 'floating-media');
-  if ($('posAspectRow')) $('posAspectRow').style.gridTemplateColumns = isAspectItem ? '' : '1fr';
-  if ($('posAspectSel')?.parentElement) $('posAspectSel').parentElement.hidden = !isAspectItem;
-  if ($('posRadiusRow')) $('posRadiusRow').hidden = (kind === 'card');
-  const x = Math.round(Number(item.x ?? 8)), y = Math.round(Number(item.y ?? 10));
-  const sc = Math.round(Number(item.scale ?? (kind === 'card' ? 34 : 42)));
-  const mg = Math.round(Number(item.margin ?? 4)), rot = Math.round(Number(item.rotation ?? 0)), rad = Math.round(Number(item.radius ?? 22));
-  if ($('posAspectSel')) $('posAspectSel').value = item.aspect || '16/9';
-  if ($('posScaleRange')) { $('posScaleRange').value = sc; $('posScaleVal').textContent = sc + '%'; }
-  if ($('posXRange')) { $('posXRange').value = x; $('posXVal').textContent = x + '%'; }
-  if ($('posYRange')) { $('posYRange').value = y; $('posYVal2').textContent = y + '%'; }
-  if ($('posMarginRange')) { $('posMarginRange').value = mg; $('posMarginVal').textContent = mg + '%'; }
-  if ($('posRotRange')) { $('posRotRange').value = rot; $('posRotVal').textContent = rot + '°'; }
-  if ($('posRadiusRange')) { $('posRadiusRange').value = rad; $('posRadiusVal').textContent = rad + 'px'; }
-  // Enquadramento Interno
-  const cz = Number(item.crop_zoom ?? 1.0);
-  const cx = Math.round(Number(item.crop_x ?? 50));
-  const cy = Math.round(Number(item.crop_y ?? 50));
-  const fit = item.fit_mode === 'contain' ? 'contain' : 'cover';
-  if ($('cropZoomRange')) { $('cropZoomRange').value = cz; $('cropZoomVal').textContent = cz.toFixed(2).replace(/\.00$/, '.0') + 'x'; }
-  if ($('cropFitSel')) $('cropFitSel').value = fit;
-  if ($('cropXRange')) { $('cropXRange').value = cx; $('cropXVal').textContent = cx + '%'; }
-  if ($('cropYRange')) { $('cropYRange').value = cy; $('cropYVal').textContent = cy + '%'; }
-  if ($('brollCropBox')) $('brollCropBox').hidden = !isAspectItem;
-  const isVidBroll = (kind === 'broll' && !item.isImage) || (kind === 'comp' && item.type === 'floating-media' && item.media?.[0] && !item.media[0].isImage);
-  if ($('brollVideoTrimRow')) $('brollVideoTrimRow').hidden = !isVidBroll;
-  if (isVidBroll) {
-    if ($('brollSrcStart')) $('brollSrcStart').value = item.src_start ?? 0;
-    if ($('brollSrcEnd')) $('brollSrcEnd').value = item.src_end ?? '';
-  }
-  $('posGrid9')?.querySelectorAll('button').forEach((btn) => {
-    btn.classList.toggle('is-active', Math.abs(Number(btn.dataset.ax) - x) <= 6 && Math.abs(Number(btn.dataset.ay) - y) <= 6);
-  });
-}
-
-function renderActiveTargetPreview(editable = false) {
-  if (!activePosTarget) return;
-  if (activePosTarget.kind === 'broll') previewBrollInStage(activePosTarget.idx, editable);
-  else if (activePosTarget.kind === 'comp') previewCompositionInStage(activePosTarget.idx, editable);
-  else if (activePosTarget.kind === 'card') previewCardInStage(activePosTarget.idx, editable);
-}
-
-function openPosStudio(kind, idx) {
-  activePosTarget = { kind, idx };
-  const item = getPosItemByTarget(activePosTarget);
-  if (!item) return;
-  if (kind === 'broll' && !['custom', 'top', 'bottom', 'full'].includes(item.layout)) item.layout = 'custom';
-  else if (kind === 'broll' && ['top', 'bottom', 'full'].includes(item.layout)) item.layout = 'custom';
-  if (kind === 'card') item.anim = 'custom';
-  if (item.x == null || item.y == null) {
-    const slot = PV.pickSmartSafeSlot($('previewWrap'), getAllPlacedBoxes(activePosTarget), detectedFaceZone, Number($('posY')?.value || 74), item);
-    item.x = slot.x; item.y = slot.y;
-  }
-  item.scale = item.scale ?? (kind === 'card' ? 34 : 42);
-  item.margin = item.margin ?? 4;
-  item.rotation = item.rotation ?? 0;
-  item.aspect = item.aspect || '16/9';
-  item.radius = item.radius ?? 22;
-  item.confirmed = false;
-  updatePosStudioUI();
-  renderActiveTargetPreview(true);
-  if ($('brollList')) renderBrollList();
-  if ($('cardList')) renderCardList();
-  refreshFaceZone();
-}
-
-function previewCompositionInStage(idx, editable = false) {
-  const c = selectedCompositions[idx]; if (!c) return;
-  activePreviewCompIdx = idx; activePreviewBrollIdx = -1; activePreviewCardIdx = -1;
-  PV.renderCompositionStage(c, stageRefs());
-  const bl = $('pvBrollLayer'), cs = $('pvCardStage');
-  const isFloat = c.type === 'floating-media';
-  if (isFloat && bl && !bl.hidden) {
-    bl.classList.toggle('is-editable', editable && !c.confirmed);
-    const rh = bl.querySelector('.pv-resize-handle'); if (rh) rh.hidden = !(editable && !c.confirmed);
-  } else if (cs && !cs.hidden) {
-    cs.classList.toggle('is-editable', editable && !c.confirmed && c.type !== 'split-composition');
-    if (editable && !c.confirmed && !cs.querySelector('.pv-resize-handle')) {
-      const h = document.createElement('button'); h.type = 'button'; h.className = 'pv-resize-handle'; h.dataset.resize = 'card'; h.textContent = '⤡';
-      cs.appendChild(h);
-    }
-  }
-  if ($('clearPreviewMediaBtn')) $('clearPreviewMediaBtn').hidden = false;
-  syncGuidesAndOverlap();
-}
-
-function createDefaultComposition(type) {
-  const slot = PV.pickSmartSafeSlot($('previewWrap'), getAllPlacedBoxes(null), detectedFaceZone, Number($('posY')?.value || 74), { scale: type === 'editorial-card' ? 74 : 42, aspect: '16/9', margin: 4 });
-  const base = {
-    type, start: '', end: '', title: '', subtitle: '', tag: '', labels: [], media: [],
-    bg_color: '#FFFFFF', accent_color: '#F472B6', text_color: '#111827',
-    x: slot.x, y: slot.y, scale: 42, aspect: '16/9', radius: 22, shadow: 55, rotation: 0, margin: 4, confirmed: false, ignoreOverlap: false,
-    stack_count: 3, stack_gap: 14, orientation: 'vertical', split_ratio: 50, gap: 10, highlight_pane: 'a',
-    anim_in: 'scale-in', anim_out: 'fade-out', anim_dur: 0.34, anim_intensity: 1.0,
-  };
-  if (type === 'editorial-card') { base.title = 'Ponto principal'; base.subtitle = 'Explicação clara ao espectador.'; base.tag = 'DESTAQUE'; base.scale = 74; base.x = 50; base.y = 18; base.anim_in = 'slide-up'; }
-  if (type === 'stacked-cards') { base.title = 'Etapas'; base.labels = ['Etapa 1', 'Etapa 2', 'Etapa 3', 'Etapa 4']; base.anim_in = 'stagger'; base.y = 14; }
-  if (type === 'visual-storytelling') { base.title = 'Como Funciona'; base.tag = 'ANÁLISE'; base.bg_color = '#0F172A'; base.text_color = '#F8FAFC'; base.accent_color = '#38BDF8'; base.labels = ['Principal', 'Detalhe A', 'Detalhe B']; base.anim_in = 'stagger'; }
-  if (type === 'split-composition') { base.anim_in = 'reveal'; base.accent_color = '#22C55E'; }
-  return base;
-}
-
-$('compAddGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    if (btn.dataset.brollQuick) { $('brollFile')?.click(); return; }
-    if (btn.dataset.cardQuick) { $('cardFile')?.click(); return; }
-    const c = createDefaultComposition(btn.dataset.comp);
-    selectedCompositions.push(c); renderCompList();
-    previewCompositionInStage(selectedCompositions.length - 1); markDirtyAfterRender();
-  });
-});
-
-function renderCompList() {
-  const list = $('compList'); if (!list) return; list.replaceChildren();
-  selectedCompositions.forEach((comp, idx) => {
-    const card = document.createElement('div'); card.className = 'comp-card-item';
-    const names = { 'floating-media': 'Mídia Flutuante', 'editorial-card': 'Editorial Card', 'stacked-cards': 'Imagens Empilhadas', 'visual-storytelling': 'Visual Storytelling', 'split-composition': 'Split Composition' };
-    const isCardText = ['editorial-card', 'stacked-cards', 'visual-storytelling'].includes(comp.type);
-    const isSplit = comp.type === 'split-composition';
-    const isStack = comp.type === 'stacked-cards';
-    const isFloat = comp.type === 'floating-media';
-    card.innerHTML = `
-      <div class="comp-card-head">
-        <strong>${idx + 1}. ${names[comp.type] || comp.type}</strong>
-        ${!isSplit ? `<button type="button" class="media-preview-btn" data-act="pos">📍 Posicionar</button>` : ''}
-        <button type="button" class="media-preview-btn" data-act="pv">👁️ Prévia</button>
-        <button type="button" class="media-del" data-act="del">✕</button>
-      </div>
-      <div class="row-2">
-        <button type="button" class="broll-upload-btn" data-act="up">＋ Enviar mídia(s) (${comp.media.length})</button>
-        <div class="media-times"><span>Início:</span><input type="number" step="0.5" min="0" class="media-time-in" data-k="start" value="${comp.start}" placeholder="Auto"><span>Fim:</span><input type="number" step="0.5" min="0" class="media-time-in" data-k="end" value="${comp.end}" placeholder="Auto"></div>
-      </div>
-      ${isFloat ? `<div class="row-2"><label class="field"><span>Proporção</span><select data-k="aspect"><option value="landscape" ${comp.aspect === 'landscape' ? 'selected' : ''}>Horizontal (16:9)</option><option value="square" ${comp.aspect === 'square' ? 'selected' : ''}>Quadrada (1:1)</option><option value="portrait" ${comp.aspect === 'portrait' ? 'selected' : ''}>Vertical (9:16)</option></select></label><label class="field"><span>Sombra (${comp.shadow}%)</span><input type="range" min="0" max="100" step="10" data-k="shadow" value="${comp.shadow}"></label></div>` : ''}
-      ${isStack ? `<div class="row-2"><label class="field"><span>Qtd imagens (${comp.stack_count})</span><input type="range" min="2" max="4" step="1" data-k="stack_count" value="${comp.stack_count}"></label><label class="field"><span>Espaçamento (${comp.stack_gap}%)</span><input type="range" min="6" max="24" step="2" data-k="stack_gap" value="${comp.stack_gap}"></label></div>` : ''}
-      ${isCardText ? `<div class="row-2"><label class="field"><span>Título</span><input type="text" data-k="title" value="${comp.title}"></label><label class="field"><span>Etiqueta</span><input type="text" data-k="tag" value="${comp.tag}"></label></div><label class="field"><span>Texto auxiliar</span><input type="text" data-k="subtitle" value="${comp.subtitle}"></label>` : ''}
-      ${isSplit ? `<div class="row-2"><label class="field"><span>Divisão</span><select data-k="orientation"><option value="vertical" ${comp.orientation === 'vertical' ? 'selected' : ''}>Vertical (Topo/Base)</option><option value="horizontal" ${comp.orientation === 'horizontal' ? 'selected' : ''}>Horizontal (Esq/Dir)</option></select></label><label class="field"><span>Proporção A (${comp.split_ratio}%)</span><input type="range" min="30" max="70" step="5" data-k="split_ratio" value="${comp.split_ratio}"></label></div><div class="row-2"><label class="field"><span>Área destacada</span><select data-k="highlight_pane"><option value="a" ${comp.highlight_pane === 'a' ? 'selected' : ''}>Área A</option><option value="b" ${comp.highlight_pane === 'b' ? 'selected' : ''}>Área B</option><option value="none" ${comp.highlight_pane === 'none' ? 'selected' : ''}>Sem borda</option></select></label><label class="field"><span>Espaço (${comp.gap}px)</span><input type="range" min="0" max="24" step="2" data-k="gap" value="${comp.gap}"></label></div>`
-        : `<div class="row-2"><label class="field"><span>Posição X/Y (%)</span><div class="row-2"><input type="number" min="0" max="85" data-k="x" value="${comp.x}"><input type="number" min="0" max="85" data-k="y" value="${comp.y}"></div></label><label class="field"><span>Tamanho (${comp.scale}%)</span><input type="range" min="25" max="88" step="2" data-k="scale" value="${comp.scale}"></label></div>`}
-      <div class="row-2"><label class="field"><span>Cor destaque</span><input type="color" data-k="accent_color" value="${comp.accent_color}"></label><label class="field"><span>${isCardText ? 'Fundo Card' : 'Cantos (px)'}</span>${isCardText ? `<input type="color" data-k="bg_color" value="${comp.bg_color}">` : `<input type="range" min="0" max="40" step="2" data-k="radius" value="${comp.radius}">`}</label></div>
-      <div class="row-2"><label class="field"><span>Entrada</span><select data-k="anim_in">${['fade-in', 'scale-in', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'pop', 'reveal', 'stagger', 'none'].map((a) => `<option value="${a}" ${comp.anim_in === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label><label class="field"><span>Saída</span><select data-k="anim_out">${['fade-out', 'scale-in', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'reveal', 'none'].map((a) => `<option value="${a}" ${comp.anim_out === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label></div>
-    `;
-    card.querySelector('[data-act="pos"]')?.addEventListener('click', () => openPosStudio('comp', idx));
-    card.querySelector('[data-act="pv"]')?.addEventListener('click', () => previewCompositionInStage(idx));
-    card.querySelector('[data-act="del"]')?.addEventListener('click', () => { selectedCompositions.splice(idx, 1); if (activePosTarget?.kind === 'comp' && activePosTarget.idx === idx) { activePosTarget = null; $('brollPosStudio').hidden = true; } clearMediaPreview(); renderCompList(); markDirtyAfterRender(); });
-    card.querySelector('[data-act="up"]')?.addEventListener('click', () => { pendingCompUploadIdx = idx; $('compMediaInput')?.click(); });
-    card.querySelectorAll('[data-k]').forEach((inp) => {
-      const ev = (inp.tagName === 'SELECT' || inp.type === 'color') ? 'change' : 'input';
-      inp.addEventListener(ev, () => {
-        const k = inp.dataset.k;
-        comp[k] = (inp.type === 'range' || inp.type === 'number') ? (inp.value === '' ? '' : Number(inp.value)) : inp.value;
-        comp.confirmed = false;
-        previewCompositionInStage(idx, activePosTarget?.kind === 'comp' && activePosTarget.idx === idx);
-        if (activePosTarget?.kind === 'comp' && activePosTarget.idx === idx) updatePosStudioUI();
-        markDirtyAfterRender();
-      });
-    });
-    list.append(card);
-  });
-}
-
-$('compMediaInput')?.addEventListener('change', async (e) => {
-  const files = [...(e.target.files || [])]; if (!files.length || pendingCompUploadIdx < 0 || !selectedCompositions[pendingCompUploadIdx]) return;
-  const comp = selectedCompositions[pendingCompUploadIdx];
-  for (const f of files) {
-    try {
-      const fd = new FormData(); fd.append('broll', f, f.name);
-      const data = await safeJson(await fetch('/api/upload_broll', { method: 'POST', body: fd }));
-      if (data.broll_id) comp.media.push({ id: data.broll_id, name: f.name, previewUrl: URL.createObjectURL(f), isImage: (f.type || '').startsWith('image/') });
-    } catch {}
-  }
-  e.target.value = ''; renderCompList(); previewCompositionInStage(pendingCompUploadIdx); markDirtyAfterRender();
-});
-
-function renderBrollList() {
-  const list = $('brollList'); if (!list) return; list.replaceChildren();
-  selectedBrolls.forEach((b, idx) => {
-    const row = document.createElement('div');
-    const isEditing = activePosTarget?.kind === 'broll' && activePosTarget.idx === idx && !b.confirmed;
-    row.className = 'media-item' + (isEditing ? ' is-editing' : '');
-    const lbl = document.createElement('span'); lbl.className = 'media-name';
-    const dLabel = b.internal_desc ? `${b.internal_desc} (${b.name})` : b.name;
-    lbl.textContent = `🎞️ B${idx + 1} · ${dLabel}`;
-    if (b.layout === 'custom') {
-      const stBadge = document.createElement('span');
-      stBadge.className = 'media-pos-badge' + (b.confirmed ? '' : ' is-pending');
-      stBadge.textContent = b.confirmed ? `✓ ${Math.round(b.x)}%,${Math.round(b.y)}%` : 'Ajuste';
-      lbl.append(' ', stBadge);
-    }
-    const sel = document.createElement('select'); sel.className = 'media-sel';
-    [['custom', 'Posição Manual'], ['auto', 'Automático'], ['top', 'Topo (c/ máscara)'], ['bottom', 'Baixo (c/ máscara)'], ['pip-rounded', 'Janela Canto'], ['center-frame', 'Quadro Central'], ['full', 'Tela cheia']].forEach(([v, t]) => {
-      const o = document.createElement('option'); o.value = v; o.textContent = t; if (b.layout === v) o.selected = true; sel.append(o);
-    });
-    sel.addEventListener('change', () => {
-      b.layout = sel.value;
-      if (b.layout === 'custom') openPosStudio('broll', idx);
-      else { b.confirmed = true; if (activePosTarget?.kind === 'broll' && activePosTarget.idx === idx && $('brollPosStudio')) $('brollPosStudio').hidden = true; previewBrollInStage(idx); renderBrollList(); renderSyncTimeline(); }
-      markDirtyAfterRender();
-    });
-    const posBtn = document.createElement('button'); posBtn.type = 'button'; posBtn.className = 'media-preview-btn'; posBtn.textContent = '📍'; posBtn.title = 'Posicionar na tela';
-    posBtn.addEventListener('click', () => openPosStudio('broll', idx));
-    const pvBtn = document.createElement('button'); pvBtn.type = 'button'; pvBtn.className = 'media-preview-btn'; pvBtn.textContent = '👁️';
-    pvBtn.addEventListener('click', () => previewBrollInStage(idx, false));
-    const del = document.createElement('button'); del.type = 'button'; del.className = 'media-del'; del.textContent = '✕';
-    del.addEventListener('click', () => {
-      selectedBrolls.splice(idx, 1);
-      if (activePosTarget?.kind === 'broll' && activePosTarget.idx === idx) { activePosTarget = null; if ($('brollPosStudio')) $('brollPosStudio').hidden = true; }
-      clearMediaPreview(); renderBrollList(); markDirtyAfterRender();
-    });
-    const times = document.createElement('div'); times.className = 'media-times';
-    times.innerHTML = `<span>Início:</span><input type="number" step="0.5" min="0" class="media-time-in" value="${b.start ?? ''}" placeholder="Auto"><span>Fim:</span><input type="number" step="0.5" min="0" class="media-time-in" value="${b.end ?? ''}" placeholder="Auto">`;
-    const [inS, inE] = times.querySelectorAll('input');
-    inS.addEventListener('input', () => { b.start = inS.value === '' ? '' : Number(inS.value); markDirtyAfterRender(); });
-    inE.addEventListener('input', () => { b.end = inE.value === '' ? '' : Number(inE.value); markDirtyAfterRender(); });
-    row.append(lbl, posBtn, pvBtn, sel, del, times); list.append(row);
-  });
-}
-
-function previewBrollInStage(idx, editable = false) {
-  const b = selectedBrolls[idx]; if (!b) return;
-  activePreviewBrollIdx = idx; activePreviewCompIdx = -1; activePreviewCardIdx = -1;
-  const bl = $('pvBrollLayer'); if (!bl) return;
-  const cs = $('pvCardStage'); if (cs) { cs.hidden = true; cs.replaceChildren(); }
-  bl.hidden = false; bl.style.cssText = '';
-  $('previewWrap')?.classList.toggle('split-top', b.layout === 'top');
-  $('previewWrap')?.classList.toggle('split-bottom', b.layout === 'bottom');
-  if (b.layout === 'custom' || (b.x != null && b.y != null && !['top', 'bottom', 'full', 'auto'].includes(b.layout))) {
-    bl.dataset.layout = 'custom-floating';
-    const box = PV.computeBoxCss($('previewWrap'), b);
-    bl.style.left = box.leftPct.toFixed(2) + '%';
-    bl.style.top = box.topPct.toFixed(2) + '%';
-    bl.style.width = box.widthPct + '%';
-    bl.style.aspectRatio = box.aspectCss;
-    bl.style.borderRadius = (Number(b.radius ?? 22)) + 'px';
-    bl.style.transform = Math.abs(box.rotDeg) > 0.25 ? `rotate(${box.rotDeg}deg)` : '';
-    bl.style.boxShadow = '0 12px 28px rgba(0,0,0,0.65)';
-  } else {
-    bl.dataset.layout = b.layout || 'top';
-  }
-  const canEdit = editable && !b.confirmed && !['top', 'bottom', 'full'].includes(b.layout);
-  bl.classList.toggle('is-editable', canEdit);
-  const rh = bl.querySelector('.pv-resize-handle'); if (rh) rh.hidden = !canEdit;
-  if (b.isImage) {
-    $('pvBrollVid').hidden = true; $('pvBrollImg').src = b.previewUrl; $('pvBrollImg').hidden = false;
-    PV.applyInternalFraming($('pvBrollImg'), b);
-  } else {
-    $('pvBrollImg').hidden = true; $('pvBrollVid').src = b.previewUrl; $('pvBrollVid').hidden = false;
-    if (b.src_start != null && !isNaN(Number(b.src_start))) { try { $('pvBrollVid').currentTime = Number(b.src_start); } catch {} }
-    $('pvBrollVid').play?.().catch(() => {});
-    PV.applyInternalFraming($('pvBrollVid'), b);
-  }
-  if ($('clearPreviewMediaBtn')) $('clearPreviewMediaBtn').hidden = false;
-  syncGuidesAndOverlap();
-}
-
-function previewCardInStage(idx, editable = false) {
-  const c = selectedCards[idx]; if (!c) return;
-  activePreviewCardIdx = idx; activePreviewBrollIdx = -1; activePreviewCompIdx = -1;
-  const bl = $('pvBrollLayer'); if (bl) bl.hidden = true;
-  const cs = $('pvCardStage'); if (!cs) return;
-  cs.hidden = false; cs.className = 'pv-card-stage'; cs.style.cssText = ''; cs.replaceChildren();
-  const img = document.createElement('img'); img.src = c.url; img.alt = c.name || 'Card';
-  cs.appendChild(img);
-  if (c.x != null && c.y != null) {
-    const ratio = (img.naturalWidth && img.naturalHeight) ? (img.naturalHeight / img.naturalWidth) : 1.0;
-    const box = PV.computeBoxCss($('previewWrap'), c, ratio);
-    cs.style.left = box.leftPct.toFixed(2) + '%';
-    cs.style.top = box.topPct.toFixed(2) + '%';
-    cs.style.width = box.widthPct + '%';
-    cs.style.transform = Math.abs(box.rotDeg) > 0.25 ? `rotate(${box.rotDeg}deg)` : '';
-  } else {
-    cs.dataset.anim = c.anim || 'side-right';
-  }
-  const canEdit = editable && !c.confirmed;
-  cs.classList.toggle('is-editable', canEdit);
-  if (canEdit) {
-    const h = document.createElement('button'); h.type = 'button'; h.className = 'pv-resize-handle'; h.dataset.resize = 'card'; h.textContent = '⤡';
-    cs.appendChild(h);
-  }
-  if ($('clearPreviewMediaBtn')) $('clearPreviewMediaBtn').hidden = false;
-  syncGuidesAndOverlap();
-}
-
-function renderCardList() {
-  const list = $('cardList'); if (!list) return; list.replaceChildren();
-  selectedCards.forEach((c, idx) => {
-    const row = document.createElement('div');
-    const isEditing = activePosTarget?.kind === 'card' && activePosTarget.idx === idx && !c.confirmed;
-    row.className = 'media-item' + (isEditing ? ' is-editing' : '');
-    const img = document.createElement('img'); img.className = 'media-thumb'; img.src = c.url; img.alt = c.name;
-    const lbl = document.createElement('span'); lbl.className = 'media-name'; lbl.textContent = `C${idx + 1} · ${c.name}`;
-    if (c.x != null) {
-      const bdg = document.createElement('span'); bdg.className = 'media-pos-badge' + (c.confirmed ? '' : ' is-pending');
-      bdg.textContent = c.confirmed ? `✓ ${Math.round(c.x)}%,${Math.round(c.y)}%` : 'Ajuste';
-      lbl.append(' ', bdg);
-    }
-    const posBtn = document.createElement('button'); posBtn.type = 'button'; posBtn.className = 'media-preview-btn'; posBtn.textContent = '📍'; posBtn.title = 'Posicionar card';
-    posBtn.addEventListener('click', () => openPosStudio('card', idx));
-    const del = document.createElement('button'); del.type = 'button'; del.className = 'media-del'; del.textContent = '✕';
-    del.addEventListener('click', () => {
-      selectedCards.splice(idx, 1);
-      if (activePosTarget?.kind === 'card' && activePosTarget.idx === idx) { activePosTarget = null; if ($('brollPosStudio')) $('brollPosStudio').hidden = true; }
-      clearMediaPreview(); renderCardList(); markDirtyAfterRender();
-    });
-    row.append(img, lbl, posBtn, del); list.append(row);
-  });
-}
-
-$('brollFile')?.addEventListener('change', async (e) => {
-  for (const f of [...(e.target.files || [])]) {
-    try {
-      const fd = new FormData(); fd.append('broll', f, f.name);
-      const data = await safeJson(await fetch('/api/upload_broll', { method: 'POST', body: fd }));
-      if (data.broll_id) {
-        const slot = PV.pickSmartSafeSlot($('previewWrap'), getAllPlacedBoxes(null), detectedFaceZone, Number($('posY')?.value || 74), { scale: 42, aspect: '16/9', margin: 4 });
-        const linkCap = (pendingCardBrollIdx >= 0 && currentCaptions[pendingCardBrollIdx]) ? currentCaptions[pendingCardBrollIdx] : null;
-        const activeSel = brollPickedMoment || ((!linkCap && typeof getActiveSelection === 'function') ? getActiveSelection() : null);
-        selectedBrolls.push({
-          id: data.broll_id, name: f.name, internal_desc: '', layout: 'custom',
-          start: linkCap ? Number(Number(linkCap.s || 0).toFixed(1)) : (activeSel ? Number(activeSel.start.toFixed(1)) : ''),
-          end: linkCap ? Number(Number(linkCap.e || (Number(linkCap.s || 0) + 3)).toFixed(1)) : (activeSel ? Number(activeSel.end.toFixed(1)) : ''),
-          cardIdx: linkCap ? pendingCardBrollIdx : (brollPickedMoment ? brollPickedMoment.cardIdx : undefined),
-          previewUrl: URL.createObjectURL(f), isImage: (f.type || '').startsWith('image/'),
-          x: slot.x, y: slot.y, scale: 42, aspect: '16/9', rotation: 0, margin: 4, radius: 22, confirmed: false, ignoreOverlap: false,
-        });
-      }
-    } catch {}
-  }
-  e.target.value = ''; renderBrollList();
-  if (selectedBrolls.length) {
-    if (pendingCardBrollIdx >= 0) goToStep(5);
-    openPosStudio('broll', selectedBrolls.length - 1);
-  }
-  renderSyncTimeline();
-});
-
-$('cardFile')?.addEventListener('change', async (e) => {
-  for (const f of [...(e.target.files || [])]) {
-    try {
-      const fd = new FormData(); fd.append('card', f, f.name); fd.append('remove_bg', '1');
-      const data = await safeJson(await fetch('/api/upload_card', { method: 'POST', body: fd }));
-      if (data.card_id) {
-        const slot = PV.pickSmartSafeSlot($('previewWrap'), getAllPlacedBoxes(null), detectedFaceZone, Number($('posY')?.value || 74), { scale: 34, aspect: '1/1', margin: 4 });
-        selectedCards.push({ id: data.card_id, name: f.name, url: data.url, anim: 'custom', start: '', end: '', x: slot.x, y: slot.y, scale: 34, rotation: 0, margin: 4, confirmed: false, ignoreOverlap: false });
-      }
-    } catch {}
-  }
-  e.target.value = ''; renderCardList();
-  if (selectedCards.length) openPosStudio('card', selectedCards.length - 1);
-});
-
-/* Positioning Studio Controls + Interactive Drag/Resize */
-(function initBrollPosStudio() {
-  const applyChange = (fn) => {
-    const item = getPosItemByTarget(activePosTarget); if (!item) return;
-    fn(item);
-    item.confirmed = false;
-    updatePosStudioUI();
-    renderActiveTargetPreview(true);
-    if (activePosTarget.kind === 'comp') renderCompList();
-    else if (activePosTarget.kind === 'broll') renderBrollList();
-    else renderCardList();
-    markDirtyAfterRender();
-  };
-  $('posGrid9')?.querySelectorAll('button').forEach((btn) => {
-    btn.addEventListener('click', () => applyChange((it) => { it.x = Number(btn.dataset.ax); it.y = Number(btn.dataset.ay); }));
-  });
-  $('posAspectSel')?.addEventListener('change', () => applyChange((it) => { it.aspect = $('posAspectSel').value; }));
-  $('posScaleRange')?.addEventListener('input', () => applyChange((it) => { it.scale = Number($('posScaleRange').value); }));
-  $('posXRange')?.addEventListener('input', () => applyChange((it) => { it.x = Number($('posXRange').value); }));
-  $('posYRange')?.addEventListener('input', () => applyChange((it) => { it.y = Number($('posYRange').value); }));
-  $('posMarginRange')?.addEventListener('input', () => applyChange((it) => { it.margin = Number($('posMarginRange').value); }));
-  $('posRotRange')?.addEventListener('input', () => applyChange((it) => { it.rotation = Number($('posRotRange').value); }));
-  $('posRadiusRange')?.addEventListener('input', () => applyChange((it) => { it.radius = Number($('posRadiusRange').value); }));
-  $('posRotResetBtn')?.addEventListener('click', () => applyChange((it) => { it.rotation = 0; }));
-  $('posDetectFaceBtn')?.addEventListener('click', async () => { await refreshFaceZone(); flash(detectedFaceZone.detected ? 'Rosto detectado e protegido!' : 'Área de rosto padrão aplicada.'); });
-  $('brollIgnoreWarnBtn')?.addEventListener('click', () => {
-    const it = getPosItemByTarget(activePosTarget); if (!it) return;
-    it.ignoreOverlap = true; syncGuidesAndOverlap();
-  });
-  $('posSmartSafeBtn')?.addEventListener('click', () => applyChange((it) => {
-    it.ignoreOverlap = false;
-    const slot = PV.pickSmartSafeSlot($('previewWrap'), getAllPlacedBoxes(activePosTarget), detectedFaceZone, Number($('posY')?.value || 74), it);
-    it.x = slot.x; it.y = slot.y;
-  }));
-  $('cropZoomRange')?.addEventListener('input', () => applyChange((it) => { it.crop_zoom = Number($('cropZoomRange').value); }));
-  $('cropFitSel')?.addEventListener('change', () => applyChange((it) => { it.fit_mode = $('cropFitSel').value; }));
-  $('cropXRange')?.addEventListener('input', () => applyChange((it) => { it.crop_x = Number($('cropXRange').value); }));
-  $('cropYRange')?.addEventListener('input', () => applyChange((it) => { it.crop_y = Number($('cropYRange').value); }));
-  $('brollSrcStart')?.addEventListener('input', () => applyChange((it) => { it.src_start = Number($('brollSrcStart').value || 0); }));
-  $('brollSrcEnd')?.addEventListener('input', () => applyChange((it) => { it.src_end = $('brollSrcEnd').value === '' ? '' : Number($('brollSrcEnd').value); }));
-  document.querySelectorAll('[data-crop-preset]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const p = btn.dataset.cropPreset;
-      applyChange((it) => {
-        if (p === 'cover') { it.fit_mode = 'cover'; }
-        else if (p === 'contain') { it.fit_mode = 'contain'; it.crop_zoom = 1.0; it.crop_x = 50; it.crop_y = 50; }
-        else if (p === 'center') { it.crop_x = 50; it.crop_y = 50; }
-        else if (p === 'reset') { it.fit_mode = 'cover'; it.crop_zoom = 1.0; it.crop_x = 50; it.crop_y = 50; }
-      });
-    });
-  });
-  $('dragModeWindowBtn')?.addEventListener('click', () => {
-    brollDragMode = 'window';
-    $('dragModeWindowBtn').classList.add('is-active'); $('dragModeCropBtn')?.classList.remove('is-active');
-  });
-  $('dragModeCropBtn')?.addEventListener('click', () => {
-    brollDragMode = 'crop';
-    $('dragModeCropBtn').classList.add('is-active'); $('dragModeWindowBtn')?.classList.remove('is-active');
-  });
-  $('brollInternalDesc')?.addEventListener('input', () => {
-    const it = getPosItemByTarget(activePosTarget); if (!it) return;
-    it.internal_desc = $('brollInternalDesc').value;
-    if (activePosTarget.kind === 'broll') renderBrollList();
-    else if (activePosTarget.kind === 'card') renderCardList();
-    else renderCompList();
-  });
-  $('cancelBrollDraftBtn')?.addEventListener('click', () => {
-    if (!activePosTarget) return;
-    const { kind, idx } = activePosTarget;
-    const arr = kind === 'broll' ? selectedBrolls : (kind === 'card' ? selectedCards : selectedCompositions);
-    const it = arr[idx];
-    if (it && !it.confirmed) arr.splice(idx, 1);
-    activePosTarget = null;
-    if ($('brollPosStudio')) $('brollPosStudio').hidden = true;
-    clearMediaPreview();
-    renderBrollList(); renderCardList(); renderCompList(); renderSyncTimeline();
-    flash('Rascunho descartado.');
-  });
-  $('confirmBrollPosBtn')?.addEventListener('click', () => {
-    const it = getPosItemByTarget(activePosTarget); if (!it) return;
-    it.confirmed = true;
-    // Se veio de um card da Central de Transcrição, vincula ao card após confirmação
-    if (pendingCardBrollIdx >= 0 && currentCaptions[pendingCardBrollIdx] && activePosTarget.kind === 'broll') {
-      const cap = currentCaptions[pendingCardBrollIdx];
-      it.cardIdx = pendingCardBrollIdx;
-      if (it.start === '' || it.start == null) it.start = Number(cap.s || 0);
-      if (it.end === '' || it.end == null) it.end = Number(cap.e || (Number(cap.s || 0) + 3.0));
-      pendingCardBrollIdx = -1;
-      renderCaptionEditor(currentCaptions);
-    }
-    updatePosStudioUI();
-    renderActiveTargetPreview(false);
-    renderBrollList(); renderCardList(); renderCompList();
-    renderSyncTimeline();
-    flash('Posição salva para este elemento!');
-  });
-
-  // Drag to move & corner handle to resize directly on previewWrap
-  let dragMode = null, sx = 0, sy = 0, startX = 0, startY = 0, startSc = 42;
-  const onDown = (e) => {
-    const item = getPosItemByTarget(activePosTarget); if (!item || item.confirmed) return;
-    const stageEl = e.target.closest('#pvBrollLayer.is-editable, #pvCardStage.is-editable');
-    if (!stageEl) return;
-    e.preventDefault(); e.stopPropagation();
-    dragMode = e.target.closest('.pv-resize-handle') ? 'resize' : 'move';
-    sx = e.clientX; sy = e.clientY;
-    startX = Number(item.x ?? 8); startY = Number(item.y ?? 10); startSc = Number(item.scale ?? 42);
-    item._startCX = Number(item.crop_x ?? 50); item._startCY = Number(item.crop_y ?? 50);
-  };
-  $('pvBrollLayer')?.addEventListener('pointerdown', onDown);
-  $('pvCardStage')?.addEventListener('pointerdown', onDown);
-  window.addEventListener('pointermove', (e) => {
-    if (!dragMode) return;
-    const wrap = $('previewWrap'), item = getPosItemByTarget(activePosTarget);
-    if (!wrap || !item) return;
-    const r = wrap.getBoundingClientRect();
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (dragMode === 'resize') {
-      item.scale = Math.round(Math.max(18, Math.min(88, startSc + ((dx + dy * 0.5) / Math.max(120, r.width)) * 100)));
-    } else if (brollDragMode === 'crop' && (activePosTarget?.kind === 'broll' || (activePosTarget?.kind === 'comp' && item.type === 'floating-media'))) {
-      item.crop_x = Math.round(Math.max(0, Math.min(100, (item._startCX ?? 50) - (dx / 120) * 100)));
-      item.crop_y = Math.round(Math.max(0, Math.min(100, (item._startCY ?? 50) - (dy / 120) * 100)));
-    } else {
-      const box = PV.computeBoxCss(wrap, item);
-      const spanX = Math.max(12, 100 - box.widthPct - 2 * box.marginPct);
-      const spanY = Math.max(12, 100 - box.heightPct - 2 * box.marginPct);
-      item.x = Math.round(Math.max(0, Math.min(100, startX + ((dx / Math.max(120, r.width)) * 100 / spanX) * 100)));
-      item.y = Math.round(Math.max(0, Math.min(100, startY + ((dy / Math.max(160, r.height)) * 100 / spanY) * 100)));
-    }
-    item.confirmed = false;
-    updatePosStudioUI();
-    renderActiveTargetPreview(true);
-    markDirtyAfterRender();
-  });
-  const endDrag = () => { if (dragMode) { dragMode = null; renderBrollList(); renderCardList(); } };
-  window.addEventListener('pointerup', endDrag); window.addEventListener('pointercancel', endDrag);
-})();
 
 $('cutsToggle')?.addEventListener('change', () => { $('rhythmBox').hidden = !$('cutsToggle').checked; });
 $('rhythmGrid')?.querySelectorAll('.res-pill').forEach((btn) => {
@@ -1327,25 +764,6 @@ $('previewVideo')?.addEventListener('timeupdate', () => {
     } else {
       syncPlaybackWords();
     }
-  }
-  if (currentStep >= 2 && (!activePosTarget || getPosItemByTarget(activePosTarget)?.confirmed)) {
-    const matchWindow = (arr) => arr.findIndex((it) => {
-      if (!it.confirmed && it.type !== 'split-composition') return false;
-      const s = parseFloat(it.start); if (isNaN(s)) return false;
-      const e = isNaN(parseFloat(it.end)) ? s + 3.5 : parseFloat(it.end);
-      return t >= s && t <= e;
-    });
-    const ci = matchWindow(selectedCompositions);
-    const bi = matchWindow(selectedBrolls);
-    const ki = matchWindow(selectedCards);
-    if (ci >= 0) { if (activePreviewCompIdx !== ci) previewCompositionInStage(ci, false); }
-    else if (bi >= 0) { if (activePreviewBrollIdx !== bi) previewBrollInStage(bi, false); }
-    else if (ki >= 0) { if (activePreviewCardIdx !== ki) previewCardInStage(ki, false); }
-    else if (
-      (selectedCompositions.some((c) => c.start !== '') && activePreviewCompIdx >= 0) ||
-      (selectedBrolls.some((b) => b.start !== '') && activePreviewBrollIdx >= 0) ||
-      (selectedCards.some((k) => k.start !== '') && activePreviewCardIdx >= 0)
-    ) clearMediaPreview();
   }
 });
 
@@ -1508,7 +926,7 @@ async function handleVideoFilesSelected(fileList, append = false) {
   }
 
   videoUnlocked = true; currentJobId = ''; clearSessionJob(); resumedFromServer = false; cachedVideoBlob = null; currentCaptions = []; currentTakeRanges = []; currentKeepRanges = [];
-  flowStage = 'transcribe'; activePreviewCaptionIdx = -1; fxPickedTarget = null; brollPickedMoment = null; pendingCardBrollIdx = -1;
+  flowStage = 'transcribe'; activePreviewCaptionIdx = -1; fxPickedTarget = null;
   clearMediaPreview();
   $('reviewCard').hidden = true;
   if ($('goExportBtn')) $('goExportBtn').disabled = true;
@@ -1680,14 +1098,19 @@ async function tryResumeSavedJob() {
     } else if (st.status === 'review' && Array.isArray(st.captions) && st.captions.length) {
       const freshCaps = st.captions.map((c) => ({ ...c }));
       currentCaptions = freshCaps;
+      if ($('previewCard')) $('previewCard').hidden = false;
+      setPreviewVideoSrcSafe('/api/jobs/' + saved.id + '/source', true);
+      if ($('previewVideo')) { $('previewVideo').muted = true; $('previewVideo').hidden = false; }
+      if ($('emptyStage')) $('emptyStage').hidden = true;
+      if ($('liveOverlay')) $('liveOverlay').hidden = false;
       if ($('reviewCard')) $('reviewCard').hidden = false;
       flowStage = 'render';
       if ($('transcribeBtn')) { $('transcribeBtn').disabled = false; $('transcribeBtn').textContent = '🔄 Reprocessar Transcrição'; }
       if ($('generateBtn')) { $('generateBtn').textContent = '🚀 Gerar Vídeo Pronto →'; $('generateBtn').disabled = false; }
       goToStep(3);
       resumedFromServer = true;
-      try { analyzeCaptionsSmart(freshCaps, true); renderCaptionEditor(freshCaps); } catch {}
-      flash('Sessão recuperada: suas legendas voltaram e o vídeo está no servidor — pode gerar normalmente.');
+      try { analyzeCaptionsSmart(freshCaps, true); renderCaptionEditor(freshCaps); renderSyncTimeline(); syncOverlay(false); } catch {}
+      flash('Sessão recuperada: seu vídeo e legendas voltaram — pode continuar editando!');
     }
   } catch {}
 }
@@ -1709,7 +1132,6 @@ function renderSyncTimeline() {
     1,
     ...currentCaptions.map((c) => Number(c.e || 0)),
     ...currentTakeRanges.map((t) => Number(t.e || 0)),
-    ...selectedBrolls.map((b) => Number(b.end || 0)),
     Number($('previewVideo')?.duration || 0)
   );
   const pct = (v) => Math.max(0, Math.min(100, (Number(v || 0) / maxEnd) * 100));
@@ -1732,30 +1154,37 @@ function renderSyncTimeline() {
     tracks.append(rTk);
   }
 
-  // Faixa 1: Blocos de Fala / Legenda
+  // Faixa 1: Blocos de Fala / Legenda (incluindo blocos cortados em vermelho)
   const rCap = document.createElement('div'); rCap.className = 'stl-row';
   currentCaptions.forEach((cap, idx) => {
-    if (cap.cut) return;
     const b = document.createElement('div');
-    b.className = 'stl-block' + (activePreviewCaptionIdx === idx ? ' is-active' : '');
+    b.className = 'stl-block' + (cap.cut ? ' is-cut' : (activePreviewCaptionIdx === idx ? ' is-active' : ''));
     const left = pct(cap.s), width = Math.max(3, pct(cap.e) - left);
     b.style.left = left.toFixed(2) + '%'; b.style.width = width.toFixed(2) + '%';
-    b.textContent = `${idx + 1}. ${(cap.text || '').slice(0, 14)}`;
-    b.title = `${fmtMMSS(cap.s)}–${fmtMMSS(cap.e)}: ${cap.text}`;
+    b.textContent = `${cap.cut ? '✂ ' : ''}${idx + 1}. ${(cap.text || '').slice(0, 14)}`;
+    b.title = `${cap.cut ? '[CORTADO] ' : ''}${fmtMMSS(cap.s)}–${fmtMMSS(cap.e)}: ${cap.text}`;
     b.addEventListener('click', () => focusCaptionCard(idx, true));
     rCap.append(b);
   });
   tracks.append(rCap);
 
-  // Faixa 2: Efeitos Gráficos
-  const fxCaps = currentCaptions.map((c, idx) => ({ c, idx })).filter(({ c }) => (c.effects && c.effects.length) || (c.graphic_fx && c.graphic_fx !== 'none'));
+  // Faixa 2: Efeitos Gráficos e Fundos de Cena
+  const fxCaps = currentCaptions.map((c, idx) => ({ c, idx })).filter(({ c }) => !c.cut && ((c.effects && c.effects.length) || (c.graphic_fx && c.graphic_fx !== 'none')));
   if (fxCaps.length) {
     const rFx = document.createElement('div'); rFx.className = 'stl-row';
+    const bMap = PV.BACKDROP_FX || {};
     fxCaps.forEach(({ c, idx }) => {
-      const b = document.createElement('div'); b.className = 'stl-block is-fx';
-      const left = pct(c.s), width = Math.max(3, pct(c.e) - left);
+      const fxList = (c.effects && c.effects.length) ? c.effects : [{ fx: c.graphic_fx, span: 1 }];
+      const hasBackdrop = fxList.some((ef) => bMap[ef.fx]);
+      const maxSpan = Math.max(1, ...fxList.map((ef) => (ef.scope === 'scene' ? Number(ef.span || 2) : 1)));
+      const endCap = currentCaptions[Math.min(currentCaptions.length - 1, idx + maxSpan - 1)] || c;
+      const b = document.createElement('div');
+      b.className = 'stl-block ' + (hasBackdrop ? 'is-scene' : 'is-fx');
+      const left = pct(c.s), width = Math.max(3, pct(endCap.e || c.e) - left);
       b.style.left = left.toFixed(2) + '%'; b.style.width = width.toFixed(2) + '%';
-      b.textContent = (c.effects && c.effects.length) ? c.effects.map((e) => e.fx).join(', ') : c.graphic_fx;
+      const labels = fxList.map((ef) => FX_LABELS[ef.fx] || ef.fx).join(', ');
+      b.textContent = (hasBackdrop ? '🎬 ' : '✨ ') + labels;
+      b.title = `${labels}${maxSpan > 1 ? ` (${maxSpan} frases)` : ''}`;
       b.addEventListener('click', () => focusCaptionCard(idx, true));
       rFx.append(b);
     });
@@ -2227,9 +1656,26 @@ function renderFxMiniPreview() {
   const mini = $('fxMiniOverlay');
   if (!mini || $('fxViewEditor')?.hidden) return;
   const fxSel = getFxSelection();
-  const cap = (fxSel && currentCaptions[fxSel.cardIdx]) ? currentCaptions[fxSel.cardIdx] : null;
+  const scopeVal = $('fxScopeSelect')?.value || 'word';
+  let cap = (fxSel && currentCaptions[fxSel.cardIdx]) ? currentCaptions[fxSel.cardIdx] : null;
+  let sceneStepNote = '';
+  if (scopeVal === 'scene' && fxSel && currentCaptions.length) {
+    const span = Math.max(2, parseInt($('fxSpanSelect')?.value || '2', 10) || 2);
+    const sceneCaps = [];
+    for (let k = fxSel.cardIdx; k < currentCaptions.length && sceneCaps.length < span; k++) {
+      if (!currentCaptions[k].cut) sceneCaps.push(currentCaptions[k]);
+    }
+    if (sceneCaps.length > 1) {
+      const pick = _fxMiniStepCount % sceneCaps.length;
+      cap = sceneCaps[pick];
+      sceneStepNote = ` · Cena ${pick + 1}/${sceneCaps.length}`;
+    }
+  }
+  if ($('fxEditorWordBadge') && fxSel) {
+    $('fxEditorWordBadge').textContent = `${fxSel.start.toFixed(1)}s – ${fxSel.end.toFixed(1)}s · Fala ${fxSel.cardIdx + 1}${sceneStepNote}`;
+  }
   const upper = PV.STYLE_DEFAULTS[selectedStyle]?.upper ?? true;
-  const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
+  const accentCol = getModelAccentHex();
   const hasColorAcc = (accentCol || '#FFFFFF').toUpperCase() !== '#FFFFFF';
   const miniFxGap = classifyFxGapClass([draftFx]);
   const bSpec = PV.BACKDROP_FX?.[draftFx];
@@ -2242,26 +1688,35 @@ function renderFxMiniPreview() {
 
   if (bSpec) {
     const isFlipWhite = (bSpec.flipCls && (_fxMiniStepCount % 2 === 1));
+    const isLight = isFlipWhite ? bSpec.flipLightBg : bSpec.lightBg;
     if (stg) stg.classList.add('is-backdrop-stage', isFlipWhite ? bSpec.flipCls : bSpec.cls);
-    const chosenAcc = $('gfxColor')?.value || '';
-    const effAcc = isFlipWhite ? bSpec.flipAcc : ((chosenAcc && draftFx !== 'contrast-flash') ? chosenAcc : bSpec.acc);
+    const effAcc = isLight ? (isFlipWhite ? bSpec.flipAcc : bSpec.acc) : accentCol;
+    const showWordLine = $('gfxWordLineToggle') ? !!$('gfxWordLineToggle').checked : !!(isLight || bSpec.wordLine);
     mini.classList.add('is-backdrop-fx');
-    if (isFlipWhite ? bSpec.flipLightBg : bSpec.lightBg) mini.classList.add('is-bfx-light');
-    if (bSpec.wordLine) mini.classList.add('is-bfx-wordline');
+    if (isLight) mini.classList.add('is-bfx-light');
+    if (showWordLine) mini.classList.add('is-bfx-wordline');
     mini.style.setProperty('--bfx-fg', isFlipWhite ? bSpec.flipFg : bSpec.fg);
     mini.style.setProperty('--bfx-acc', effAcc);
-    mini.style.setProperty('--bfx-sfont', bSpec.sFont);
-    mini.style.setProperty('--bfx-mfont', bSpec.mFont);
-    mini.style.setProperty('--bfx-mstyle', bSpec.mStyle || 'normal');
     mini.style.setProperty('--bfx-sshad', bSpec.sShad || '0 2px 8px rgba(0,0,0,0.45)');
-    mini.style.setProperty('--bfx-mshad', isFlipWhite ? bSpec.flipGlow : bSpec.glow);
+    mini.style.setProperty('--bfx-mshad', isFlipWhite ? (bSpec.flipGlow || 'none') : bSpec.glow);
+  }
+  const fc = $('fontSelect')?.value || '';
+  if (fc && PV.FONT_CSS_MAP[fc]) {
+    const [ff, fst] = PV.FONT_CSS_MAP[fc];
+    mini.classList.add('has-custom-font'); mini.style.setProperty('--main-font', ff); mini.style.setProperty('--main-style', fst);
+  }
+  const sfc = $('smallFontSelect')?.value || '';
+  if (sfc && PV.FONT_CSS_MAP[sfc]) {
+    const [sff, sfst, swt] = PV.FONT_CSS_MAP[sfc];
+    mini.classList.add('has-custom-small-font'); mini.style.setProperty('--small-font', sff); mini.style.setProperty('--small-style', sfst); mini.style.setProperty('--small-weight', $('boldToggle')?.checked ? '800' : swt);
   }
   if ($('customColorToggle')?.checked) mini.style.setProperty('--accent', $('accentColor').value);
   else mini.style.removeProperty('--accent');
   mini.style.setProperty('--text-col', $('textColor')?.value || '#FFFFFF');
 
   const capWordsLen = (cap?.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean).length;
-  const ovrMain = (bSpec && fxSel?.wordIndices?.length && fxSel.wordIndices.length < capWordsLen) ? fxSel.wordIndices : null;
+  const isSameCap = (cap === currentCaptions[fxSel?.cardIdx]);
+  const ovrMain = (bSpec && isSameCap && scopeVal === 'word' && fxSel?.wordIndices?.length && fxSel.wordIndices.length < capWordsLen) ? fxSel.wordIndices : null;
   if (cap) {
     mini.innerHTML = PV.buildCaptionHtmlFromData(cap, selectedStyle, upper, selectedLines, null, ovrMain);
   } else {
@@ -2309,6 +1764,7 @@ function openFxWordEditor(cIdx, wIdx) {
       $('gfxSwatches')?.querySelectorAll('.swatch-btn').forEach((s) => s.classList.toggle('is-active', s.dataset.col?.toUpperCase() === col.toUpperCase()));
     }
   }
+  syncGfxWordLineField(draftFx, existingEf?.gfx_cfg?.word_line);
   if ($('fxViewTranscript')) $('fxViewTranscript').hidden = true;
   if ($('fxViewEditor')) $('fxViewEditor').hidden = false;
   focusCaptionCard(cIdx, false);
@@ -2339,6 +1795,8 @@ function renderFxEditorWords() {
       fxPickedTarget = { cardIdx: fxPickedTarget.cardIdx, wordIndices: arr.sort((a, b) => a - b) };
       syncSelectionUI();
       renderFxEditorWords();
+      renderFxMiniPreview();
+      syncOverlay(false);
     });
     box.append(btn);
   });
@@ -2412,25 +1870,6 @@ function syncSelectionUI() {
   renderFxEditorWords();
 }
 
-function syncBrollMomentUI() {
-  const tm = $('brollMomentTime'), txt = $('brollMomentText');
-  if (!tm || !txt) return;
-  if (!currentCaptions.length) {
-    tm.textContent = 'Automático';
-    txt.textContent = 'Transcreva o vídeo na Etapa 2 para escolher o momento exato pela fala.';
-    if ($('brollTranscriptList')) $('brollTranscriptList').hidden = true;
-    return;
-  }
-  if (brollPickedMoment) {
-    tm.textContent = `${brollPickedMoment.start.toFixed(1)}s – ${brollPickedMoment.end.toFixed(1)}s`;
-    txt.textContent = `Trecho selecionado (Bloco ${brollPickedMoment.cardIdx + 1}): "${brollPickedMoment.text}"`;
-  } else {
-    tm.textContent = 'Toque abaixo';
-    txt.textContent = 'Selecione palavras ou um bloco da transcrição para definir onde o B-roll entra.';
-  }
-  renderTranscriptPicker('brollTranscriptList', 'broll');
-}
-
 function renderAppliedEffectsList() {
   const list = $('appliedEffectsList'), cnt = $('appliedEffectsCount');
   if (!list) return;
@@ -2481,6 +1920,12 @@ function renderAppliedEffectsList() {
 
 $('fxScopeSelect')?.addEventListener('change', () => {
   if ($('fxSpanField')) $('fxSpanField').hidden = ($('fxScopeSelect')?.value !== 'scene');
+  _fxMiniStepCount = 0;
+  renderFxMiniPreview();
+});
+$('fxSpanSelect')?.addEventListener('change', () => {
+  _fxMiniStepCount = 0;
+  renderFxMiniPreview();
 });
 
 $('applyCardFxBtn')?.addEventListener('click', () => {
@@ -2794,6 +2239,7 @@ function applyPresetObj(p) {
   if ($('studioAudioToggle') && p.studio_audio != null) $('studioAudioToggle').checked = !!p.studio_audio;
   if ($('animInSelect')) $('animInSelect').value = p.anim_in || '';
   if ($('animOutSelect')) $('animOutSelect').value = p.anim_out || 'fade-out';
+  if ($('blendAnimCheckbox')) $('blendAnimCheckbox').checked = !!p.anim_blend;
   if ($('animDur') && p.anim_dur != null) $('animDur').value = String(p.anim_dur);
   if ($('animIntensity') && p.anim_intensity != null) $('animIntensity').value = String(p.anim_intensity);
   if ($('lineSpacing') && p.line_spacing != null) $('lineSpacing').value = String(p.line_spacing);
@@ -2959,7 +2405,7 @@ function getCapBackdropFx(cap) {
     return {
       fx: draftFx,
       fxIndices: fxSel?.wordIndices || [],
-      accentColor: $('gfxColor')?.value || bMap[draftFx].acc || '',
+      wordLine: $('gfxWordLineToggle') ? !!$('gfxWordLineToggle').checked : undefined,
     };
   }
   if (!cap) return null;
@@ -2968,14 +2414,29 @@ function getCapBackdropFx(cap) {
     return {
       fx: saved.fx,
       fxIndices: saved.fx_indices || [],
-      accentColor: saved.accent_color || saved.gfx_cfg?.color || bMap[saved.fx].acc || '',
+      wordLine: (typeof saved.gfx_cfg?.word_line === 'boolean') ? saved.gfx_cfg.word_line : undefined,
     };
   }
+  const curIdx = currentCaptions.indexOf(cap);
+  if (curIdx > 0) {
+    for (let k = Math.max(0, curIdx - 6); k < curIdx; k++) {
+      const prev = currentCaptions[k];
+      if (!prev || prev.cut) continue;
+      const scEf = (prev.effects || []).find((ef) => bMap[ef.fx] && ef.scope === 'scene' && Number(ef.span || 1) > (curIdx - k));
+      if (scEf) {
+        return {
+          fx: scEf.fx,
+          fxIndices: [],
+          wordLine: (typeof scEf.gfx_cfg?.word_line === 'boolean') ? scEf.gfx_cfg.word_line : undefined,
+        };
+      }
+    }
+  }
   if (cap.graphic_fx && bMap[cap.graphic_fx]) {
-    return { fx: cap.graphic_fx, fxIndices: cap.fx_indices || [], accentColor: cap.accent_color || '' };
+    return { fx: cap.graphic_fx, fxIndices: cap.fx_indices || [], wordLine: (typeof cap.gfx_cfg?.word_line === 'boolean') ? cap.gfx_cfg.word_line : undefined };
   }
   if (selectedStyle === 'editorial-motion' || cap.style_id === 'editorial-motion') {
-    if (cap.auto_contrast_cut) return { fx: 'contrast-flash', fxIndices: [], accentColor: '' };
+    if (cap.auto_contrast_cut) return { fx: 'contrast-flash', fxIndices: [] };
     if (cap.auto_blur_focus) {
       // Owner (2026-12-04): blur/spotlight scene FX removed — no auto assignment.
       return null;
@@ -2996,26 +2457,25 @@ function getContrastSplitTime(cap) {
   return s + (e - s) * 0.5;
 }
 
-function _applyBackdropDom(bg, ov, bSpec, useWhitePhase, accentOvr) {
+function _applyBackdropDom(bg, ov, bSpec, useWhitePhase, wordLineOvr) {
   clearBackdropClasses(bg);
   clearBackdropClasses(ov);
   clearVideoVfxClasses();
   const phaseCls = (useWhitePhase && bSpec.flipCls) ? bSpec.flipCls : bSpec.cls;
+  const isLight = useWhitePhase ? bSpec.flipLightBg : bSpec.lightBg;
   bg.hidden = false;
   bg.classList.add('is-backdrop-fx', phaseCls);
   if (bSpec.vidCls && $('previewVideo')) $('previewVideo').classList.add(bSpec.vidCls);
   ov.classList.add('is-backdrop-fx');
   if (bSpec.vidOverlay) ov.classList.add('is-bfx-video');
-  if (useWhitePhase ? bSpec.flipLightBg : bSpec.lightBg) ov.classList.add('is-bfx-light');
-  if (bSpec.wordLine) ov.classList.add('is-bfx-wordline');
+  if (isLight) ov.classList.add('is-bfx-light');
+  const showWordLine = (typeof wordLineOvr === 'boolean') ? wordLineOvr : !!(isLight || bSpec.wordLine);
+  if (showWordLine) ov.classList.add('is-bfx-wordline');
   if (!bSpec.vidOverlay) ov.style.right = 'auto';
   ov.style.transformOrigin = 'center center';
-  const accVal = useWhitePhase ? bSpec.flipAcc : (accentOvr || bSpec.acc);
+  const accVal = isLight ? (useWhitePhase ? bSpec.flipAcc : bSpec.acc) : getModelAccentHex();
   ov.style.setProperty('--bfx-fg', useWhitePhase ? bSpec.flipFg : bSpec.fg);
   ov.style.setProperty('--bfx-acc', accVal);
-  ov.style.setProperty('--bfx-sfont', bSpec.sFont);
-  ov.style.setProperty('--bfx-mfont', bSpec.mFont);
-  ov.style.setProperty('--bfx-mstyle', bSpec.mStyle || 'normal');
   ov.style.setProperty('--bfx-sshad', bSpec.sShad || '0 2px 8px rgba(0,0,0,0.45)');
   ov.style.setProperty('--bfx-mshad', useWhitePhase ? (bSpec.flipGlow || 'none') : bSpec.glow);
 }
@@ -3038,8 +2498,7 @@ function syncBackdropOverlayPhase(cap, curTimeSec = null, triggerPausedFlip = fa
     ? Number(curTimeSec)
     : ((vid && !vid.paused) ? Number(vid.currentTime || 0) : null);
   const useWhite = Boolean(bSpec.flipCls && t != null && cap && t >= getContrastSplitTime(cap));
-  const accOvr = (info.fx !== 'contrast-flash' && info.accentColor) ? info.accentColor : '';
-  _applyBackdropDom(bg, ov, bSpec, useWhite, accOvr);
+  _applyBackdropDom(bg, ov, bSpec, useWhite, info.wordLine);
 
   // When previewing Clímax P&B while paused via click/replay, animate Black -> White flip live once!
   if (triggerPausedFlip && bSpec.flipCls && !useWhite) {
@@ -3048,7 +2507,7 @@ function syncBackdropOverlayPhase(cap, curTimeSec = null, triggerPausedFlip = fa
       if ($('previewVideo')?.paused !== false) {
         const curInfo = getCapBackdropFx(cap);
         if (curInfo && curInfo.fx === 'contrast-flash' && !ov.hidden) {
-          _applyBackdropDom(bg, ov, bSpec, true, '');
+          _applyBackdropDom(bg, ov, bSpec, true, curInfo.wordLine);
           if (typeof PV.animateBackdropStage === 'function') {
             PV.animateBackdropStage(ov, 'elastic-pop', cap, Number($('animDur')?.value || 0.34));
           }

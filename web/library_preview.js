@@ -36,8 +36,8 @@
 
   const STYLE_DEFAULTS = {
     'classic': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', posY: 74, upper: true },
-    'clean-9': { fx: 'none', animIn: 'fade-in', accent: '#FFFFFF', posY: 74, upper: false },
-    'clean-10': { fx: 'none', animIn: 'slide-up', accent: '#A375FA', posY: 76, upper: false },
+    'clean-9': { fx: 'none', animIn: 'fade-in', accent: '#FFFFFF', posY: 74, upper: false, layout: 'fluido' },
+    'clean-10': { fx: 'none', animIn: 'slide-up', accent: '#A375FA', posY: 76, upper: false, layout: 'fluido' },
     'clean-11': { fx: 'none', animIn: 'none', accent: '#FFFFFF', posY: 74, upper: false },
     'clean-15': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', posY: 74, upper: false },
     'clean-lavish': { fx: 'none', animIn: 'slide-left', accent: '#FFFFFF', posY: 74, upper: true },
@@ -539,6 +539,25 @@
         return `<div class="row-wrap${mixCls}">${rowToks.map((w, i) => renderTok(w, rowLocalStart + i)).join(' ')}</div>`;
       };
       if (reqLines === 1 || segToks.length === 1) return renderRow(segToks, 0);
+      if (STYLE_DEFAULTS[fallbackStyle]?.layout === 'fluido') {
+        const nRows = Math.max(1, Math.min(3, reqLines));
+        const mSortedF = [...segMSet].filter((i) => i >= 0 && i < segToks.length).sort((a, b) => a - b);
+        const hLo = mSortedF.length ? mSortedF[0] : 0;
+        const hHi = mSortedF.length ? mSortedF[mSortedF.length - 1] : 0;
+        const weights = segToks.map((w, i) => (w.length + 1) * (segMSet.has(i) ? 1.25 : 1.0));
+        const totW = weights.reduce((a, b) => a + b, 0);
+        const ideal = totW / nRows;
+        const rows = []; let cur = []; let curStart = 0; let curW = 0;
+        segToks.forEach((w, i) => {
+          const insideHero = hLo < i && i <= hHi;
+          if (cur.length && rows.length < nRows - 1 && !insideHero && curW + weights[i] > ideal * 1.18) {
+            rows.push([cur, curStart]); cur = []; curStart = i; curW = 0;
+          }
+          cur.push(w); curW += weights[i];
+        });
+        if (cur.length) rows.push([cur, curStart]);
+        return rows.map(([rt, rs]) => renderRow(rt, rs)).join('');
+      }
       const mSorted = [...segMSet].filter((i) => i >= 0 && i < segToks.length).sort((a, b) => a - b);
       const mLo = mSorted.length ? mSorted[0] : 0;
       const isContig = mSorted.length > 1 && (mSorted[mSorted.length - 1] - mLo === mSorted.length - 1) && mSorted.length <= 4;

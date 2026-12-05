@@ -1,4 +1,4 @@
-const CACHE = 'eu-edito-web-v44';
+const CACHE = 'eu-edito-web-v45';
 const SHELL = ['/', '/assets/app.css', '/assets/library_preview.js', '/assets/app.js', '/assets/icon.svg', '/manifest.json'];
 
 self.addEventListener('install', (e) => {

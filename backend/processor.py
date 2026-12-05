@@ -2188,14 +2188,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         m_italic = cfg.get("main_italic", 0)
         ctx_sz = max(30, int(s_size))
         hero_sz = max(40, int(m_size))
-        tr_fsp = round(-3.2 * scale_f, 1)
+        tr_fsp = round(-3.2 * scale_f, 1) if ("switzer" in (m_font or "").lower() and float(letter_spacing or 0) == 0.0) else fsp_base
         dir_mode = ((card_gfx or {}).get("direction") or "auto").strip().lower()
         anim_kind = in_anim or spec.get("anim", "elastic-pop")
 
-        def _render_card_phase(sub_words, sub_offset, ps, pe, bg_hex, fg_hex, acc_hex, edge_hex=None):
-            nonlocal hero_sz, ctx_sz
+        def _render_card_phase(sub_words, sub_offset, ps, pe, bg_hex, fg_hex, acc_hex, edge_hex=None, bg_fi_ov=None, bg_fo_ov=None):
             if not sub_words or pe <= ps + 0.08:
                 return
+            p_hero_sz = float(hero_sz)
+            p_ctx_sz = float(ctx_sz)
             pt0, pt1 = _fmt_ass_time(ps), _fmt_ass_time(pe)
             dur_ms_p = max(160, int(round((pe - ps) * 1000)))
             fad_ms = int(max(150, min(650, dur_ms_p * 0.30)))
@@ -2210,8 +2211,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             # Scene continuity: when the neighbouring caption carries the
             # same plate (scene scope), the background must not fade out
             # and back in at the junction — only the text changes.
-            _bg_fi = 0 if (cont_before and spec.get("kind") == "fullscreen") else fad_ms
-            _bg_fo = 0 if (cont_after and spec.get("kind") == "fullscreen") else fad_ms
+            _bg_fi = int(bg_fi_ov) if bg_fi_ov is not None else (0 if (cont_before and spec.get("kind") == "fullscreen") else fad_ms)
+            _bg_fo = int(bg_fo_ov) if bg_fo_ov is not None else (0 if (cont_after and spec.get("kind") == "fullscreen") else fad_ms)
 
             # Layer 4: Fullscreen backdrop plate + radial studio depth (no distracting top/bottom lines)
             if bg_hex:
@@ -2269,15 +2270,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             # fits (long script heroes used to spill past both edges).
             for _r_toks, _r_hero, _r_off in final_rows:
                 _r_txt = " ".join(str(_t.get("w", "")) for _t in _r_toks)
-                _r_w = _measure(_r_txt, is_main=_r_hero, custom_sz=(hero_sz if _r_hero else ctx_sz))
+                _r_w = _measure(_r_txt, is_main=_r_hero, custom_sz=(p_hero_sz if _r_hero else p_ctx_sz))
                 if _r_w > width * 0.94:
                     _f = max(0.30, (width * 0.94) / max(_r_w, 1.0))
                     if _r_hero:
-                        hero_sz = max(20.0, hero_sz * _f)
+                        p_hero_sz = max(20.0, p_hero_sz * _f)
                     else:
-                        ctx_sz = max(16.0, ctx_sz * _f)
+                        p_ctx_sz = max(16.0, p_ctx_sz * _f)
 
-            row_hs = [(hero_sz * 1.02 if is_h else ctx_sz * 1.02) for _, is_h, _ in final_rows]
+            row_hs = [(p_hero_sz * 1.02 if is_h else p_ctx_sz * 1.02) for _, is_h, _ in final_rows]
             gap_c = -min(row_hs) * 0.08 if len(final_rows) > 1 else 0.0
             tot_h = sum(row_hs) + gap_c * max(0, len(row_hs) - 1)
             base_cy = height * 0.50 if bg_hex else float(max(int(height * 0.16), min(int(height * 0.80), video_pos_y if video_pos_y is not None else pos_y)))
@@ -2286,10 +2287,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             exit_s_p = max(120, dur_ms_p - exit_ms)
 
             for r_toks, is_hero_row, r_off in final_rows:
-                rh = hero_sz * 1.02 if is_hero_row else ctx_sz * 1.02
+                rh = p_hero_sz * 1.02 if is_hero_row else p_ctx_sz * 1.02
                 ry_c = int(round(cur_y + rh * 0.5))
                 cur_y += rh + gap_c
-                sz_r = hero_sz if is_hero_row else ctx_sz
+                sz_r = int(round(p_hero_sz if is_hero_row else p_ctx_sz))
                 rw_est = sum(_measure(t["w"], is_main=is_hero_row, custom_sz=sz_r) for t in r_toks) + space_unit_px * max(0, len(r_toks) - 1)
                 fit_c = min(100, max(44, int((width * 0.84 / max(rw_est, 1.0)) * 100)))
 
@@ -2338,7 +2339,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                             f"Dialogue: 5,{pt0},{pt1},MainGlow,,0,0,0,,"
                             f"{{\\an5\\pos({width // 2},{ry_c}){g_style}}}{' '.join(glow_tags)}"
                         )
-                    if is_light_bg or spec.get("word_line"):
+                    _wl_cfg = (card_gfx or {}).get("word_line")
+                    show_ul = (is_light_bg or bool(spec.get("word_line"))) if _wl_cfg is None else bool(_wl_cfg)
+                    if show_ul:
                         # Clean animated underline anchored strictly beneath the focal hero word itself
                         uw = max(60, int(rw_est * (fit_c / 100.0) * 0.94))
                         ux0 = (width - uw) // 2
@@ -2384,10 +2387,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     flip_i = max(1, (n_w + 1) // 2)
                 t_flip_raw = float(c_words[flip_i].get("s", seg_s + total_dur * 0.5))
                 t_flip = max(seg_s + 0.28, min(seg_e - 0.34, t_flip_raw))
-                # The phases overlap by 0.25s so the plates crossfade into
-                # each other instead of gapping mid-caption.
-                _render_card_phase(c_words[:flip_i], 0, seg_s, min(seg_e, t_flip + 0.25), spec["bg1"], spec["fg1"], spec["acc1"])
-                _render_card_phase(c_words[flip_i:], flip_i, max(seg_s, t_flip - 0.25), seg_e, spec["bg2"], spec["fg2"], spec["acc2"])
+                # Clean editorial cut at t_flip: ASS end timestamps are exclusive
+                # [start, end), so ending Phase 1 at t_flip and starting Phase 2 at
+                # t_flip gives 0ms text collision and 0ms background gap.
+                _p1_fi = 0 if cont_before else None
+                _p2_fo = 0 if cont_after else None
+                _render_card_phase(c_words[:flip_i], 0, seg_s, t_flip, spec["bg1"], spec["fg1"], spec["acc1"], bg_fi_ov=_p1_fi, bg_fo_ov=0)
+                _render_card_phase(c_words[flip_i:], flip_i, t_flip, seg_e, spec["bg2"], spec["fg2"], spec["acc2"], bg_fi_ov=0, bg_fo_ov=_p2_fo)
         else:
             # Light plates (Papel Editorial): _render_card_phase picks the
             # plate's own dark accent when the background is light, so the
@@ -2715,7 +2721,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 m_exp = _expand_phrase_main(seg_words, seg_m_set)
                 n_rows = max(1, min(3, int(eff_req_lines or 3)))
                 widths = [_measure(w["w"].upper() if (i in m_exp and cfg.get("upper")) else w["w"], is_main=(i in m_exp)) for i, w in enumerate(seg_words)]
-                space_w = _measure(" ")
+                space_w = space_unit_px
                 total_w = sum(widths) + space_w * max(0, len(seg_words) - 1)
                 hero_lo = min(m_exp) if m_exp else 0
                 hero_hi = max(m_exp) if m_exp else 0
@@ -2771,7 +2777,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 _emit_mixed_line(s_main, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(range(len(s_main))), inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
             elif s_bef and s_aft:
                 # Respect strict 2-line limit cleanly while guaranteeing readable hold on Part A & Part B
-                if eff_req_lines == 2 and depth < 2 and _layout != "sanduiche":
+                if eff_req_lines == 2 and depth < 2:
                     t_mid = float(seg_words[s_hi].get("e", (seg_s + seg_e) * 0.5))
                     if (seg_e - seg_s) >= 1.06:
                         t_split = max(seg_s + 0.48, min(seg_e - 0.58, t_mid))
