@@ -2447,6 +2447,56 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 best_cost, best_k = cost, k
         return tokens[:best_k], tokens[best_k:]
 
+    _NUM_PHRASE_WORDS = {"mil", "milhão", "milhões", "bilhão", "bilhões", "trilhão", "trilhões",
+                         "reais", "real", "dólares", "dólar", "euros", "euro", "centavos",
+                         "%", "por", "cento", "kg", "quilos", "quilo", "gramas", "g", "mg",
+                         "metros", "metro", "km", "cm", "mm", "litros", "litro", "ml",
+                         "horas", "hora", "minutos", "minuto", "segundos", "segundo",
+                         "dias", "dia", "meses", "mês", "anos", "ano", "vezes", "x", "r$"}
+
+    def _expand_phrase_main(words_list, m_set):
+        """Single-line captions: highlight the WHOLE quantity phrase, not
+        just one word — 'mais de [10 mil reais]', not 'mais de 10 mil [REAIS]'.
+        Expands the main span across numeric/unit tokens (with a 'de'
+        bridge, e.g. '1 milhão de reais'); non-numeric heroes stay solo."""
+        if not m_set or len(words_list) < 2:
+            return m_set
+
+        def _clean_tok(tok):
+            return (tok or "").strip().lower().strip(".,!?;:\"'()")
+
+        def _is_num_tok(tok):
+            t = _clean_tok(tok)
+            return any(ch.isdigit() for ch in t) or t in _NUM_PHRASE_WORDS
+
+        def _ends_clause(tok):
+            return (tok or "").rstrip().endswith((",", ".", "!", "?", ";"))
+
+        lo, hi = min(m_set), max(m_set)
+        if not any(_is_num_tok(words_list[i]["w"]) for i in range(lo, hi + 1)):
+            return m_set
+        while lo > 0:
+            prev = words_list[lo - 1]["w"]
+            if _is_num_tok(prev) and not _ends_clause(prev):
+                lo -= 1
+            elif _clean_tok(prev) == "de" and lo > 1 and _is_num_tok(words_list[lo - 2]["w"]) and not _ends_clause(words_list[lo - 2]["w"]):
+                lo -= 2
+            else:
+                break
+        while hi < len(words_list) - 1:
+            nxt = words_list[hi + 1]["w"]
+            if _is_num_tok(nxt):
+                hi += 1
+                if _ends_clause(nxt):
+                    break
+            elif _clean_tok(nxt) == "de" and hi + 2 < len(words_list) and _is_num_tok(words_list[hi + 2]["w"]):
+                hi += 2
+                if _ends_clause(words_list[hi]["w"]):
+                    break
+            else:
+                break
+        return set(range(lo, hi + 1))
+
     for cap_idx, c in enumerate(captions):
         raw_text = (c.get("text") or "").strip()
         words = c.get("words") or []
@@ -2605,55 +2655,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 _emit_mixed_line(rtok, c_pos_x, ry, cap_s, cap_e, t0s, t1s, main_local_set=rm, inline_main_scale=sc_inline, row_fx=cap_fx, cine_local_set=rc, fx_local_set=rf, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(0, len(rtok)), row_align=c_align, max_w_override=c_max_w)
             continue
 
-        _NUM_PHRASE_WORDS = {"mil", "milhão", "milhões", "bilhão", "bilhões", "trilhão", "trilhões",
-                             "reais", "real", "dólares", "dólar", "euros", "euro", "centavos",
-                             "%", "por", "cento", "kg", "quilos", "quilo", "gramas", "g", "mg",
-                             "metros", "metro", "km", "cm", "mm", "litros", "litro", "ml",
-                             "horas", "hora", "minutos", "minuto", "segundos", "segundo",
-                             "dias", "dia", "meses", "mês", "anos", "ano", "vezes", "x", "r$"}
-
-        def _expand_phrase_main(words_list, m_set):
-            """Single-line captions: highlight the WHOLE quantity phrase, not
-            just one word — 'mais de [10 mil reais]', not 'mais de 10 mil [REAIS]'.
-            Expands the main span across numeric/unit tokens (with a 'de'
-            bridge, e.g. '1 milhão de reais'); non-numeric heroes stay solo."""
-            if not m_set or len(words_list) < 2:
-                return m_set
-
-            def _clean_tok(tok):
-                return (tok or "").strip().lower().strip(".,!?;:\"'()")
-
-            def _is_num_tok(tok):
-                t = _clean_tok(tok)
-                return any(ch.isdigit() for ch in t) or t in _NUM_PHRASE_WORDS
-
-            def _ends_clause(tok):
-                return (tok or "").rstrip().endswith((",", ".", "!", "?", ";"))
-
-            lo, hi = min(m_set), max(m_set)
-            if not any(_is_num_tok(words_list[i]["w"]) for i in range(lo, hi + 1)):
-                return m_set
-            while lo > 0:
-                prev = words_list[lo - 1]["w"]
-                if _is_num_tok(prev) and not _ends_clause(prev):
-                    lo -= 1
-                elif _clean_tok(prev) == "de" and lo > 1 and _is_num_tok(words_list[lo - 2]["w"]) and not _ends_clause(words_list[lo - 2]["w"]):
-                    lo -= 2
-                else:
-                    break
-            while hi < len(words_list) - 1:
-                nxt = words_list[hi + 1]["w"]
-                if _is_num_tok(nxt):
-                    hi += 1
-                    if _ends_clause(nxt):
-                        break
-                elif _clean_tok(nxt) == "de" and hi + 2 < len(words_list) and _is_num_tok(words_list[hi + 2]["w"]):
-                    hi += 2
-                    if _ends_clause(words_list[hi]["w"]):
-                        break
-                else:
-                    break
-            return set(range(lo, hi + 1))
 
         def _try_emit_highlight_sequence(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset):
             """Owner's rule for lone-highlight captions: the context words get
