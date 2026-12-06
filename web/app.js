@@ -2887,6 +2887,9 @@ async function purgeAllMyServerData() {
     if ($('previewVideo')) { $('previewVideo').pause?.(); $('previewVideo').removeAttribute('src'); $('previewVideo').hidden = true; }
     if ($('emptyStage')) $('emptyStage').hidden = false;
     if ($('videoQueueBox')) $('videoQueueBox').hidden = true;
+    if ($('uploadTitle')) $('uploadTitle').textContent = 'Toque aqui para escolher seu(s) vídeo(s)';
+    if ($('uploadSub')) $('uploadSub').textContent = '🔒 Todos os seus arquivos foram apagados definitivamente do servidor.';
+    if ($('modeChooserBox')) $('modeChooserBox').hidden = true;
     closePrivacyModal();
     goToStep(1);
     flash('🔒 Todos os seus arquivos foram apagados permanentemente do servidor!');
