@@ -1600,9 +1600,9 @@ def generate_ass(
         m_size = int(m_size * 1.38)
         s_size = int(s_size * 1.15)
     is_ed_contrast = bool(cfg.get("editorial_contrast"))
-    outline = 0.0 if is_ed_contrast else round(max(0.0, float(outline_val if outline_val is not None else 0.8) * scale_f), 1)
-    shadow = round(max(1.2, 2.2 * scale_f), 1) if is_ed_contrast else round(max(0.0, float(shadow_val if shadow_val is not None else 2.0) * scale_f), 1)
-    main_shadow = round(max(1.6, 2.8 * scale_f), 1) if is_ed_contrast else round(max(0.0, shadow * 0.55), 1)
+    outline = 0.0 if is_ed_contrast else round(max(1.25 * scale_f, float(outline_val if outline_val is not None else 0.8) * scale_f * 1.45), 1)
+    shadow = round(max(2.2, 3.0 * scale_f), 1) if is_ed_contrast else round(max(2.0 * scale_f, float(shadow_val if shadow_val is not None else 2.0) * scale_f * 1.25), 1)
+    main_shadow = round(max(2.4, 3.4 * scale_f), 1) if is_ed_contrast else round(max(2.4 * scale_f, shadow * 1.15), 1)
     if float(letter_spacing or 0) == 0.0 and cfg.get("tight_tracking"):
         fsp_base = round(-3.4 * scale_f, 1)
     else:
@@ -1633,7 +1633,8 @@ def generate_ass(
     lum = _hex_luminance(chosen_hex)
     finish_norm = (highlight_finish or "balanced").strip().lower()
 
-    # Luminance-aware glow calibration: radial halo only (no offset double-letter shadow silhouette)
+    # High-legibility studio finish calibration: crisp dark separation edge + grounding shadow
+    # so white and vibrant accent words (green, yellow, cyan, pink) pop cleanly even over bright skin/clothes
     if is_ed_contrast:
         use_soft_glow = False
         glow_blur, glow_bord, glow_alpha, glow_bord_alpha = 6.0, 0.0, "&HFF&", "&HFF&"
@@ -1641,29 +1642,29 @@ def generate_ass(
     elif finish_norm == "crisp3d":
         use_soft_glow = False
         glow_blur, glow_bord, glow_alpha, glow_bord_alpha = 6.0, 2.0, "&HFF&", "&HAA&"
-        main_bord = round(max(1.2, 1.75 * scale_f), 1)
-        main_shadow = round(max(1.4, 2.0 * scale_f), 1)
+        main_bord = round(max(1.8, 2.3 * scale_f), 1)
+        main_shadow = round(max(2.6, 3.4 * scale_f), 1)
     elif finish_norm == "neon":
         use_soft_glow = (active_fx != "pill")
-        glow_blur = round(max(9.5, 13.5 * scale_f), 1)
-        glow_bord = round(max(3.2, (4.0 if lum > 0.62 else 5.0) * scale_f), 1)
+        glow_blur = round(max(9.0, 12.5 * scale_f), 1)
+        glow_bord = round(max(2.8, (3.4 if lum > 0.62 else 4.2) * scale_f), 1)
         glow_alpha = "&HFF&"
-        glow_bord_alpha = "&H58&" if lum > 0.62 else ("&H42&" if has_color_accent else "&H6C&")
-        main_bord = round(max(0.85, 1.15 * scale_f), 1)
-        main_shadow = 0.0
+        glow_bord_alpha = "&H70&" if lum > 0.62 else ("&H5E&" if has_color_accent else "&H7C&")
+        main_bord = round(max(1.4, 1.75 * scale_f), 1)
+        main_shadow = round(max(2.0, 2.5 * scale_f), 1)
     else:  # "balanced" (Smart Auto) & "glass"
         use_soft_glow = (active_fx != "pill") and (finish_norm != "glass")
-        glow_blur = round(max(8.0, 10.5 * scale_f), 1)
-        glow_bord = round(max(2.2, (2.7 if lum > 0.62 else 3.5) * scale_f), 1)
+        glow_blur = round(max(7.0, 9.5 * scale_f), 1)
+        glow_bord = round(max(1.8, (2.2 if lum > 0.62 else 2.8) * scale_f), 1)
         glow_alpha = "&HFF&"
-        glow_bord_alpha = "&H82&" if lum > 0.62 else ("&H66&" if has_color_accent else "&H8A&")
-        main_bord = round(max(0.85, 1.15 * scale_f), 1)
-        main_shadow = 0.0
+        glow_bord_alpha = "&H98&" if lum > 0.62 else ("&H86&" if has_color_accent else "&H9C&")
+        main_bord = round(max(1.5, 1.95 * scale_f), 1)
+        main_shadow = round(max(2.2, 2.8 * scale_f), 1)
 
     # Script heroes (owner, 2026-12-04): a thin script word over a bright
     # or split background used to vanish — guarantee a readable outline.
     if str(cfg.get("main_font", "")).strip().lower() in ("allura", "great vibes", "alex brush", "parisienne", "dancing script", "caveat"):
-        main_bord = max(main_bord, round(2.4 * scale_f, 1))
+        main_bord = max(main_bord, round(2.5 * scale_f, 1))
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -1674,8 +1675,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Small,{cfg['small_font']},{s_size},{text_ass},{text_ass},&HE4000000,&H9E000000,{cfg['small_bold']},{cfg['small_italic']},0,0,100,100,{fsp_base},0,1,{outline},{shadow},{an_code},36,36,36,1
-Style: Main,{cfg['main_font']},{m_size},{accent_ass},{accent_ass},&HAA000000,&H72000000,{cfg['main_bold']},{cfg['main_italic']},0,0,100,100,{fsp_base},0,1,{main_bord},{main_shadow},{an_code},36,36,36,1
+Style: Small,{cfg['small_font']},{s_size},{text_ass},{text_ass},&H52000000,&H3C000000,{cfg['small_bold']},{cfg['small_italic']},0,0,100,100,{fsp_base},0,1,{outline},{shadow},{an_code},36,36,36,1
+Style: Main,{cfg['main_font']},{m_size},{accent_ass},{accent_ass},&H36000000,&H34000000,{cfg['main_bold']},{cfg['main_italic']},0,0,100,100,{fsp_base},0,1,{main_bord},{main_shadow},{an_code},36,36,36,1
 Style: MainGlow,{cfg['main_font']},{m_size},{accent_ass},{accent_ass},{accent_ass},&HFF000000,{cfg['main_bold']},{cfg['main_italic']},0,0,100,100,{fsp_base},0,1,{glow_bord},0,{an_code},36,36,36,1
 
 [Events]
@@ -1854,13 +1855,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     f"\\fscx{s_start}\\fscy{s_start}"
                     f"\\t({st0},{min(st0 + fade_ms, dur_ms)},0.30,\\fscx{bs}\\fscy{bs})"
                 )
-        m3a = "&HFF&" if is_ed_contrast else "&HAA&"
-        s3a = "&HFF&" if is_ed_contrast else "&HE4&"
-        s4a = "&H92&" if is_ed_contrast else "&H9E&"
+        m3a = "&HFF&" if is_ed_contrast else "&H36&"
+        s3a = "&HFF&" if is_ed_contrast else "&H52&"
+        s4a = "&H58&" if is_ed_contrast else "&H3C&"
         if is_glow:
             return f"{start_alpha}\\t({t0},{t0 + fade_ms},0.28,\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&){exit_tag}"
         if is_main_tok:
-            return f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.28,\\1a&H00&\\3a{m3a}\\4a&H72&){exit_tag}"
+            return f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.28,\\1a&H00&\\3a{m3a}\\4a&H34&){exit_tag}"
         return f"{start_alpha}{b_tag}\\t({t0},{t0 + fade_ms},0.28,\\1a&H00&\\3a{s3a}\\4a{s4a}){exit_tag}"
 
     def _entry_motion(x, y, dur_ms, is_main=False, target_scale=100, est_w_px=300.0, row_h_px=90.0, eff_align=None):
@@ -1981,10 +1982,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             fg_c = "&H00FFFFFF&" if efx == "pill" else (cine_fg_ass if is_cine else eacc)
             b_flag = -1 if (is_cine and cine_bold) else ecfg["main_bold"]
             mb = 0 if (efx == "pill" or is_ed_contrast) else main_bord
-            c3 = "&HFF000000&" if is_ed_contrast else "&HAA000000&"
-            return f"\\fn{ecfg['main_font']}\\fs{base_sz}\\b{b_flag}\\i{ecfg['main_italic']}\\1c{fg_c}\\3c{c3}\\4c&H72000000&\\bord{mb}\\shad{main_shadow}\\blur0"
-        c3_s = "&HFF000000&" if is_ed_contrast else "&HE4000000&"
-        return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b{ecfg['small_bold']}\\i{ecfg['small_italic']}\\1c{text_ass}\\3c{c3_s}\\4c&H9E000000&\\bord{outline}\\shad{shadow}\\blur0"
+            c3 = "&HFF000000&" if is_ed_contrast else "&H36000000&"
+            return f"\\fn{ecfg['main_font']}\\fs{base_sz}\\b{b_flag}\\i{ecfg['main_italic']}\\1c{fg_c}\\3c{c3}\\4c&H34000000&\\bord{mb}\\shad{main_shadow}\\blur0"
+        c3_s = "&HFF000000&" if is_ed_contrast else "&H52000000&"
+        return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b{ecfg['small_bold']}\\i{ecfg['small_italic']}\\1c{text_ass}\\3c{c3_s}\\4c&H3C000000&\\bord{outline}\\shad{shadow}\\blur0"
 
     def _emit_mixed_line(tokens, x_center, y_row, cap_s, cap_e, t0s, t1s, main_local_set=None, inline_main_scale=1.0, row_fx="none", cine_local_set=None, fx_local_set=None, card_gfx_cfg=None, card_accent_ass=None, card_in_anim=None, card_out_anim=None, card_cfg=None, extra_fx_rows=None, row_align=None, max_w_override=None, block_reveal=False):
         if not tokens:
