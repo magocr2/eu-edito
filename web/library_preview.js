@@ -516,7 +516,7 @@
     return [toks.slice(0, bestK), toks.slice(bestK)];
   }
 
-  function buildCaptionHtmlFromData(cap, fallbackStyle, defaultUpper, lineMode = 3, curTimeSec = null, overrideMainIndices = null) {
+  function buildCaptionHtmlFromData(cap, fallbackStyle, defaultUpper, lineMode = 3, curTimeSec = null, overrideMainIndices = null, forceBalancedTwo = false) {
     if (!cap || !cap.text) return EXAMPLES[fallbackStyle] || EXAMPLES.classic;
     const raw = cap.text.trim();
     const hasOvr = Array.isArray(overrideMainIndices) && overrideMainIndices.length > 0;
@@ -539,7 +539,7 @@
         return `<div class="row-wrap${mixCls}">${rowToks.map((w, i) => renderTok(w, rowLocalStart + i)).join(' ')}</div>`;
       };
       if (reqLines === 1 || segToks.length === 1) return renderRow(segToks, 0);
-      if (STYLE_DEFAULTS[fallbackStyle]?.layout === 'fluido') {
+      if (STYLE_DEFAULTS[fallbackStyle]?.layout === 'fluido' && !forceBalancedTwo) {
         const nRows = Math.max(1, Math.min(3, reqLines));
         const mSortedF = [...segMSet].filter((i) => i >= 0 && i < segToks.length).sort((a, b) => a - b);
         const hLo = mSortedF.length ? mSortedF[0] : 0;
@@ -566,8 +566,12 @@
       if (!before.length && !after.length) return renderRow(mainW, mLo);
       if (before.length && after.length) {
         if (reqLines === 2) {
+          const capS = Number(cap.orig_s ?? cap.s ?? 0), capE = Number(cap.orig_e ?? cap.e ?? capS + 1.8);
+          if (forceBalancedTwo || (capE - capS) < 2.60) {
+            const [r1, r2] = splitTwoBalancedToks(segToks, mLo, mHi);
+            return renderRow(r1, 0) + (r2.length ? renderRow(r2, r1.length) : '');
+          }
           const wordsArr = Array.isArray(cap.words) ? cap.words : [];
-          const capS = Number(cap.orig_s ?? cap.s ?? 0), capE = Number(cap.orig_e ?? cap.e ?? capS + 1);
           const tokSplit = wordsArr[absOffset + mHi];
           const tSplit = Number(tokSplit?.orig_e ?? tokSplit?.e ?? (capS + capE) * 0.5);
           if (curTimeSec != null && curTimeSec > tSplit) {
@@ -592,7 +596,12 @@
 
     if (raw.includes('|') || raw.includes('\n')) {
       let parts = raw.split(/[|\n]+/).map((p) => p.trim().split(/\s+/).filter(Boolean)).filter((p) => p.length);
-      if (parts.length > 3) parts = [parts[0], parts[1], parts.slice(2).flat()];
+      const maxParts = forceBalancedTwo ? Math.min(2, Math.max(1, Number(lineMode || 2))) : 3;
+      if (parts.length > maxParts) {
+        if (maxParts === 1) parts = [parts.flat()];
+        else if (maxParts === 2) parts = [parts[0], parts.slice(1).flat()];
+        else parts = [parts[0], parts[1], parts.slice(2).flat()];
+      }
       let cursor = 0;
       return parts.map((p) => {
         const localM = new Set([...baseMSet].filter((i) => i >= cursor && i < cursor + p.length).map((i) => i - cursor));
