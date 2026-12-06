@@ -25,6 +25,12 @@ VALID_SCENE_FX = {
     "sapphire-tech",
     "violet-dream",
     "editorial-paper",
+    "hf-money-odometer",
+    "hf-growth-chart",
+    "hf-search-spotlight",
+    "hf-checklist-steps",
+    "hf-alert-pulse",
+    "hf-editorial-highlight",
 }
 
 VALID_WORD_FX = {
@@ -143,7 +149,9 @@ Receberá as falas numeradas (cap_idx: 0..N-1) e o PERFIL DE DIREÇÃO escolhido
 REGRAS OBRIGATÓRIAS:
 1. NUNCA coloque scene_picks na primeira fala (cap_idx=0) quando houver 3+ falas, para manter a abertura limpa no rosto.
 2. NUNCA coloque word_fx_picks no mesmo cap_idx de um scene_pick, nem cole duas cenas seguidas.
-3. Efeitos de cena permitidos em scene_picks[].fx: contrast-flash, obsidian-gold, crimson-alert, emerald-win, sapphire-tech, violet-dream, editorial-paper.
+3. Efeitos de cena permitidos em scene_picks[].fx (prefira combinar 1 cena Motion Pro 'hf-*' no momento mais forte de número/método/resultado + 1 cena clássica na virada):
+   - Motion Pro (HyperFrames): hf-money-odometer (números/dinheiro/R$/metas), hf-growth-chart (crescimento/escala/resultados), hf-search-spotlight (perguntas/busca/aplicativo/segredo), hf-checklist-steps (passos/regras/prova), hf-alert-pulse (erros/avisos fortes), hf-editorial-highlight (grifo de revista em insight de autoridade).
+   - Cenas clássicas: contrast-flash, obsidian-gold, crimson-alert, emerald-win, sapphire-tech, violet-dream, editorial-paper.
 4. Efeitos de palavra permitidos em word_fx_picks[].fx: underline, underline-glow, underline-double, underline-wave, top-bar-line, pill, circle, circle-open, hand-circle, hand-underline, hand-mark, box-draw, brackets, glow-neon, arrow-curved.
 
 Responda EXCLUSIVAMENTE em JSON válido:
@@ -324,25 +332,25 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
         fx = "contrast-flash"
         reason = "Virada de retenção"
         if re.search(r"\d+", txt) or any(k in txt for k in money_kw):
-            sc += 5.0
-            fx = "obsidian-gold"
-            reason = "Destaque de número / faturamento"
+            sc += 5.4
+            fx = "hf-money-odometer" if (re.search(r"\d+", txt) or any(m in txt for m in ("mil", "reais", "r$", "%"))) else "hf-growth-chart"
+            reason = "Odômetro animado de faturamento / número"
         elif any(k in txt for k in alert_kw):
-            sc += 4.6
-            fx = "crimson-alert"
-            reason = "Ponto de alerta na fala"
+            sc += 4.8
+            fx = "hf-alert-pulse"
+            reason = "Alerta visual de ponto crítico"
         elif any(k in txt for k in win_kw):
-            sc += 4.3
-            fx = "emerald-win"
-            reason = "Destaque positivo / conquista"
-        elif any(k in txt for k in tech_kw):
-            sc += 3.9
-            fx = "sapphire-tech" if prof != "editorial" else "editorial-paper"
-            reason = "Destaque de método / aplicação"
-        elif any(k in txt for k in turn_kw):
             sc += 4.5
-            fx = "contrast-flash" if prof != "editorial" else "editorial-paper"
-            reason = "Virada principal da fala"
+            fx = "hf-growth-chart" if any(g in txt for g in ("resultado", "melhor", "sucesso", "conquista")) else "hf-checklist-steps"
+            reason = "Gráfico / checklist de resultado"
+        elif any(k in txt for k in tech_kw):
+            sc += 4.1
+            fx = "hf-checklist-steps" if any(s in txt for s in ("passo", "método", "técnica")) else "hf-search-spotlight"
+            reason = "Cena interativa de método / busca"
+        elif any(k in txt for k in turn_kw):
+            sc += 4.6
+            fx = "contrast-flash" if prof == "viral" else "hf-editorial-highlight"
+            reason = "Virada principal da narrativa"
         if 0 < pos_i < len(active) - 1:
             sc += 1.2
         sc += min(2.0, len(txt.split()) * 0.22)

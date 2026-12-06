@@ -79,6 +79,13 @@
     'sapphire-tech': { cls: 'is-bfx-sapphire-tech', fg: '#F0F7FF', acc: '#38BDF8', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(56,189,248,0.60)', sShad: 'none', lightBg: false, wordLine: true, anim: 'elastic-pop' },
     'violet-dream': { cls: 'is-bfx-violet-dream', fg: '#FAF5FF', acc: '#E879F9', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(232,121,249,0.60)', sShad: 'none', lightBg: false, wordLine: true, anim: 'elastic-pop' },
     'editorial-paper': { cls: 'is-bfx-editorial-paper', fg: '#1C1917', acc: '#DC2626', sFont: "'SwitzerLight', sans-serif", mFont: "'AppleGaramondBold', Georgia, serif", mStyle: 'italic', glow: 'none', sShad: 'none', lightBg: true, wordLine: true, anim: 'blur-pop' },
+    // HyperFrames Motion Pro Scenes
+    'hf-money-odometer': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#22C55E', sFont: "'DMSans', sans-serif", mFont: "'CreatoExtraBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(34,197,94,0.55)', sShad: 'none', lightBg: false, wordLine: false, anim: 'elastic-pop' },
+    'hf-growth-chart': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#10B981', sFont: "'DMSans', sans-serif", mFont: "'CreatoExtraBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(16,185,129,0.55)', sShad: 'none', lightBg: false, wordLine: false, anim: 'elastic-pop' },
+    'hf-search-spotlight': { hf: true, cls: 'is-bfx-sapphire-tech', fg: '#F0F7FF', acc: '#38BDF8', sFont: "'DMSans', sans-serif", mFont: "'CreatoExtraBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(56,189,248,0.55)', sShad: 'none', lightBg: false, wordLine: false, anim: 'elastic-pop' },
+    'hf-checklist-steps': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#22C55E', sFont: "'DMSans', sans-serif", mFont: "'CreatoExtraBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(34,197,94,0.55)', sShad: 'none', lightBg: false, wordLine: false, anim: 'elastic-pop' },
+    'hf-alert-pulse': { hf: true, cls: 'is-bfx-crimson-alert', fg: '#FFF1F2', acc: '#EF4444', sFont: "'DMSans', sans-serif", mFont: "'CreatoExtraBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(239,68,68,0.60)', sShad: 'none', lightBg: false, wordLine: false, anim: 'impact-punch' },
+    'hf-editorial-highlight': { hf: true, cls: 'is-bfx-editorial-paper', fg: '#1C1917', acc: '#B45309', sFont: "'DMSans', sans-serif", mFont: "'InstrumentSerifItalic', Georgia, serif", mStyle: 'italic', glow: 'none', sShad: 'none', lightBg: true, wordLine: false, anim: 'blur-pop' },
   };
 
   const FONT_CSS_MAP = {
@@ -870,10 +877,105 @@
     return { x: best.x, y: best.y };
   }
 
+  function renderHyperFramesPreview(rootEl, cap, fxId, accentCol = '#22C55E') {
+    if (!rootEl) return;
+    rootEl.replaceChildren();
+    const rawTxt = (cap?.text || 'de 10 mil reais por mês').replace(/[|\n]+/g, ' ').trim();
+    const acc = (fxId === 'hf-alert-pulse') ? '#EF4444'
+      : (fxId === 'hf-search-spotlight') ? '#38BDF8'
+      : (fxId === 'hf-editorial-highlight') ? '#B45309'
+      : (accentCol && accentCol.toUpperCase() !== '#FFFFFF' ? accentCol : '#22C55E');
+
+    const card = document.createElement('div');
+    card.className = 'hf-pv-card' + (fxId === 'hf-editorial-highlight' ? ' is-paper' : '');
+    card.style.setProperty('--hf-acc', acc);
+
+    const badge = document.createElement('div');
+    badge.className = 'hf-pv-badge';
+    const dot = document.createElement('span');
+    dot.className = 'hf-pv-dot';
+    const bTxt = document.createElement('span');
+    bTxt.textContent = fxId === 'hf-money-odometer' ? 'META DE FATURAMENTO'
+      : fxId === 'hf-growth-chart' ? 'CRESCIMENTO & ESCALA'
+      : fxId === 'hf-search-spotlight' ? 'DESTAQUE EM FOCO'
+      : fxId === 'hf-checklist-steps' ? 'PONTO VERIFICADO'
+      : fxId === 'hf-alert-pulse' ? 'ATENÇÃO · ALERTA'
+      : 'NOTA EDITORIAL';
+    badge.append(dot, bTxt);
+    card.appendChild(badge);
+
+    if (fxId === 'hf-money-odometer') {
+      const mNum = rawTxt.match(/(\d+(?:[.,]\d+)?)\s*(mil|milh[õo]es|milh[ãa]o)?/i);
+      let disp = 'R$ 10.000';
+      if (mNum) {
+        let n = parseFloat(mNum[1].replace('.', '').replace(',', '.')) || 0;
+        const mult = (mNum[2] || '').toLowerCase();
+        if (mult === 'mil') n *= 1000;
+        else if (mult.startsWith('milh')) n *= 1000000;
+        const hasMoney = /r\$|reais|real|fatur|lucro|venda/i.test(rawTxt);
+        disp = (hasMoney ? 'R$ ' : '') + Math.round(n).toLocaleString('pt-BR') + (rawTxt.includes('%') && !hasMoney ? '%' : '');
+      }
+      const val = document.createElement('div');
+      val.className = 'hf-pv-num';
+      val.textContent = disp;
+      const sub = document.createElement('div');
+      sub.className = 'hf-pv-sub';
+      sub.textContent = rawTxt.toUpperCase().slice(0, 26);
+      const bar = document.createElement('div');
+      bar.className = 'hf-pv-spark';
+      card.append(val, sub, bar);
+    } else if (fxId === 'hf-growth-chart') {
+      const ttl = document.createElement('div');
+      ttl.className = 'hf-pv-title';
+      ttl.textContent = rawTxt;
+      const bars = document.createElement('div');
+      bars.className = 'hf-pv-bars';
+      [35, 52, 68, 84, 100].forEach((h) => {
+        const b = document.createElement('i');
+        b.style.height = h + '%';
+        bars.appendChild(b);
+      });
+      card.append(ttl, bars);
+    } else if (fxId === 'hf-search-spotlight') {
+      const sb = document.createElement('div');
+      sb.className = 'hf-pv-search';
+      const ic = document.createElement('span');
+      ic.textContent = '⌕';
+      const tx = document.createElement('strong');
+      tx.textContent = rawTxt;
+      sb.append(ic, tx);
+      card.appendChild(sb);
+    } else if (fxId === 'hf-checklist-steps') {
+      const toks = rawTxt.split(/\s+/).filter(Boolean);
+      const mid = Math.max(1, Math.ceil(toks.length / 2));
+      const parts = toks.length > 2 ? [toks.slice(0, mid).join(' '), toks.slice(mid).join(' ')] : [rawTxt];
+      parts.forEach((p) => {
+        const r = document.createElement('div');
+        r.className = 'hf-pv-check';
+        const ck = document.createElement('b');
+        ck.textContent = '✓';
+        const sp = document.createElement('span');
+        sp.textContent = p;
+        r.append(ck, sp);
+        card.appendChild(r);
+      });
+    } else {
+      const ttl = document.createElement('div');
+      ttl.className = 'hf-pv-title' + (fxId === 'hf-editorial-highlight' ? ' is-hl-mark' : '');
+      ttl.textContent = rawTxt;
+      card.appendChild(ttl);
+    }
+    rootEl.appendChild(card);
+    card.animate([
+      { opacity: 0, transform: 'translateY(10px) scale(0.92)' },
+      { opacity: 1, transform: 'none' },
+    ], { duration: 280, fill: 'both', easing: 'cubic-bezier(.22,1,.36,1)' });
+  }
+
   global.EuEditoPreview = {
     EXAMPLES, STYLE_DEFAULTS, BACKDROP_FX, FONT_CSS_MAP, HARMONY_PAIRS, pickSmartHarmonyForCaptions,
     animateElementInOut, animateBackdropStage, triggerCinematicDim, injectGraphicEffect,
-    buildCaptionHtmlFromData, renderCompositionStage, applyInternalFraming,
+    buildCaptionHtmlFromData, renderHyperFramesPreview, renderCompositionStage, applyInternalFraming,
     computeBoxCss, aspectRatioCSS, detectVideoFaceZone, computeOverlapWarnings, pickSmartSafeSlot,
   };
 })(window);

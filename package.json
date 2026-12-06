@@ -1,0 +1,10 @@
+{
+  "name": "eu-edito-hyperframes",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HyperFrames (Apache-2.0) deterministic motion scenes engine for EU EDITO",
+  "dependencies": {
+    "gsap": "^3.12.5",
+    "hyperframes": "0.10.15"
+  }
+}

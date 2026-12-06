@@ -64,6 +64,12 @@ const FX_LABELS = {
   'flash-impact': 'Flash Viral', 'obsidian-gold': 'Impacto Dourado', 'crimson-alert': 'Alerta & Urgência',
   'emerald-win': 'Virada & Conquista', 'sapphire-tech': 'Azul Profundo', 'violet-dream': 'Roxo Neon',
   'editorial-paper': 'Papel Editorial',
+  'hf-money-odometer': 'Odômetro R$ (Motion Pro)',
+  'hf-growth-chart': 'Gráfico de Alta (Motion Pro)',
+  'hf-search-spotlight': 'Busca Animada (Motion Pro)',
+  'hf-checklist-steps': 'Checklist Pro (Motion Pro)',
+  'hf-alert-pulse': 'Alerta Radar (Motion Pro)',
+  'hf-editorial-highlight': 'Grifo de Revista (Motion Pro)',
 };
 let _activePreviewBlobUrl = '';
 function setPreviewVideoSrcSafe(srcUrl, isBlob = false) {
@@ -285,7 +291,10 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
     ? bdInfo.fxIndices
     : null;
   const effLineMode = bdInfo ? Math.min(2, lineMode) : lineMode;
-  if (activeCap) {
+  const bdSpecCur = bdInfo ? PV.BACKDROP_FX?.[bdInfo.fx] : null;
+  if (activeCap && bdSpecCur?.hf && typeof PV.renderHyperFramesPreview === 'function') {
+    PV.renderHyperFramesPreview(ov, activeCap, bdInfo.fx, accentCol);
+  } else if (activeCap) {
     ov.innerHTML = PV.buildCaptionHtmlFromData(activeCap, selectedStyle, upper, effLineMode, curPlayT, overrideMainIdxs, Boolean(bdInfo));
   } else {
     ov.innerHTML = PV.EXAMPLES[selectedStyle] || PV.EXAMPLES.classic;
@@ -1724,7 +1733,9 @@ function renderFxMiniPreview() {
   const capWordsLen = (cap?.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean).length;
   const isSameCap = (cap === currentCaptions[fxSel?.cardIdx]);
   const ovrMain = (bSpec && isSameCap && scopeVal === 'word' && fxSel?.wordIndices?.length && fxSel.wordIndices.length < capWordsLen) ? fxSel.wordIndices : null;
-  if (cap) {
+  if (bSpec?.hf && typeof PV.renderHyperFramesPreview === 'function') {
+    PV.renderHyperFramesPreview(mini, cap, draftFx, accentCol);
+  } else if (cap) {
     mini.innerHTML = PV.buildCaptionHtmlFromData(cap, selectedStyle, upper, selectedLines, null, ovrMain);
   } else {
     mini.innerHTML = PV.EXAMPLES[selectedStyle] || PV.EXAMPLES.classic;
@@ -2640,7 +2651,8 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
         picks.forEach((sp) => {
           const pill = document.createElement('span');
           pill.className = 'ai-pick-pill';
-          pill.textContent = `🎬 Fala ${sp.cap_idx + 1}: ${FX_LABELS[sp.fx] || sp.fx}`;
+          const iconP = String(sp.fx || '').startsWith('hf-') ? '⚡' : '🎬';
+          pill.textContent = `${iconP} Fala ${sp.cap_idx + 1}: ${FX_LABELS[sp.fx] || sp.fx}`;
           pWrap.append(pill);
         });
         wfxPicks.forEach((wf) => {

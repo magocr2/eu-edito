@@ -38,11 +38,60 @@ _IMPACT_WORDS = {
 _WHISPER_CACHE = {}
 
 
+_FFMPEG_CAPS_CACHE = {}
+
+
 def find_ffmpeg():
-    """Locate ffmpeg/ffprobe from environment or system PATH (cloud/container ready)."""
-    ffmpeg = os.environ.get("FFMPEG_PATH") or shutil.which("ffmpeg")
-    ffprobe = os.environ.get("FFPROBE_PATH") or shutil.which("ffprobe")
+    """Locate ffmpeg/ffprobe preferring FFMPEG_PATH or modern static /usr/local/bin/ffmpeg (FFmpeg 9.1)."""
+    ffmpeg = os.environ.get("FFMPEG_PATH")
+    ffprobe = os.environ.get("FFPROBE_PATH")
+    if not ffmpeg:
+        if os.name != "nt" and Path("/usr/local/bin/ffmpeg").exists():
+            ffmpeg = "/usr/local/bin/ffmpeg"
+        else:
+            ffmpeg = shutil.which("ffmpeg")
+    if not ffprobe:
+        if os.name != "nt" and Path("/usr/local/bin/ffprobe").exists():
+            ffprobe = "/usr/local/bin/ffprobe"
+        else:
+            ffprobe = shutil.which("ffprobe")
     return ffmpeg or "ffmpeg", ffprobe or "ffprobe"
+
+
+def get_ffmpeg_capabilities(ffmpeg_exe=None) -> dict:
+    """Detect FFmpeg major version (8/9+) and modern filter support (cas, zscale, tonemap, afftdn, adeclick)."""
+    exe = ffmpeg_exe or find_ffmpeg()[0]
+    if exe in _FFMPEG_CAPS_CACHE:
+        return _FFMPEG_CAPS_CACHE[exe]
+    caps = {
+        "major": 5,
+        "version_line": "",
+        "has_cas": False,
+        "has_zscale": False,
+        "has_tonemap": False,
+        "has_afftdn": False,
+        "has_adeclick": False,
+    }
+    try:
+        rv = subprocess.run([exe, "-version"], capture_output=True, text=True, timeout=5)
+        first = ((rv.stdout or "").splitlines() or [""])[0]
+        caps["version_line"] = first
+        m = re.search(r"version\s+n?(\d+)\.", first)
+        if m:
+            caps["major"] = int(m.group(1))
+        elif "2026" in first or "2025" in first:
+            caps["major"] = 9
+        rf = subprocess.run([exe, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=6)
+        ftxt = rf.stdout or ""
+        caps["has_cas"] = " cas " in ftxt
+        caps["has_zscale"] = " zscale " in ftxt
+        caps["has_tonemap"] = " tonemap " in ftxt
+        caps["has_afftdn"] = " afftdn " in ftxt
+        caps["has_adeclick"] = " adeclick " in ftxt
+    except Exception:
+        pass
+    _FFMPEG_CAPS_CACHE[exe] = caps
+    return caps
 
 
 def detect_hardware():
@@ -134,6 +183,7 @@ def detect_hardware():
 
     os.environ["OMP_NUM_THREADS"] = str(threads)
     os.environ["MKL_NUM_THREADS"] = str(threads)
+    ff_caps = get_ffmpeg_capabilities()
     return {
         "cpu_cores": cores,
         "ram_gb": ram_gb,
@@ -145,6 +195,7 @@ def detect_hardware():
         "cpu_threads": threads,
         "beam_size": beam,
         "accel_label": label,
+        "ffmpeg_major": ff_caps.get("major", 9),
     }
 
 
@@ -206,7 +257,10 @@ def probe_video(video_path):
     ar = subprocess.run(acmd, capture_output=True, text=True, timeout=10)
     has_audio = bool(json.loads(ar.stdout or "{}").get("streams"))
 
-    return {"width": w, "height": h, "duration": dur, "has_audio": has_audio}
+    c_trc = str(stream.get("color_transfer") or "").strip().lower()
+    is_hdr = c_trc in ("arib-std-b67", "smpte2084")
+
+    return {"width": w, "height": h, "duration": dur, "has_audio": has_audio, "is_hdr": is_hdr}
 
 
 def concat_videos(take_paths, take_names, out_path, hw=None):
@@ -1385,6 +1439,9 @@ def resolve_caption_backdrop_state(captions, style_id="classic"):
             found_fx = "contrast-flash"
 
         if found_fx:
+            spec_fx = BACKDROP_FX_SPECS.get(found_fx) or {}
+            if spec_fx.get("kind") == "hyperframes":
+                found_fx = spec_fx.get("fallback_plate") or "obsidian-gold"
             backdrop_map[cap_idx] = (found_fx, fx_idxs, fx_gfx, fx_acc)
             if found_fx == "contrast-flash":
                 has_manual_contrast = True
@@ -1532,6 +1589,7 @@ def generate_ass(
     cine_glow=True,
     highlight_finish="balanced",
     smart_harmony=True,
+    hf_skip_indices=None,
 ):
     """
     Generate CapCut/editorial-grade ASS subtitles backed by library_catalog.py & compositor.py:
@@ -2694,7 +2752,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 break
         return set(range(lo, hi + 1))
 
+    _hf_skip = set(hf_skip_indices or [])
     for cap_idx, c in enumerate(captions):
+        if cap_idx in _hf_skip:
+            continue
         raw_text = (c.get("text") or "").strip()
         words = c.get("words") or []
         if not raw_text and not words:
@@ -3067,10 +3128,72 @@ def resolve_export_size(src_w, src_h, resolution="1080p"):
 
 
 _CAMERA_FILTERS = {
-    "clean": ",eq=brightness=0.03:contrast=1.06:saturation=1.08,unsharp=3:3:0.25:3:3:0.0",
-    "cinema": ",eq=contrast=1.14:saturation=1.08:brightness=-0.015:gamma=0.96",
-    "warm": ",colorbalance=rs=0.055:gs=0.015:bs=-0.05,eq=contrast=1.05:saturation=1.14:brightness=0.02",
+    "clean": ",eq=brightness=0.025:contrast=1.05:saturation=1.07:gamma=1.02",
+    "cinema": ",eq=contrast=1.12:saturation=1.08:brightness=-0.01:gamma=0.97",
+    "warm": ",colorbalance=rs=0.05:gs=0.015:bs=-0.045,eq=contrast=1.05:saturation=1.12:brightness=0.015",
 }
+
+
+def prepare_hyperframes_clips(captions, work_dir, accent_hex=""):
+    """Render up to 3 deterministic HyperFrames Motion Pro scenes on exact spoken windows."""
+    from hyperframes_studio import HYPERFRAMES_SCENE_SPECS, is_hyperframes_available, render_hyperframes_scene_clip
+
+    if not captions or not is_hyperframes_available():
+        return [], set()
+
+    ffmpeg_bin, _ = find_ffmpeg()
+    hf_clips = []
+    hf_skip = set()
+    n = len(captions)
+    for idx, c in enumerate(captions):
+        if len(hf_clips) >= 3 or c.get("cut"):
+            continue
+        found_hf = None
+        fx_acc = c.get("accent_color") or accent_hex or ""
+        for ef in (c.get("effects") or []):
+            ef_id = str(ef.get("fx") or "").strip().lower()
+            if ef_id in HYPERFRAMES_SCENE_SPECS:
+                found_hf = ef_id
+                fx_acc = ef.get("accent_color") or fx_acc
+                break
+        if not found_hf:
+            gfx_id = str(c.get("graphic_fx") or "").strip().lower()
+            if gfx_id in HYPERFRAMES_SCENE_SPECS:
+                found_hf = gfx_id
+        if not found_hf:
+            continue
+
+        words = [w for w in (c.get("words") or []) if isinstance(w, dict)]
+        cs = max(float(c.get("s", 0.0)), float(words[0]["s"])) if words else float(c.get("s", 0.0))
+        last_we = float(words[-1].get("e", c.get("e", cs + 1.4))) if words else float(c.get("e", cs + 1.4))
+        next_s = float(captions[idx + 1]["s"]) if idx + 1 < n else (last_we + 0.45)
+        if next_s <= cs + 0.25:
+            next_s = last_we + 0.35
+        ce = min(next_s - 0.02, max(cs + 1.15, last_we + 0.06))
+        if ce - cs < 0.75:
+            continue
+
+        clip_mp4 = Path(work_dir) / f"hf_scene_{idx}_{uuid.uuid4().hex[:6]}.mp4"
+        ok = render_hyperframes_scene_clip(
+            cap=c,
+            fx_id=found_hf,
+            cs=cs,
+            ce=ce,
+            out_mp4=clip_mp4,
+            work_parent=Path(work_dir),
+            ffmpeg_bin=ffmpeg_bin,
+            accent_hex=fx_acc,
+        )
+        if ok:
+            hf_clips.append({
+                "path": str(clip_mp4),
+                "start": round(cs, 3),
+                "end": round(ce, 3),
+                "cap_idx": idx,
+            })
+            hf_skip.add(idx)
+
+    return hf_clips, hf_skip
 
 
 def render_video(
@@ -3098,13 +3221,16 @@ def render_video(
     card_items=None,
     compositions=None,
     backdrop_windows=None,
+    hyperframes_clips=None,
 ):
     ffmpeg, _ = find_ffmpeg()
+    ff_caps = get_ffmpeg_capabilities(ffmpeg)
     ass_escaped = str(ass_path).replace("\\", "/").replace(":", "\\:")
     fonts_escaped = str(FONTS_DIR).replace("\\", "/").replace(":", "\\:")
 
     src_info = probe_video(src_path)
     has_src_audio = bool(src_info.get("has_audio", True))
+    is_src_hdr = bool(src_info.get("is_hdr", False))
 
     w_even = width - (width % 2)
     h_even = height - (height % 2)
@@ -3120,13 +3246,24 @@ def render_video(
         cards.append({"path": card_path, "anim": card_anim, "start": card_start, "dur": card_dur})
     cards = [c for c in cards if c.get("path") and Path(c["path"]).exists() and c.get("start") is not None][:6]
 
+    hf_items = [h for h in (hyperframes_clips or []) if h.get("path") and Path(h["path"]).exists()][:3]
+
     # Build trim + concat filter if decupagem cut segments
     n_segs = len(keep_ranges)
     low_ram = hw.get("ram_gb", 8.0) <= 1.2
-    # Keep true 1080p Full HD and 4K Ultra HD dimensions intact; use lanczos + subtle optical crispness
-    scale_flags = "lanczos"
-    sharp_filter = ",unsharp=5:5:0.38:3:3:0.0" if max(w_even, h_even) >= 2160 else (",unsharp=3:3:0.28:3:3:0.0" if max(w_even, h_even) >= 1920 else "")
-    scale_base = f"scale={w_even}:{h_even}:force_original_aspect_ratio=decrease:flags={scale_flags},pad={w_even}:{h_even}:(ow-iw)/2:(oh-ih)/2:black{sharp_filter}"
+    # FFmpeg 9.1 Studio Scaling + HDR-to-SDR Hable Tonemapping + Contrast Adaptive Sharpening (CAS)
+    scale_flags = "lanczos+accurate_rnd+full_chroma_int"
+    hdr_tonemap = (
+        "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
+        "tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,"
+        if (is_src_hdr and ff_caps.get("has_zscale") and ff_caps.get("has_tonemap") and not low_ram)
+        else ""
+    )
+    if ff_caps.get("has_cas"):
+        sharp_filter = ",cas=strength=0.22" if max(w_even, h_even) >= 2160 else (",cas=strength=0.17" if max(w_even, h_even) >= 1920 else "")
+    else:
+        sharp_filter = ",unsharp=5:5:0.32:3:3:0.0" if max(w_even, h_even) >= 2160 else (",unsharp=3:3:0.24:3:3:0.0" if max(w_even, h_even) >= 1920 else "")
+    scale_base = f"{hdr_tonemap}scale={w_even}:{h_even}:force_original_aspect_ratio=decrease:flags={scale_flags},pad={w_even}:{h_even}:(ow-iw)/2:(oh-ih)/2:black{sharp_filter}"
 
     total_keep_dur = max(0.5, sum(max(0.1, float(seg["e"]) - float(seg["s"])) for seg in keep_ranges))
     cut_seams = []
@@ -3185,7 +3322,7 @@ def render_video(
 
     extra_inputs = []
     next_in_idx = 1
-    has_bokeh = bool(color_grade and not low_ram)
+    has_bokeh = False
 
     broll_inputs = []
     img_exts = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
@@ -3204,6 +3341,12 @@ def render_video(
         card_inputs.append((next_in_idx, c))
         next_in_idx += 1
         extra_inputs += ["-loop", "1", "-i", str(c["path"])]
+
+    hf_inputs = []
+    for hf_c in hf_items:
+        hf_inputs.append((next_in_idx, hf_c))
+        next_in_idx += 1
+        extra_inputs += ["-i", str(hf_c["path"])]
 
     mask_idx = None
     if has_bokeh:
@@ -3401,27 +3544,36 @@ def render_video(
     cf_norm = (color_filter or "none").strip().lower()
     cf_expr = _CAMERA_FILTERS.get(cf_norm, "")
     bd_list = list(backdrop_windows or [])
-    bridge_terms = [f"between(t,{max(0.0, tc - 0.068):.3f},{(tc + 0.068):.3f})" for ci, tc in enumerate(cut_seams[:14]) if (ci % 3 != 2)]
     use_fc = bool(
-        fc_parts or broll_inputs or card_inputs or comp_stages or color_grade or cf_expr
-        or bd_list or bridge_terms
+        fc_parts or broll_inputs or card_inputs or hf_inputs or comp_stages or color_grade or cf_expr
+        or bd_list
     )
-    af_chain = "highpass=f=65,acompressor=threshold=-22dB:ratio=1.7:attack=12:release=140:makeup=1.2,alimiter=limit=0.95" if (studio_audio and has_src_audio) else ""
+    if studio_audio and has_src_audio:
+        if ff_caps.get("has_afftdn") and ff_caps.get("has_adeclick"):
+            af_chain = (
+                "highpass=f=75,adeclick,afftdn=nf=-26,"
+                "acompressor=threshold=-20dB:ratio=2.2:attack=12:release=140:makeup=1.6,"
+                "loudnorm=I=-15:TP=-1.2:LRA=9"
+            )
+        else:
+            af_chain = "highpass=f=75,acompressor=threshold=-20dB:ratio=2.0:attack=12:release=140:makeup=1.5,loudnorm=I=-15:TP=-1.2:LRA=9"
+    else:
+        af_chain = ""
     base_scale_step = "" if pre_scaled_done else scale_base
 
     if use_fc:
-        grade_4k = ",unsharp=5:5:0.75:3:3:0.0,eq=contrast=1.08:saturation=1.14:brightness=0.02:gamma=1.02" if color_grade else ""
+        if color_grade:
+            cas_step = ",cas=strength=0.22" if ff_caps.get("has_cas") else ",unsharp=3:3:0.35:3:3:0.0"
+            denoise_step = ",hqdn3d=1.2:1.0:2.0:1.5" if not low_ram else ""
+            grade_4k = f"{denoise_step}{cas_step},eq=contrast=1.06:saturation=1.10:brightness=0.015:gamma=1.02"
+        else:
+            grade_4k = ""
         prep_chain = f"{base_scale_step}{zoom_filter}{cf_expr}{grade_4k}".lstrip(",")
         if prep_chain:
             fc_parts.append(f"{v_chain}{prep_chain}[vprep]")
             cur_v = "[vprep]"
         else:
             cur_v = v_chain
-
-        # Smooth optical micro-blur bridge across ~2/3 of decupagem cut seams (preserving intentional crisp punch cuts)
-        if bridge_terms and not low_ram:
-            fc_parts.append(f"{cur_v}gblur=sigma=4.2:enable='{'+'.join(bridge_terms)}'[vbridge]")
-            cur_v = "[vbridge]"
 
         if has_bokeh:
             fc_parts.append(
@@ -3760,6 +3912,21 @@ def render_video(
                     fc_parts.append(f"{cur_w}[vbd_fx{bi_g}_{k}]overlay=0:0[vbd_out{bi_g}_{k}]")
                     cur_w = f"[vbd_out{bi_g}_{k}]"
                 cur_v = cur_w
+
+        # Composite deterministic HyperFrames Motion Pro scenes cleanly over spoken climax windows
+        for hfi, (hf_in_idx, hf_cfg) in enumerate(hf_inputs):
+            h_s = max(0.0, float(hf_cfg["start"]))
+            h_e = max(h_s + 0.4, float(hf_cfg["end"]))
+            h_d = h_e - h_s
+            temp_artifacts.append(Path(hf_cfg["path"]))
+            fc_parts.append(
+                f"[{hf_in_idx}:v]trim=start=0:end={h_d:.3f},setpts=PTS-STARTPTS,"
+                f"scale={w_even}:{h_even}:flags={scale_flags},format=rgba,"
+                f"fade=t=in:st=0:d=0.09:alpha=1,fade=t=out:st={max(0.08, h_d - 0.09):.3f}:d=0.09:alpha=1,"
+                f"setpts=PTS-STARTPTS+{h_s:.3f}/TB,setsar=1[vhf{hfi}]"
+            )
+            fc_parts.append(f"{cur_v}[vhf{hfi}]overlay=0:0:enable='between(t,{h_s:.3f},{h_e:.3f})':eof_action=pass[vhfout{hfi}]")
+            cur_v = f"[vhfout{hfi}]"
 
         fc_parts.append(f"{cur_v}subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'[vout]")
 

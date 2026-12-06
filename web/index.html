@@ -543,8 +543,8 @@
           <div class="ai-director-banner">
             <div class="ai-dir-head">
               <div>
-                <strong>🎬 Modo Diretor IA</strong>
-                <small>Analisa o roteiro e aplica automaticamente cenas de clímax e efeitos animados nas palavras-chave.</small>
+                <strong>🎬 Modo Diretor IA + Motion Pro (HyperFrames)</strong>
+                <small>Analisa o roteiro e combina automaticamente cenas animadas HyperFrames (odômetro R$, gráficos, busca, checklist), cenas de clímax e destaques nas palavras-chave.</small>
               </div>
               <button type="button" id="aiDirectorBtn" class="primary-btn ai-dir-btn">✨ Dirigir com IA</button>
             </div>
@@ -598,12 +598,13 @@
 
           <div class="guide-box" style="margin-top:10px">
             <strong style="display:block;font-size:12.5px;color:var(--green-bright);margin-bottom:6px">Escolha o efeito animado:</strong>
-            <div class="cat-tabs cat-tabs-5" id="gfxCatTabs">
+            <div class="cat-tabs cat-tabs-6" id="gfxCatTabs">
               <button type="button" class="cat-tab is-active" data-gcat="lines">➖ Linhas</button>
               <button type="button" class="cat-tab" data-gcat="circles">⭕ Caixas</button>
               <button type="button" class="cat-tab" data-gcat="handdrawn">✨ À Mão</button>
               <button type="button" class="cat-tab" data-gcat="arrows">➡️ Setas</button>
-              <button type="button" class="cat-tab" data-gcat="backdrops">🎬 Cenas &amp; Emoções</button>
+              <button type="button" class="cat-tab" data-gcat="backdrops">🎬 Cenas</button>
+              <button type="button" class="cat-tab" data-gcat="hyperframes">⚡ Motion Pro</button>
             </div>
             <div class="style-grid" id="highlightFxGrid">
               <!-- Linhas (Sublinhado Fino, Neon, Riscado Limpo & Faixa) -->
@@ -643,6 +644,14 @@
               <button type="button" class="style-pill" data-gcat="backdrops" data-fx="sapphire-tech" hidden><span class="mini-sample"><b class="ms-sapphire-fx">Tech</b></span><strong>Azul Profundo</strong><small class="pill-sub">Autoridade &amp; futuro</small></button>
               <button type="button" class="style-pill" data-gcat="backdrops" data-fx="violet-dream" hidden><span class="mini-sample"><b class="ms-violet-fx">Neon</b></span><strong>Roxo Neon</strong><small class="pill-sub">Criativo &amp; moderno</small></button>
               <button type="button" class="style-pill" data-gcat="backdrops" data-fx="editorial-paper" hidden><span class="mini-sample"><b class="ms-paper-fx">Editorial</b></span><strong>Papel Editorial</strong><small class="pill-sub">Claro + Serifa</small></button>
+
+              <!-- Motion Pro (HyperFrames Engine · Apache 2.0) -->
+              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-money-odometer" hidden><span class="mini-sample"><b class="ms-em-fx">R$ 10.000</b></span><strong>Odômetro R$</strong><small class="pill-sub">Contador + curva viva</small></button>
+              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-growth-chart" hidden><span class="mini-sample"><b class="ms-gold-fx">▲ Gráfico</b></span><strong>Gráfico de Alta</strong><small class="pill-sub">Barras em escala</small></button>
+              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-search-spotlight" hidden><span class="mini-sample"><b class="ms-sapphire-fx">⌕ Busca</b></span><strong>Busca Animada</strong><small class="pill-sub">Digitação ao vivo</small></button>
+              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-checklist-steps" hidden><span class="mini-sample"><b class="ms-em-fx">✓ Check</b></span><strong>Checklist Pro</strong><small class="pill-sub">Passos verificados</small></button>
+              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-alert-pulse" hidden><span class="mini-sample"><b class="ms-alert-fx">⚠ Radar</b></span><strong>Alerta Radar</strong><small class="pill-sub">Aviso crítico</small></button>
+              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-editorial-highlight" hidden><span class="mini-sample"><b class="ms-paper-fx">✎ Grifo</b></span><strong>Grifo de Revista</strong><small class="pill-sub">Marca-texto realista</small></button>
             </div>
 
             <div id="gfxPropsBox" class="props-panel">

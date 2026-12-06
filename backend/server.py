@@ -24,6 +24,7 @@ from processor import (
     generate_ass,
     generate_srt,
     pick_impact_moments,
+    prepare_hyperframes_clips,
     probe_video,
     render_video,
     resolve_export_size,
@@ -228,10 +229,13 @@ def health():
 
 @app.route("/api/hardware")
 def api_hardware():
+    from hyperframes_studio import is_hyperframes_available
     # Expose only safe UI flags — never leak host CPU/RAM architecture specs
     return jsonify({
         "max_export_res": HW_PROFILE.get("max_export_res", "4k"),
         "ttl_hours": _TTL_HOURS,
+        "ffmpeg_major": HW_PROFILE.get("ffmpeg_major", 9),
+        "hyperframes_ready": is_hyperframes_available(),
         "ai_providers": {
             "groq": bool((os.environ.get("GROQ_API_KEY") or "").strip()),
             "gemini": bool((os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()),
@@ -442,6 +446,14 @@ def _run_render_pipeline(job_id, opts):
         res_choice = opts.get("resolution", "1080p")
         out_w, out_h = resolve_export_size(info["width"], info["height"], res_choice)
 
+        # Pre-render any HyperFrames Motion Pro scenes selected by AI Director or the user
+        _set_job(job_id, status="rendering", progress=66, message="Gerando cenas dinâmicas (HyperFrames + FFmpeg 9)…")
+        hf_clips, hf_skip_indices = prepare_hyperframes_clips(
+            captions,
+            jdir,
+            accent_hex=str(opts.get("accent_color", "")),
+        )
+
         # Resolve subtitles, shared typography/animation overrides, vector graphic FX & media compositions
         generate_srt(captions, srt_path)
         generate_ass(
@@ -482,6 +494,7 @@ def _run_render_pipeline(job_id, opts):
             cine_glow=bool(opts.get("cine_glow", True)),
             highlight_finish=str(opts.get("highlight_finish", "balanced")),
             smart_harmony=bool(opts.get("smart_harmony", True)),
+            hf_skip_indices=hf_skip_indices,
         )
 
         # Resolve Professional Visual Compositions (floating-media, editorial-card, stacked-cards, visual-storytelling, split-composition)
@@ -630,6 +643,7 @@ def _run_render_pipeline(job_id, opts):
             card_items=card_items,
             compositions=resolved_compositions,
             backdrop_windows=backdrop_windows,
+            hyperframes_clips=hf_clips,
         )
 
         edited_dur = round(sum(s["e"] - s["s"] for s in keep_ranges), 1)
