@@ -36,7 +36,22 @@ from face_tracker import (
     pick_blur_focus_indices,
     pick_contrast_cut_indices,
 )
-from storage import BROLLS_DIR, CARDS_DIR, STORAGE_ROOT, cleanup_stale_jobs
+from storage import BROLLS_DIR, CARDS_DIR, STORAGE_ROOT, cleanup_stale_jobs, cleanup_temp_dir
+from security import (
+    ALLOWED_VIDEO_EXTS,
+    apply_security_headers,
+    check_owner,
+    current_owner_id,
+    enforce_rate_limit,
+    ensure_session,
+    is_safe_subpath,
+    is_valid_id,
+    new_secure_id,
+    safe_public_error,
+    sanitize_and_save_photo,
+    sanitize_job_for_client,
+    validate_video_magic,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = BASE_DIR / "web"
@@ -47,6 +62,30 @@ cleanup_stale_jobs(_TTL_HOURS)
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 600 * 1024 * 1024  # 600 MB
+
+
+@app.before_request
+def _security_before_request():
+    ensure_session()
+    if request.path.startswith("/api/"):
+        limited = enforce_rate_limit("default")
+        if limited is not None:
+            return limited
+
+
+@app.after_request
+def _security_after_request(resp):
+    return apply_security_headers(resp)
+
+
+@app.errorhandler(413)
+def _err_too_large(_e):
+    return jsonify({"error": "Arquivo acima do limite permitido (máximo 550 MB)."}), 413
+
+
+@app.errorhandler(500)
+def _err_internal(_e):
+    return jsonify({"error": "Erro interno no servidor. Tente novamente em instantes."}), 500
 
 HW_PROFILE = detect_hardware()
 HW_PROFILE["max_export_res"] = "4k"
@@ -107,13 +146,54 @@ def _set_job(job_id, **updates):
 
 
 def _get_job(job_id):
+    if not is_valid_id(job_id):
+        return None
     with JOBS_LOCK:
         if job_id in JOBS:
             return dict(JOBS[job_id])
-    jfile = JOBS_DIR / job_id / "job.json"
+    jdir = JOBS_DIR / job_id
+    if not is_safe_subpath(JOBS_DIR, jdir):
+        return None
+    jfile = jdir / "job.json"
     if jfile.exists():
-        return json.loads(jfile.read_text(encoding="utf-8"))
+        try:
+            return json.loads(jfile.read_text(encoding="utf-8"))
+        except Exception:
+            return None
     return None
+
+
+def _get_owned_job(job_id):
+    """Fetch a job ONLY if it exists AND belongs to the requesting signed session."""
+    j = _get_job(job_id)
+    if not j:
+        return None
+    if not check_owner(j.get("owner_id")):
+        return None
+    return j
+
+
+def _cover_meta_path(item_id: str) -> Path:
+    return JOBS_DIR / "_covers" / f"{item_id}.meta.json"
+
+
+def _save_cover_owner(item_id: str, owner: str):
+    p = _cover_meta_path(item_id)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"owner_id": owner}), encoding="utf-8")
+
+
+def _check_cover_owner(item_id: str) -> bool:
+    if not is_valid_id(item_id):
+        return False
+    p = _cover_meta_path(item_id)
+    if not is_safe_subpath(JOBS_DIR / "_covers", p) or not p.exists():
+        return False
+    try:
+        meta = json.loads(p.read_text(encoding="utf-8"))
+        return check_owner(meta.get("owner_id"))
+    except Exception:
+        return False
 
 
 @app.route("/")
@@ -145,17 +225,20 @@ def fonts_route(filename):
 
 @app.route("/health")
 def health():
-    return jsonify({"ok": True, "hardware": HW_PROFILE["accel_label"]})
+    return jsonify({"ok": True})
 
 
 @app.route("/api/hardware")
 def api_hardware():
-    info = dict(HW_PROFILE)
-    info["ai_providers"] = {
-        "groq": bool((os.environ.get("GROQ_API_KEY") or "").strip()),
-        "gemini": bool((os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()),
-    }
-    return jsonify(info)
+    # Expose only safe UI flags — never leak host CPU/RAM architecture specs
+    return jsonify({
+        "max_export_res": HW_PROFILE.get("max_export_res", "4k"),
+        "ttl_hours": _TTL_HOURS,
+        "ai_providers": {
+            "groq": bool((os.environ.get("GROQ_API_KEY") or "").strip()),
+            "gemini": bool((os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()),
+        },
+    })
 
 
 @app.route("/api/library")
@@ -176,37 +259,64 @@ def api_audio_catalog():
 
 @app.route("/api/upload", methods=["POST"])
 def api_upload():
+    limited = enforce_rate_limit("upload")
+    if limited is not None:
+        return limited
     files = [f for f in request.files.getlist("video") if f and f.filename]
     if not files:
         return jsonify({"error": "Nenhum vídeo enviado."}), 400
-    job_id = uuid.uuid4().hex[:12]
+    if len(files) > 10:
+        return jsonify({"error": "Máximo de 10 vídeos por projeto."}), 400
+    job_id = new_secure_id()
     jdir = JOBS_DIR / job_id
     jdir.mkdir(parents=True, exist_ok=True)
-    if len(files) == 1:
-        f = files[0]
-        safe_name = secure_filename(f.filename) or "video.mp4"
-        src_path = jdir / f"input_{safe_name}"
-        f.save(str(src_path))
-        info = probe_video(src_path)
-        take_ranges = [{"index": 0, "filename": safe_name, "s": 0.0, "e": round(float(info.get("duration") or 0.0), 3), "duration": round(float(info.get("duration") or 0.0), 3)}]
-    else:
-        take_paths = []
-        take_names = []
-        for idx, f in enumerate(files):
-            sname = secure_filename(f.filename) or f"take_{idx+1}.mp4"
-            tp = jdir / f"take_{idx:02d}_{sname}"
-            f.save(str(tp))
-            take_paths.append(tp)
-            take_names.append(sname)
-        src_path = jdir / "input_merged.mp4"
-        take_ranges = concat_videos(take_paths, take_names, src_path, HW_PROFILE)
-        safe_name = f"{len(files)}_takes_combinados.mp4"
+    try:
+        if len(files) == 1:
+            f = files[0]
+            safe_name = secure_filename(f.filename) or "video.mp4"
+            ext = Path(safe_name).suffix.lower() or ".mp4"
+            if ext not in ALLOWED_VIDEO_EXTS:
+                cleanup_temp_dir(jdir)
+                return jsonify({"error": "Formato de vídeo não suportado. Envie MP4, MOV, WebM ou MKV."}), 400
+            src_path = jdir / f"input_{safe_name}"
+            f.save(str(src_path))
+            if not validate_video_magic(src_path):
+                cleanup_temp_dir(jdir)
+                return jsonify({"error": "Arquivo inválido ou corrompido. Envie um vídeo real."}), 400
+            info = probe_video(src_path)
+            if not info.get("width") or not info.get("height"):
+                cleanup_temp_dir(jdir)
+                return jsonify({"error": "Não foi possível ler o vídeo enviado."}), 400
+            take_ranges = [{"index": 0, "filename": safe_name, "s": 0.0, "e": round(float(info.get("duration") or 0.0), 3), "duration": round(float(info.get("duration") or 0.0), 3)}]
+        else:
+            take_paths = []
+            take_names = []
+            for idx, f in enumerate(files):
+                sname = secure_filename(f.filename) or f"take_{idx+1}.mp4"
+                ext = Path(sname).suffix.lower() or ".mp4"
+                if ext not in ALLOWED_VIDEO_EXTS:
+                    cleanup_temp_dir(jdir)
+                    return jsonify({"error": "Um dos arquivos não é um formato de vídeo válido."}), 400
+                tp = jdir / f"take_{idx:02d}_{sname}"
+                f.save(str(tp))
+                if not validate_video_magic(tp):
+                    cleanup_temp_dir(jdir)
+                    return jsonify({"error": "Um dos arquivos enviados é inválido ou corrompido."}), 400
+                take_paths.append(tp)
+                take_names.append(sname)
+            src_path = jdir / "input_merged.mp4"
+            take_ranges = concat_videos(take_paths, take_names, src_path, HW_PROFILE)
+            safe_name = f"{len(files)}_takes_combinados.mp4"
+    except Exception as exc:
+        cleanup_temp_dir(jdir)
+        return jsonify({"error": safe_public_error(exc, "Falha ao processar o vídeo enviado.")}), 400
 
     _set_job(
         job_id,
+        owner_id=current_owner_id(),
         status="uploaded",
         progress=10,
-        message="Vídeo recebido. Pronto para processar.",
+        message="Vídeo recebido com segurança. Pronto para processar.",
         filename=safe_name,
         src_path=str(src_path),
         take_ranges=take_ranges,
@@ -223,56 +333,24 @@ def api_upload():
 
 @app.route("/api/jobs/<job_id>/source")
 def api_job_source(job_id):
-    j = _get_job(job_id)
+    j = _get_owned_job(job_id)
     if not j or not j.get("src_path"):
         return jsonify({"error": "Vídeo não encontrado."}), 404
     p = Path(j["src_path"])
-    if not p.exists():
+    if not is_safe_subpath(JOBS_DIR, p) or not p.exists():
         return jsonify({"error": "Arquivo de origem não encontrado."}), 404
     return send_file(str(p), mimetype="video/mp4", conditional=True)
 
 
 @app.route("/api/upload_broll", methods=["POST"])
-def api_upload_broll():
-    f = request.files.get("broll")
-    if not f or not f.filename:
-        return jsonify({"error": "Nenhum B-roll enviado."}), 400
-    bdir = JOBS_DIR / "_brolls"
-    bdir.mkdir(parents=True, exist_ok=True)
-    safe_name = secure_filename(f.filename) or "broll.mp4"
-    bid = f"{uuid.uuid4().hex[:10]}_{safe_name}"
-    f.save(str(bdir / bid))
-    return jsonify({"broll_id": bid, "filename": safe_name})
-
-
 @app.route("/api/upload_card", methods=["POST"])
-def api_upload_card():
-    f = request.files.get("card")
-    if not f or not f.filename:
-        return jsonify({"error": "Nenhuma imagem enviada."}), 400
-    cdir = JOBS_DIR / "_cards"
-    cdir.mkdir(parents=True, exist_ok=True)
-    safe_name = secure_filename(f.filename) or "card.png"
-    uid = uuid.uuid4().hex[:10]
-    raw_path = cdir / f"raw_{uid}_{safe_name}"
-    out_name = f"{uid}_card.png"
-    out_path = cdir / out_name
-    f.save(str(raw_path))
-    rem_bg = request.form.get("remove_bg", "1") != "0"
-    _prepare_card_png(raw_path, out_path, remove_bg=rem_bg)
-    try:
-        raw_path.unlink(missing_ok=True)
-    except Exception:
-        pass
-    return jsonify({"card_id": out_name, "filename": safe_name, "url": f"/api/cards/{out_name}"})
+def api_legacy_disabled():
+    return jsonify({"error": "Endpoint desativado por segurança."}), 410
 
 
 @app.route("/api/cards/<card_id>")
 def api_get_card(card_id):
-    p = JOBS_DIR / "_cards" / secure_filename(card_id)
-    if not p.exists():
-        return jsonify({"error": "Card não encontrado."}), 404
-    return send_file(str(p), mimetype="image/png")
+    return jsonify({"error": "Endpoint desativado."}), 410
 
 
 def _run_transcribe_pipeline(job_id, opts):
@@ -330,7 +408,7 @@ def _run_transcribe_pipeline(job_id, opts):
             transcript=" ".join(w["w"] for w in words),
         )
     except Exception as exc:
-        _set_job(job_id, status="error", progress=0, message=str(exc))
+        _set_job(job_id, status="error", progress=0, message=safe_public_error(exc, "Falha ao processar o vídeo."))
 
 
 def _run_render_pipeline(job_id, opts):
@@ -588,16 +666,19 @@ def _run_render_pipeline(job_id, opts):
             transcript=" ".join(c["text"] for c in captions),
         )
     except Exception as exc:
-        _set_job(job_id, status="error", progress=0, message=str(exc))
+        _set_job(job_id, status="error", progress=0, message=safe_public_error(exc, "Falha ao processar o vídeo."))
     finally:
         _render_queue_exit()
 
 
 @app.route("/api/transcribe", methods=["POST"])
 def api_transcribe():
+    limited = enforce_rate_limit("transcribe")
+    if limited is not None:
+        return limited
     data = request.get_json(silent=True) or {}
     job_id = data.get("job_id")
-    j = _get_job(job_id) if job_id else None
+    j = _get_owned_job(job_id) if job_id else None
     if not j:
         return jsonify({"error": "Job não encontrado."}), 404
     _set_job(job_id, status="queued", progress=15, message="Iniciando transcrição…")
@@ -608,9 +689,12 @@ def api_transcribe():
 @app.route("/api/render", methods=["POST"])
 @app.route("/api/process", methods=["POST"])
 def api_render():
+    limited = enforce_rate_limit("render")
+    if limited is not None:
+        return limited
     data = request.get_json(silent=True) or {}
     job_id = data.get("job_id")
-    j = _get_job(job_id) if job_id else None
+    j = _get_owned_job(job_id) if job_id else None
     if not j:
         return jsonify({"error": "Job não encontrado."}), 404
     _set_job(job_id, status="rendering", progress=60, message="Preparando renderização do vídeo…")
@@ -618,45 +702,104 @@ def api_render():
     return jsonify({"ok": True, "job_id": job_id})
 
 
-@app.route("/api/jobs/<job_id>")
+@app.route("/api/jobs/<job_id>", methods=["GET"])
 def api_job_status(job_id):
-    j = _get_job(job_id)
+    j = _get_owned_job(job_id)
     if not j:
         return jsonify({"error": "Job não encontrado."}), 404
-    return jsonify(j)
+    return jsonify(sanitize_job_for_client(j))
+
+
+@app.route("/api/jobs/<job_id>", methods=["DELETE"])
+def api_delete_job(job_id):
+    j = _get_owned_job(job_id)
+    if not j:
+        return jsonify({"error": "Job não encontrado."}), 404
+    jdir = JOBS_DIR / job_id
+    if is_safe_subpath(JOBS_DIR, jdir):
+        cleanup_temp_dir(jdir)
+    with JOBS_LOCK:
+        JOBS.pop(job_id, None)
+    return jsonify({"ok": True, "deleted": job_id})
+
+
+@app.route("/api/privacy/purge_session", methods=["POST"])
+def api_purge_session():
+    """LGPD Right to Erasure: permanently wipe all videos, covers & data owned by this session."""
+    owner = current_owner_id()
+    removed_jobs = 0
+    removed_covers = 0
+    if owner:
+        for item in list(JOBS_DIR.iterdir()):
+            if item.name.startswith("_") or not item.is_dir():
+                continue
+            jfile = item / "job.json"
+            if not jfile.exists():
+                continue
+            try:
+                jd = json.loads(jfile.read_text(encoding="utf-8"))
+                if check_owner(jd.get("owner_id")):
+                    cleanup_temp_dir(item)
+                    with JOBS_LOCK:
+                        JOBS.pop(item.name, None)
+                    removed_jobs += 1
+            except Exception:
+                pass
+        cdir = JOBS_DIR / "_covers"
+        if cdir.exists():
+            for mf in list(cdir.glob("*.meta.json")):
+                try:
+                    md = json.loads(mf.read_text(encoding="utf-8"))
+                    if check_owner(md.get("owner_id")):
+                        stem = mf.name[:-len(".meta.json")]
+                        for f in cdir.glob(f"{stem}.*"):
+                            f.unlink(missing_ok=True)
+                        removed_covers += 1
+                except Exception:
+                    pass
+    return jsonify({"ok": True, "removed_jobs": removed_jobs, "removed_covers": removed_covers})
 
 
 @app.route("/api/download/<job_id>/video")
 def api_download_video(job_id):
+    j = _get_owned_job(job_id)
+    if not j:
+        return jsonify({"error": "Vídeo não encontrado."}), 404
     p = JOBS_DIR / job_id / "eu_edito_pronto.mp4"
-    if not p.exists():
+    if not is_safe_subpath(JOBS_DIR, p) or not p.exists():
         return jsonify({"error": "Vídeo ainda não está pronto."}), 404
     as_att = request.args.get("dl") == "1"
-    # Force octet-stream on ?dl=1 so mobile Android downloads directly to Downloads/Gallery instead of opening WhatsApp/video intents
     mime = "application/octet-stream" if as_att else "video/mp4"
-    resp = send_file(str(p), mimetype=mime, as_attachment=as_att, download_name=f"eu-edito-{job_id}.mp4")
-    if as_att:
-        resp.headers["X-Content-Type-Options"] = "nosniff"
-        resp.headers["Cache-Control"] = "private, max-age=3600"
+    resp = send_file(str(p), mimetype=mime, as_attachment=as_att, download_name=f"eu-edito-{job_id[:10]}.mp4")
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Cache-Control"] = "private, no-store"
     return resp
 
 
 @app.route("/api/download/<job_id>/srt")
 def api_download_srt(job_id):
-    p = JOBS_DIR / job_id / "captions.srt"
-    if not p.exists():
+    j = _get_owned_job(job_id)
+    if not j:
         return jsonify({"error": "SRT não encontrado."}), 404
-    return send_file(str(p), mimetype="application/x-subrip", as_attachment=True, download_name=f"eu-edito-{job_id}.srt")
+    p = JOBS_DIR / job_id / "captions.srt"
+    if not is_safe_subpath(JOBS_DIR, p) or not p.exists():
+        return jsonify({"error": "SRT não encontrado."}), 404
+    resp = send_file(str(p), mimetype="application/x-subrip", as_attachment=True, download_name=f"eu-edito-{job_id[:10]}.srt")
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @app.route("/api/ai_director", methods=["POST"])
 def api_ai_director():
+    limited = enforce_rate_limit("ai_director")
+    if limited is not None:
+        return limited
     from ai_director import run_ai_director
     data = request.get_json(silent=True) or {}
     caps = data.get("captions") or []
     job_id = data.get("job_id")
     if not caps and job_id:
-        j = _get_job(job_id)
+        j = _get_owned_job(job_id)
         if j and isinstance(j.get("captions"), list):
             caps = j["captions"]
     if not caps:
@@ -665,42 +808,55 @@ def api_ai_director():
         res = run_ai_director(caps, preferred_provider=str(data.get("provider", "auto")))
         return jsonify({"ok": True, **res})
     except Exception as exc:
-        return jsonify({"error": f"Erro no Modo Diretor IA: {exc}"}), 500
+        return jsonify({"error": safe_public_error(exc, "Erro no Modo Diretor IA.")}), 500
 
 
 @app.route("/api/cover/suggest_frames", methods=["POST"])
 def api_cover_suggest_frames():
+    limited = enforce_rate_limit("cover")
+    if limited is not None:
+        return limited
     from cover_studio import suggest_best_cover_frames
     data = request.get_json(silent=True) or {}
     job_id = data.get("job_id")
-    j = _get_job(job_id) if job_id else None
+    j = _get_owned_job(job_id) if job_id else None
     if not j or not j.get("src_path") or not Path(j["src_path"]).exists():
         return jsonify({"error": "Envie um vídeo primeiro para sugerir os melhores frames."}), 404
     try:
-        frames = suggest_best_cover_frames(j["src_path"], count=int(data.get("count", 4) or 4))
+        frames = suggest_best_cover_frames(j["src_path"], count=min(6, max(1, int(data.get("count", 4) or 4))))
         return jsonify({"ok": True, "frames": frames})
     except Exception as exc:
-        return jsonify({"error": f"Erro ao analisar frames: {exc}"}), 500
+        return jsonify({"error": safe_public_error(exc, "Erro ao analisar frames do vídeo.")}), 500
 
 
 @app.route("/api/cover/upload_photo", methods=["POST"])
 def api_cover_upload_photo():
+    limited = enforce_rate_limit("cover")
+    if limited is not None:
+        return limited
     f = request.files.get("photo")
     if not f or not f.filename:
         return jsonify({"error": "Nenhuma foto enviada."}), 400
-    ext = Path(f.filename).suffix.lower() or ".jpg"
-    if ext not in (".jpg", ".jpeg", ".png", ".webp"):
-        ext = ".jpg"
-    photo_id = f"photo_{uuid.uuid4().hex[:10]}"
+    photo_id = new_secure_id("photo_")
     cdir = JOBS_DIR / "_covers"
     cdir.mkdir(parents=True, exist_ok=True)
-    dst = cdir / f"{photo_id}{ext}"
-    f.save(str(dst))
-    return jsonify({"ok": True, "photo_id": photo_id, "filename": f.filename})
+    dst = cdir / f"{photo_id}.jpg"
+    try:
+        # Validates real image bytes + strips ALL EXIF / GPS location metadata!
+        sanitize_and_save_photo(f, dst)
+        _save_cover_owner(photo_id, current_owner_id())
+    except ValueError as ve:
+        return jsonify({"error": str(ve)}), 400
+    except Exception as exc:
+        return jsonify({"error": safe_public_error(exc, "Não foi possível processar esta foto.")}), 400
+    return jsonify({"ok": True, "photo_id": photo_id, "filename": secure_filename(f.filename) or "foto.jpg"})
 
 
 @app.route("/api/cover/generate", methods=["POST"])
 def api_cover_generate():
+    limited = enforce_rate_limit("cover")
+    if limited is not None:
+        return limited
     from cover_studio import generate_cover_image
     data = request.get_json(silent=True) or {}
     job_id = data.get("job_id")
@@ -710,22 +866,22 @@ def api_cover_generate():
 
     photo_path = None
     if photo_id:
-        for ext in (".jpg", ".jpeg", ".png", ".webp"):
-            cand = cdir / f"{photo_id}{ext}"
-            if cand.exists():
-                photo_path = str(cand)
-                break
+        if not _check_cover_owner(photo_id):
+            return jsonify({"error": "Foto não encontrada ou sem permissão."}), 403
+        cand = cdir / f"{photo_id}.jpg"
+        if is_safe_subpath(cdir, cand) and cand.exists():
+            photo_path = str(cand)
 
     video_path = None
     if not photo_path and job_id:
-        j = _get_job(job_id)
+        j = _get_owned_job(job_id)
         if j and j.get("src_path") and Path(j["src_path"]).exists():
             video_path = j["src_path"]
 
     if not photo_path and not video_path:
         return jsonify({"error": "Envie uma foto ou um vídeo para gerar a capa."}), 400
 
-    cover_id = f"cover_{uuid.uuid4().hex[:10]}"
+    cover_id = new_secure_id("cover_")
     out_jpg = cdir / f"{cover_id}.jpg"
     frame_time = data.get("frame_time")
     if frame_time is not None and frame_time != "":
@@ -741,10 +897,10 @@ def api_cover_generate():
         info = generate_cover_image(
             out_path=str(out_jpg),
             template_id=str(data.get("template_id") or "model-3"),
-            line1=str(data.get("line1") or ""),
-            line2=str(data.get("line2") or ""),
-            line3=str(data.get("line3") or ""),
-            handle_text=str(data.get("handle_text") or ""),
+            line1=str(data.get("line1") or "")[:80],
+            line2=str(data.get("line2") or "")[:80],
+            line3=str(data.get("line3") or "")[:80],
+            handle_text=str(data.get("handle_text") or "")[:50],
             accent_hex=str(data.get("accent_hex") or ""),
             bg_darken=float(data.get("bg_darken", 0.42) or 0.42),
             video_path=video_path,
@@ -752,6 +908,7 @@ def api_cover_generate():
             photo_path=photo_path,
             low_ram=low_ram,
         )
+        _save_cover_owner(cover_id, current_owner_id())
         return jsonify({
             "ok": True,
             "cover_id": cover_id,
@@ -762,19 +919,21 @@ def api_cover_generate():
             "template": info["template"],
         })
     except Exception as exc:
-        return jsonify({"error": f"Erro ao gerar capa: {exc}"}), 500
+        return jsonify({"error": safe_public_error(exc, "Erro ao gerar capa.")}), 500
 
 
 @app.route("/api/cover/<cover_id>")
 def api_get_cover(cover_id):
-    safe_id = "".join(ch for ch in cover_id if ch.isalnum() or ch in ("_", "-"))
-    p = JOBS_DIR / "_covers" / f"{safe_id}.jpg"
-    if not p.exists():
+    if not _check_cover_owner(cover_id):
+        return jsonify({"error": "Capa não encontrada."}), 404
+    p = JOBS_DIR / "_covers" / f"{cover_id}.jpg"
+    if not is_safe_subpath(JOBS_DIR / "_covers", p) or not p.exists():
         return jsonify({"error": "Capa não encontrada."}), 404
     as_att = request.args.get("dl") == "1"
     mime = "application/octet-stream" if as_att else "image/jpeg"
-    resp = send_file(str(p), mimetype=mime, as_attachment=as_att, download_name=f"capa-eu-edito-{safe_id}.jpg")
-    resp.headers["Cache-Control"] = "private, max-age=3600"
+    resp = send_file(str(p), mimetype=mime, as_attachment=as_att, download_name=f"capa-eu-edito-{cover_id[:10]}.jpg")
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Cache-Control"] = "private, no-store"
     return resp
 
 

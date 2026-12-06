@@ -2849,6 +2849,55 @@ $('generateCoverBtn')?.addEventListener('click', async () => {
   }
 });
 
+/* --- v41: Segurança, Privacidade & Exclusão LGPD --- */
+function openPrivacyModal() {
+  if ($('privacyModal')) $('privacyModal').hidden = false;
+}
+function closePrivacyModal() {
+  if ($('privacyModal')) $('privacyModal').hidden = true;
+}
+$('openPrivacyModalBtn')?.addEventListener('click', openPrivacyModal);
+$('footerPrivacyBtn')?.addEventListener('click', openPrivacyModal);
+$('footerTermsBtn')?.addEventListener('click', openPrivacyModal);
+$('closePrivacyModalBtn')?.addEventListener('click', closePrivacyModal);
+$('closePrivacyModalBtn2')?.addEventListener('click', closePrivacyModal);
+$('privacyModal')?.addEventListener('click', (e) => { if (e.target === $('privacyModal')) closePrivacyModal(); });
+
+async function purgeAllMyServerData() {
+  if (!confirm('Deseja apagar permanentemente todos os seus vídeos, legendas, fotos e capas desta sessão no servidor agora?')) return;
+  try {
+    const res = await safeJson(await fetch('/api/privacy/purge_session', { method: 'POST' }));
+    if (!res.ok) throw new Error(res.error || 'Falha ao apagar arquivos.');
+    clearSessionJob();
+    currentJobId = '';
+    uploadedCoverPhotoId = '';
+    selectedCoverFrameTime = null;
+    selectedFiles = [];
+    selectedFile = null;
+    currentCaptions = [];
+    currentTakeRanges = [];
+    currentKeepRanges = [];
+    videoUnlocked = false;
+    resumedFromServer = false;
+    flowStage = 'transcribe';
+    if ($('resultBox')) $('resultBox').hidden = true;
+    if ($('coverResultBox')) $('coverResultBox').hidden = true;
+    if ($('coverFramesGrid')) { $('coverFramesGrid').hidden = true; $('coverFramesGrid').replaceChildren(); }
+    if ($('postCopyCard')) $('postCopyCard').hidden = true;
+    if ($('previewVideo')) { $('previewVideo').pause?.(); $('previewVideo').removeAttribute('src'); $('previewVideo').hidden = true; }
+    if ($('emptyStage')) $('emptyStage').hidden = false;
+    if ($('videoQueueBox')) $('videoQueueBox').hidden = true;
+    closePrivacyModal();
+    goToStep(1);
+    flash('🔒 Todos os seus arquivos foram apagados permanentemente do servidor!');
+  } catch (err) {
+    flash(err.message || 'Erro ao apagar dados do servidor.');
+  }
+}
+$('purgeNowBtn')?.addEventListener('click', purgeAllMyServerData);
+$('footerPurgeBtn')?.addEventListener('click', purgeAllMyServerData);
+$('modalPurgeBtn')?.addEventListener('click', purgeAllMyServerData);
+
 syncAudioStudioUI();
 applyCoverIdeaForTemplate(selectedCoverTemplate, false);
 renderPresetsUI();

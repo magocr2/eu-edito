@@ -23,7 +23,10 @@
           <small>EDITOR DE VÍDEOS SIMPLES &amp; PRO</small>
         </div>
       </div>
-      <button type="button" id="installBtn" class="install-pill" hidden>📲 Instalar</button>
+      <div style="display:flex;align-items:center;gap:6px">
+        <button type="button" id="openPrivacyModalBtn" class="sec-badge-btn" title="Segurança, Privacidade &amp; LGPD">🔒 Seguro · LGPD</button>
+        <button type="button" id="installBtn" class="install-pill" hidden>📲 Instalar</button>
+      </div>
     </header>
 
     <div id="iosHint" class="ios-hint" hidden>
@@ -863,6 +866,7 @@
         <a id="downloadMp4" class="primary-btn download-btn" href="#" download>⬇ Baixar Vídeo (.mp4)</a>
         <button type="button" id="shareBtn" class="secondary-btn download-btn" hidden>📤 Salvar na Galeria / Compartilhar</button>
         <a id="downloadSrt" class="secondary-btn download-btn" href="#" download>📄 Baixar Legendas (.srt)</a>
+        <button type="button" id="purgeNowBtn" class="danger-pill-btn download-btn">🗑️ Apagar vídeo do servidor agora</button>
         <button type="button" id="newVideoBtn" class="secondary-btn download-btn">🔄 Editar outro vídeo</button>
         <details class="transcript-box"><summary>Ver transcrição completa</summary><p id="transcriptText"></p></details>
       </section>
@@ -875,7 +879,48 @@
       <p id="errorMsg" class="error-msg" hidden></p>
         </div>
       </div>
+
+      <!-- RODAPÉ DE SEGURANÇA & LGPD -->
+      <footer class="sec-footer">
+        <div class="sec-footer-row">
+          <span>🔒 Conexão criptografada (HTTPS) · Sessão privada isolada · GPS/EXIF removido · Exclusão automática em 4h</span>
+        </div>
+        <div class="sec-footer-links">
+          <button type="button" id="footerPrivacyBtn" class="link-btn">Política de Privacidade (LGPD)</button>
+          <span>·</span>
+          <button type="button" id="footerTermsBtn" class="link-btn">Termos de Uso</button>
+          <span>·</span>
+          <button type="button" id="footerPurgeBtn" class="link-btn is-danger">🗑️ Apagar meus dados agora</button>
+        </div>
+      </footer>
     </main>
+
+    <!-- MODAL DE PRIVACIDADE, SEGURANÇA & TERMOS DE USO (LGPD) -->
+    <div id="privacyModal" class="pwa-save-modal" hidden>
+      <div class="pwa-modal-card privacy-modal-card">
+        <div class="pwa-modal-head">
+          <strong>🔒 Segurança, Privacidade &amp; Termos (LGPD)</strong>
+          <button type="button" id="closePrivacyModalBtn" class="pwa-close-x" aria-label="Fechar">✕ Fechar</button>
+        </div>
+        <div class="privacy-body">
+          <h4>1. Proteção dos Seus Vídeos e Fotos</h4>
+          <ul>
+            <li><b>Sessão privada isolada:</b> cada acesso recebe um token criptografado (<code>HttpOnly</code> + <code>SameSite</code> + <code>HTTPS/TLS</code>). Nenhum outro usuário consegue ver, ouvir ou baixar seus vídeos, legendas, fotos ou capas.</li>
+            <li><b>Remoção automática de localização (GPS/EXIF):</b> todas as fotos enviadas para capas e todos os vídeos exportados têm metadados de câmera e coordenadas GPS removidos automaticamente.</li>
+            <li><b>Armazenamento estritamente temporário:</b> seus arquivos ficam apenas o tempo necessário para edição e são <b>apagados definitivamente em até 4 horas</b> por limpeza automática contínua — ou imediatamente quando você clicar em <i>Apagar meus dados agora</i>.</li>
+            <li><b>Sem compartilhamento nem venda de dados:</b> seus vídeos e fotos nunca são publicados, revendidos ou utilizados para treinar modelos públicos.</li>
+          </ul>
+          <h4>2. Termos de Uso &amp; Responsabilidade (LGPD · Lei nº 13.709/2018)</h4>
+          <ul>
+            <li><b>Titularidade do conteúdo:</b> você mantém 100% dos direitos autorais sobre os vídeos, imagens e textos enviados, declarando possuir autorização legal para utilizá-los.</li>
+            <li><b>Áudios e fontes inclusos:</b> as trilhas sonoras e efeitos sonoros fornecidos no aplicativo possuem licença comercial livre (CC0 / Domínio Público).</li>
+            <li><b>Seus direitos LGPD:</b> você pode confirmar, revisar e excluir definitivamente todos os seus arquivos temporários a qualquer momento diretamente pelo botão abaixo.</li>
+          </ul>
+        </div>
+        <button type="button" id="modalPurgeBtn" class="danger-pill-btn download-btn">🗑️ Apagar todos os meus arquivos do servidor agora</button>
+        <button type="button" id="closePrivacyModalBtn2" class="secondary-btn download-btn">✓ Entendi</button>
+      </div>
+    </div>
 
     <!-- MODAL DE ESCOLHA DE PRESET PARA O MODO AUTOMÁTICO -->
     <div id="autoPresetModal" class="pwa-save-modal" hidden>

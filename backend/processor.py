@@ -3609,6 +3609,7 @@ def render_video(
         map_args = ["-vf", sub_filter] + (["-af", af_chain] if af_chain else []) + ["-map", "0:v:0"] + (["-map", "0:a?"] if has_src_audio else [])
 
     base_cmd = [ffmpeg, "-y", "-i", str(src_path)] + extra_inputs + map_args + [
+        "-map_metadata", "-1",
         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"
     ]
 
