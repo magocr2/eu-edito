@@ -828,6 +828,52 @@ body {
   .phone-frame { max-height: 280px; }
 }
 
+/* ---- v40: Modo Diretor IA, Estúdio de Áudio & Capas Pro ---- */
+.ai-director-banner {
+  margin-bottom: 12px; padding: 12px; border-radius: 14px;
+  background: linear-gradient(135deg, rgba(34,197,94,0.16), rgba(56,189,248,0.12));
+  border: 1px solid rgba(34,197,94,0.42);
+}
+.ai-dir-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ai-dir-head strong { display: block; font-size: 13.5px; color: var(--green-bright); }
+.ai-dir-head small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.ai-dir-btn { width: auto !important; padding: 9px 14px !important; font-size: 12.5px !important; white-space: nowrap; }
+.ai-dir-result { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 12px; }
+.ai-dir-summary { color: #e2e8f0; margin-bottom: 6px; font-weight: 600; }
+.ai-dir-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-pick-pill {
+  font-size: 11px; padding: 4px 8px; border-radius: 8px;
+  background: rgba(250,204,21,0.15); border: 1px solid rgba(250,204,21,0.4); color: #fef08a;
+}
+
+.studio-panel {
+  margin: 10px 0; padding: 12px; border-radius: 14px;
+  background: rgba(8,16,12,0.72); border: 1px solid rgba(255,255,255,0.11);
+}
+.cover-studio-box { display: flex; flex-direction: column; gap: 6px; }
+.cover-source-badge { font-size: 11.5px; color: var(--muted); padding: 4px 2px; }
+.cover-frames-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 4px; }
+.cover-frame-btn {
+  padding: 4px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.12);
+  background: #060b08; cursor: pointer; display: flex; flex-direction: column; gap: 4px; color: var(--text);
+}
+.cover-frame-btn.is-active { border-color: var(--green-bright); box-shadow: 0 0 0 2px rgba(34,197,94,0.28); }
+.cover-frame-btn img { width: 100%; aspect-ratio: 9/16; object-fit: cover; border-radius: 6px; display: block; }
+.cover-frame-btn small { font-size: 9.5px; color: var(--muted); line-height: 1.2; text-align: center; }
+.cover-result-box {
+  margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 10px; border-radius: 12px; background: rgba(4,8,6,0.9); border: 1px solid rgba(34,197,94,0.3);
+}
+.cover-result-box img {
+  width: 100%; max-width: 260px; aspect-ratio: 9/16; object-fit: cover;
+  border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,0.6);
+}
+.post-copy-area {
+  width: 100%; margin-top: 6px; padding: 9px; border-radius: 10px;
+  background: rgba(4,9,6,0.85); color: var(--text); border: 1px solid rgba(255,255,255,0.14);
+  font-size: 12px; line-height: 1.45; resize: vertical; font-family: inherit;
+}
+
 /* ---- Controles de Transporte do Player Persistente ---- */
 .pv-transport {
   display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 8px;

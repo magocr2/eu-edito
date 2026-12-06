@@ -537,6 +537,20 @@
 
         <!-- VISTA A: Somente a Transcrição + Lista de Efeitos Aplicados -->
         <div id="fxViewTranscript">
+          <div class="ai-director-banner">
+            <div class="ai-dir-head">
+              <div>
+                <strong>🎬 Modo Diretor IA</strong>
+                <small>Escolhe os melhores momentos de clímax, ativa SFX + trilha e cria capa e texto do post.</small>
+              </div>
+              <button type="button" id="aiDirectorBtn" class="primary-btn ai-dir-btn">✨ Dirigir com IA</button>
+            </div>
+            <div id="aiDirectorResultBox" class="ai-dir-result" hidden>
+              <div id="aiDirectorSummary" class="ai-dir-summary"></div>
+              <div id="aiDirectorPicks" class="ai-dir-picks"></div>
+            </div>
+          </div>
+
           <div class="guide-box">
             <div class="guide-label-row">
               <strong>📝 Toque na palavra que deseja destacar:</strong>
@@ -716,6 +730,97 @@
           <div><strong>🎙️ Limpar ruído do áudio (opcional)</strong><small>Ative só se gravou em local barulhento</small></div>
           <span class="switch"><input type="checkbox" id="studioAudioToggle"><span class="slider"></span></span>
         </label>
+
+        <!-- ESTÚDIO DE ÁUDIO: SFX + TRILHA SONORA CC0 COM AUTO-DUCKING -->
+        <div class="studio-panel" id="audioStudioPanel">
+          <div class="filter-head">
+            <span class="guide-title">🎵 Som de Estúdio (SFX &amp; Trilha CC0)</span>
+            <small>Sem copyright · Auto-ducking abaixa a música na sua fala</small>
+          </div>
+          <label class="toggle-row" style="margin:6px 0">
+            <div><strong>💥 SFX automáticos nas cenas e efeitos</strong><small>Whoosh, impacto, brilho e traço sincronizados</small></div>
+            <span class="switch"><input type="checkbox" id="sfxEnabledToggle" checked><span class="slider"></span></span>
+          </label>
+          <div class="row-2" style="align-items:end;margin-top:6px">
+            <label class="field">
+              <span>Música de fundo (CC0)</span>
+              <select id="musicSelect">
+                <option value="none">Sem música de fundo</option>
+                <option value="lofi-clean">Lo-Fi Clean · Criador</option>
+                <option value="ambient-focus">Foco Editorial · Autoridade</option>
+                <option value="warm-studio">Estúdio Quente · Natural</option>
+                <option value="night-drive">Noturno Cinema · Storytelling</option>
+                <option value="calm-creator">Manhã Leve · Educativo</option>
+                <option value="modern-minimal">Minimal Tech · Negócios</option>
+                <option value="cinematic-drift">Clímax Profundo · Épico</option>
+                <option value="soft-motivation">Ritmo Criativo · Dinâmico</option>
+              </select>
+            </label>
+            <button type="button" id="musicPreviewBtn" class="secondary-btn" style="padding:10px;font-size:12.5px">▶ Ouvir trilha</button>
+          </div>
+          <div id="musicControlsRow" class="row-2" style="margin-top:8px" hidden>
+            <label class="field"><span>Volume da música (<b id="musicVolVal">16%</b>)</span><input type="range" id="musicVolRange" min="6" max="36" step="2" value="16"></label>
+            <label class="field" style="justify-content:center">
+              <div style="display:flex;align-items:center;gap:8px;margin-top:12px">
+                <input type="checkbox" id="autoDuckToggle" checked>
+                <span>Auto-Ducking na voz</span>
+              </div>
+            </label>
+          </div>
+          <label class="field" id="sfxVolField" style="margin-top:6px">
+            <span>Volume dos SFX (<b id="sfxVolVal">55%</b>)</span>
+            <input type="range" id="sfxVolRange" min="20" max="90" step="5" value="55">
+          </label>
+        </div>
+
+        <!-- ESTÚDIO DE CAPA / THUMBNAIL PRO (3 MODELOS) -->
+        <details class="adv-details studio-cover-details" id="coverStudioDetails" style="margin-top:10px">
+          <summary class="adv-summary">🖼️ Capa / Thumbnail Pro para Reels (3 Modelos + Recorte IA)</summary>
+          <div class="props-panel cover-studio-box">
+            <div class="row-2">
+              <button type="button" id="suggestFramesBtn" class="secondary-btn" style="padding:10px;font-size:12px">🤖 Sugerir melhores frames</button>
+              <button type="button" id="coverPhotoBtn" class="secondary-btn" style="padding:10px;font-size:12px">📸 Usar minha foto</button>
+              <input type="file" id="coverPhotoInput" accept="image/*" hidden>
+            </div>
+            <div id="coverSourceBadge" class="cover-source-badge">Escolha um frame do vídeo ou envie uma foto</div>
+            <div id="coverFramesGrid" class="cover-frames-grid" hidden></div>
+
+            <span class="res-label" style="margin-top:8px">Modelo de Capa (1080×1920)</span>
+            <div class="res-grid" id="coverTemplateGrid">
+              <button type="button" class="res-pill" data-tpl="model-1"><strong>Modelo 1</strong><small>Impacto Pílula</small></button>
+              <button type="button" class="res-pill" data-tpl="model-2"><strong>Modelo 2</strong><small>Adesivo Viral</small></button>
+              <button type="button" class="res-pill is-active" data-tpl="model-3"><strong>Modelo 3</strong><small>Editorial Cinema</small></button>
+            </div>
+
+            <div class="row-2" style="margin-top:8px">
+              <label class="field"><span id="coverL1Label">Linha 1 (topo)</span><input type="text" id="coverLine1" placeholder="DICAS DE EDIÇÃO"></label>
+              <label class="field"><span id="coverL2Label">Linha 2 (título)</span><input type="text" id="coverLine2" placeholder="MELHORE SEUS"></label>
+            </div>
+            <div class="row-2" style="margin-top:6px">
+              <label class="field"><span id="coverL3Label">Linha 3 (destaque)</span><input type="text" id="coverLine3" placeholder="VÍDEOS"></label>
+              <label class="field"><span>Rodapé / @perfil</span><input type="text" id="coverHandle" placeholder="COM O EU EDITO"></label>
+            </div>
+            <div class="row-2" style="margin-top:6px;align-items:center">
+              <label class="field"><span>Cor de destaque</span><input type="color" id="coverAccent" value="#FACC15" style="height:36px;padding:2px"></label>
+              <label class="field"><span>Escurecer fundo (<b id="coverDarkenVal">42%</b>)</span><input type="range" id="coverDarken" min="10" max="80" step="4" value="42"></label>
+            </div>
+            <button type="button" id="generateCoverBtn" class="primary-btn" style="margin-top:10px;padding:12px;font-size:13.5px">✨ Gerar Capa Pro (1080×1920)</button>
+            <div id="coverResultBox" class="cover-result-box" hidden>
+              <img id="coverPreviewImg" alt="Prévia da capa gerada">
+              <a id="downloadCoverBtn" class="primary-btn download-btn" href="#" download>⬇ Baixar Capa (.jpg)</a>
+            </div>
+          </div>
+        </details>
+
+        <!-- PACOTE PRONTO PRA POSTAR (MODO DIRETOR IA) -->
+        <div id="postCopyCard" class="guide-box" style="margin-top:10px" hidden>
+          <div class="guide-label-row">
+            <strong>📝 Legenda &amp; Hashtags Prontas (Diretor IA)</strong>
+            <button type="button" id="copyPostBtn" class="mini-pill-btn">📋 Copiar texto</button>
+          </div>
+          <div id="postCopyTitle" style="font-size:13px;font-weight:700;color:var(--green-bright);margin-top:4px"></div>
+          <textarea id="postCopyText" rows="4" class="post-copy-area"></textarea>
+        </div>
 
         <label class="toggle-row">
           <div><strong>✨ Nitidez 4K + Bokeh</strong><small>Deixa a imagem mais viva e profissional</small></div>

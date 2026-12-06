@@ -1417,6 +1417,11 @@ function buildRenderPayload() {
     caption_lines: selectedLines, zoom: false, studio_audio: $('studioAudioToggle').checked,
     color_grade: !!$('colorGradeToggle')?.checked,
     color_filter: selectedColorFilter || 'none',
+    music_id: $('musicSelect')?.value || 'none',
+    music_volume: Number($('musicVolRange')?.value || 16) / 100,
+    auto_duck: $('autoDuckToggle') ? !!$('autoDuckToggle').checked : true,
+    sfx_enabled: $('sfxEnabledToggle') ? !!$('sfxEnabledToggle').checked : false,
+    sfx_volume: Number($('sfxVolRange')?.value || 55) / 100,
     compositions: [],
     brolls: [],
     cards: [],
@@ -2212,6 +2217,11 @@ function collectCurrentPreset(name) {
     shadow_val: Number($('shadowVal')?.value || 2.0),
     color_filter: selectedColorFilter || 'none',
     color_grade: !!$('colorGradeToggle')?.checked,
+    music_id: $('musicSelect')?.value || 'none',
+    music_volume: Number($('musicVolRange')?.value || 16),
+    auto_duck: $('autoDuckToggle') ? !!$('autoDuckToggle').checked : true,
+    sfx_enabled: $('sfxEnabledToggle') ? !!$('sfxEnabledToggle').checked : true,
+    sfx_volume: Number($('sfxVolRange')?.value || 55),
     resolution: selectedResolution || '1080p',
   };
 }
@@ -2237,6 +2247,12 @@ function applyPresetObj(p) {
   if ($('boldToggle') && p.bold != null) $('boldToggle').checked = !!p.bold;
   if ($('smartHarmonyToggle') && p.smart_harmony != null) $('smartHarmonyToggle').checked = !!p.smart_harmony;
   if ($('studioAudioToggle') && p.studio_audio != null) $('studioAudioToggle').checked = !!p.studio_audio;
+  if ($('musicSelect') && p.music_id != null) $('musicSelect').value = p.music_id || 'none';
+  if ($('musicVolRange') && p.music_volume != null) $('musicVolRange').value = String(p.music_volume);
+  if ($('autoDuckToggle') && p.auto_duck != null) $('autoDuckToggle').checked = !!p.auto_duck;
+  if ($('sfxEnabledToggle') && p.sfx_enabled != null) $('sfxEnabledToggle').checked = !!p.sfx_enabled;
+  if ($('sfxVolRange') && p.sfx_volume != null) $('sfxVolRange').value = String(p.sfx_volume);
+  if (typeof syncAudioStudioUI === 'function') syncAudioStudioUI();
   if ($('animInSelect')) $('animInSelect').value = p.anim_in || '';
   if ($('animOutSelect')) $('animOutSelect').value = p.anim_out || 'fade-out';
   if ($('blendAnimCheckbox')) $('blendAnimCheckbox').checked = !!p.anim_blend;
@@ -2518,6 +2534,323 @@ function syncBackdropOverlayPhase(cap, curTimeSec = null, triggerPausedFlip = fa
 }
 const syncContrastOverlayPhase = syncBackdropOverlayPhase;
 
+/* ---------- v40: Estúdio de Áudio (SFX + Trilha CC0), Modo Diretor IA & Capas Pro ---------- */
+let _musicPreviewPlayer = null;
+function stopMusicPreview() {
+  if (_musicPreviewPlayer) {
+    try { _musicPreviewPlayer.pause(); } catch {}
+    _musicPreviewPlayer = null;
+  }
+  if ($('musicPreviewBtn')) $('musicPreviewBtn').textContent = '▶ Ouvir trilha';
+}
+
+function syncAudioStudioUI() {
+  const mus = $('musicSelect')?.value || 'none';
+  const hasMus = mus !== 'none';
+  if ($('musicControlsRow')) $('musicControlsRow').hidden = !hasMus;
+  if ($('musicPreviewBtn')) $('musicPreviewBtn').disabled = !hasMus;
+  if ($('musicVolVal')) $('musicVolVal').textContent = ($('musicVolRange')?.value || '16') + '%';
+  if ($('sfxVolVal')) $('sfxVolVal').textContent = ($('sfxVolRange')?.value || '55') + '%';
+  if ($('sfxVolField')) $('sfxVolField').hidden = !$('sfxEnabledToggle')?.checked;
+  if (!hasMus) stopMusicPreview();
+}
+
+$('musicSelect')?.addEventListener('change', () => { stopMusicPreview(); syncAudioStudioUI(); markDirtyAfterRender(); });
+$('musicVolRange')?.addEventListener('input', () => { syncAudioStudioUI(); if (_musicPreviewPlayer) _musicPreviewPlayer.volume = Math.min(1, Number($('musicVolRange').value || 16) / 40); markDirtyAfterRender(); });
+$('sfxVolRange')?.addEventListener('input', () => { syncAudioStudioUI(); markDirtyAfterRender(); });
+$('sfxEnabledToggle')?.addEventListener('change', () => { syncAudioStudioUI(); markDirtyAfterRender(); });
+$('autoDuckToggle')?.addEventListener('change', () => { markDirtyAfterRender(); });
+
+$('musicPreviewBtn')?.addEventListener('click', () => {
+  const mus = $('musicSelect')?.value || 'none';
+  if (mus === 'none') return;
+  if (_musicPreviewPlayer && !_musicPreviewPlayer.paused) {
+    stopMusicPreview();
+    return;
+  }
+  stopMusicPreview();
+  const audio = new Audio(`/assets/music/${mus}.mp3`);
+  audio.volume = Math.min(1, Math.max(0.2, Number($('musicVolRange')?.value || 16) / 40));
+  _musicPreviewPlayer = audio;
+  if ($('musicPreviewBtn')) $('musicPreviewBtn').textContent = '⏸ Parar trilha';
+  audio.addEventListener('ended', stopMusicPreview);
+  audio.play().catch(() => { stopMusicPreview(); flash('Não foi possível reproduzir a prévia agora.'); });
+});
+
+/* --- Modo Diretor IA --- */
+let aiCoverIdeasMap = {};
+
+$('aiDirectorBtn')?.addEventListener('click', async () => {
+  if (!currentCaptions.length) { flash('Transcreva o vídeo na Etapa 2 primeiro.'); return; }
+  const btn = $('aiDirectorBtn');
+  const origTxt = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '🤖 Analisando roteiro…';
+  try {
+    const res = await safeJson(await fetch('/api/ai_director', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ job_id: currentJobId, captions: currentCaptions }),
+    }));
+    if (!res.ok) throw new Error(res.error || 'Falha no Modo Diretor IA');
+
+    // 1) Aplicar refinamentos de destaque / correções seguras
+    (res.highlight_fixes || []).forEach((hf) => {
+      const cap = currentCaptions[hf.cap_idx];
+      if (!cap || cap.cut) return;
+      if (hf.corrected_text) {
+        const newToks = hf.corrected_text.trim().split(/\s+/);
+        if (Array.isArray(cap.words) && newToks.length === cap.words.length) {
+          cap.text = hf.corrected_text.trim();
+          cap.words.forEach((w, wi) => { w.w = newToks[wi]; });
+        }
+      }
+      if (Array.isArray(hf.main_indices) && hf.main_indices.length) {
+        cap.main_indices = hf.main_indices;
+        cap.main_idx = hf.main_indices[0];
+      }
+    });
+
+    // 2) Aplicar cenas de clímax recomendadas (removendo cenas antigas da IA para evitar duplicatas)
+    const bMap = PV.BACKDROP_FX || {};
+    currentCaptions.forEach((c) => {
+      if (Array.isArray(c.effects)) c.effects = c.effects.filter((ef) => !ef._ai);
+    });
+    const picks = res.scene_picks || [];
+    picks.forEach((sp) => {
+      const cap = currentCaptions[sp.cap_idx];
+      if (!cap || cap.cut || !bMap[sp.fx]) return;
+      const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+      cap.effects = (cap.effects || []).filter((ef) => !bMap[ef.fx]);
+      cap.effects.push({
+        id: 'ai_' + Date.now() + '_' + sp.cap_idx,
+        _ai: true,
+        fx: sp.fx,
+        fx_indices: toks.map((_, i) => i),
+        scope: sp.scope === 'scene' ? 'scene' : 'phrase',
+        span: sp.scope === 'scene' ? Math.max(2, Number(sp.span || 2)) : 1,
+        gfx_cfg: { color: getModelAccentHex(), word_line: true },
+        accent_color: getModelAccentHex(),
+        start: Number(Number(cap.s || 0).toFixed(2)),
+        end: Number(Number(cap.e || 0).toFixed(2)),
+      });
+    });
+
+    // 3) Configurar som de estúdio recomendado (trilha CC0 + SFX)
+    if (res.music_id && $('musicSelect')) $('musicSelect').value = res.music_id;
+    if ($('sfxEnabledToggle')) $('sfxEnabledToggle').checked = res.sfx_enabled !== false;
+    syncAudioStudioUI();
+
+    // 4) Guardar ideias de Capa Pro (Modelos 1, 2 e 3) e preencher o modelo ativo
+    aiCoverIdeasMap = {};
+    (res.cover_ideas || []).forEach((ci) => { if (ci.template_id) aiCoverIdeasMap[ci.template_id] = ci; });
+    applyCoverIdeaForTemplate(selectedCoverTemplate, true);
+
+    // 5) Preencher pacote de Legenda + Hashtags pronto pra copiar
+    if (res.post_copy && $('postCopyCard')) {
+      $('postCopyCard').hidden = false;
+      if ($('postCopyTitle')) $('postCopyTitle').textContent = res.post_copy.hook_title || '';
+      const tags = (res.post_copy.hashtags || []).join(' ');
+      if ($('postCopyText')) $('postCopyText').value = [res.post_copy.description || '', tags].filter(Boolean).join('\n\n');
+    }
+
+    // 6) Exibir resumo na Etapa 4
+    if ($('aiDirectorResultBox')) {
+      $('aiDirectorResultBox').hidden = false;
+      const provBadge = res.provider === 'groq' ? '⚡ Groq Llama 3.3' : (res.provider === 'gemini' ? '✨ Gemini 2.5 Flash' : '🎬 Diretor Inteligente');
+      if ($('aiDirectorSummary')) $('aiDirectorSummary').textContent = `${provBadge} · ${res.summary || 'Direção aplicada!'}`;
+      const pWrap = $('aiDirectorPicks');
+      if (pWrap) {
+        pWrap.replaceChildren();
+        picks.forEach((sp) => {
+          const pill = document.createElement('span');
+          pill.className = 'ai-pick-pill';
+          pill.textContent = `Fala ${sp.cap_idx + 1}: ${FX_LABELS[sp.fx] || sp.fx}${sp.reason ? ' — ' + sp.reason : ''}`;
+          pWrap.append(pill);
+        });
+      }
+    }
+
+    renderAppliedEffectsList();
+    renderCaptionEditor(currentCaptions);
+    syncSelectionUI();
+    renderSyncTimeline();
+    syncOverlay(true);
+    markDirtyAfterRender();
+    flash(`Modo Diretor aplicou ${picks.length} cena(s) + som + capa e legenda prontas!`);
+  } catch (err) {
+    flash(err.message || 'Erro ao executar o Modo Diretor IA.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origTxt;
+  }
+});
+
+$('copyPostBtn')?.addEventListener('click', async () => {
+  const txt = $('postCopyText')?.value || '';
+  if (!txt) return;
+  try {
+    await navigator.clipboard.writeText(txt);
+    flash('Legenda e hashtags copiadas!');
+  } catch {
+    $('postCopyText')?.select();
+    document.execCommand('copy');
+    flash('Legenda copiada!');
+  }
+});
+
+/* --- Estúdio de Capa / Thumbnail Pro (3 Modelos + MediaPipe + Recorte ONNX + resvg-py) --- */
+let selectedCoverTemplate = 'model-3';
+let selectedCoverFrameTime = null;
+let uploadedCoverPhotoId = '';
+
+const COVER_TPL_META = {
+  'model-1': { l1: 'Título gigante', l2: 'Texto na pílula', l3: 'Opcional', accent: '#2563EB', p1: 'VOCÊ SABIA', p2: 'desse segredo?', p3: '' },
+  'model-2': { l1: 'Faixa superior', l2: 'Destaque adesivo', l3: 'Faixa branca inferior', accent: '#06B6D4', p1: 'importância de ter um', p2: 'vídeo profissional', p3: 'no seu perfil hoje:' },
+  'model-3': { l1: 'Linha topo (eyebrow)', l2: 'Título branco', l3: 'Palavra gigante', accent: '#FACC15', p1: 'DICAS DE EDIÇÃO', p2: 'MELHORE SEUS', p3: 'VÍDEOS' },
+};
+
+function applyCoverIdeaForTemplate(tplId, forceFill = false) {
+  const meta = COVER_TPL_META[tplId] || COVER_TPL_META['model-3'];
+  if ($('coverL1Label')) $('coverL1Label').textContent = meta.l1;
+  if ($('coverL2Label')) $('coverL2Label').textContent = meta.l2;
+  if ($('coverL3Label')) $('coverL3Label').textContent = meta.l3;
+  if ($('coverLine1')) $('coverLine1').placeholder = meta.p1;
+  if ($('coverLine2')) $('coverLine2').placeholder = meta.p2;
+  if ($('coverLine3')) $('coverLine3').placeholder = meta.p3;
+
+  const idea = aiCoverIdeasMap[tplId];
+  if (idea) {
+    if ($('coverLine1') && (forceFill || !$('coverLine1').value)) $('coverLine1').value = idea.line1 || '';
+    if ($('coverLine2') && (forceFill || !$('coverLine2').value)) $('coverLine2').value = idea.line2 || '';
+    if ($('coverLine3') && (forceFill || !$('coverLine3').value)) $('coverLine3').value = idea.line3 || '';
+    if ($('coverAccent') && idea.accent) $('coverAccent').value = idea.accent;
+  } else if ($('coverAccent')) {
+    $('coverAccent').value = meta.accent;
+  }
+}
+
+$('coverTemplateGrid')?.querySelectorAll('.res-pill').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    $('coverTemplateGrid').querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b === btn));
+    selectedCoverTemplate = btn.dataset.tpl || 'model-3';
+    applyCoverIdeaForTemplate(selectedCoverTemplate, !!aiCoverIdeasMap[selectedCoverTemplate]);
+  });
+});
+
+$('coverDarken')?.addEventListener('input', () => {
+  if ($('coverDarkenVal')) $('coverDarkenVal').textContent = ($('coverDarken').value || '42') + '%';
+});
+
+$('suggestFramesBtn')?.addEventListener('click', async () => {
+  if (!currentJobId) { flash('Envie e transcreva um vídeo primeiro (ou use "Usar minha foto").'); return; }
+  const btn = $('suggestFramesBtn');
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '🔍 Analisando expressões…';
+  try {
+    const res = await safeJson(await fetch('/api/cover/suggest_frames', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ job_id: currentJobId, count: 4 }),
+    }));
+    if (!res.ok) throw new Error(res.error || 'Erro ao analisar frames');
+    const grid = $('coverFramesGrid');
+    if (grid) {
+      grid.replaceChildren();
+      grid.hidden = false;
+      (res.frames || []).forEach((fr, idx) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'cover-frame-btn' + (idx === 0 ? ' is-active' : '');
+        card.innerHTML = `<img src="${fr.thumb_data_url}" alt="Frame ${idx + 1}"><small>${fr.t}s · ${(fr.label || '').split('·')[0].trim()}</small>`;
+        card.addEventListener('click', () => {
+          grid.querySelectorAll('.cover-frame-btn').forEach((b) => b.classList.toggle('is-active', b === card));
+          selectedCoverFrameTime = fr.t;
+          uploadedCoverPhotoId = '';
+          if ($('coverSourceBadge')) $('coverSourceBadge').textContent = `✓ Frame ${fr.t}s selecionado (${fr.label})`;
+        });
+        grid.append(card);
+      });
+      if (res.frames && res.frames.length) {
+        selectedCoverFrameTime = res.frames[0].t;
+        uploadedCoverPhotoId = '';
+        if ($('coverSourceBadge')) $('coverSourceBadge').textContent = `✓ Melhor frame automático: ${res.frames[0].t}s (${res.frames[0].label})`;
+      }
+    }
+  } catch (err) {
+    flash(err.message || 'Erro ao sugerir frames.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+});
+
+$('coverPhotoBtn')?.addEventListener('click', () => $('coverPhotoInput')?.click());
+$('coverPhotoInput')?.addEventListener('change', async (e) => {
+  const f = (e.target.files || [])[0];
+  if (!f) return;
+  const fd = new FormData();
+  fd.append('photo', f, f.name);
+  try {
+    if ($('coverSourceBadge')) $('coverSourceBadge').textContent = '⏳ Enviando foto…';
+    const res = await safeJson(await fetch('/api/cover/upload_photo', { method: 'POST', body: fd }));
+    if (!res.ok) throw new Error(res.error || 'Erro ao enviar foto');
+    uploadedCoverPhotoId = res.photo_id;
+    selectedCoverFrameTime = null;
+    $('coverFramesGrid')?.querySelectorAll('.cover-frame-btn').forEach((b) => b.classList.remove('is-active'));
+    if ($('coverSourceBadge')) $('coverSourceBadge').textContent = `✓ Foto carregada: ${res.filename} (recorte + ajuste automático no rosto)`;
+  } catch (err) {
+    flash(err.message || 'Erro ao carregar foto.');
+  } finally {
+    e.target.value = '';
+  }
+});
+
+$('generateCoverBtn')?.addEventListener('click', async () => {
+  if (!uploadedCoverPhotoId && !currentJobId) {
+    flash('Envie uma foto ou um vídeo primeiro para gerar a capa.');
+    return;
+  }
+  const btn = $('generateCoverBtn');
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '🎨 Renderizando capa em 1080×1920…';
+  try {
+    const res = await safeJson(await fetch('/api/cover/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        job_id: currentJobId,
+        photo_id: uploadedCoverPhotoId,
+        frame_time: selectedCoverFrameTime,
+        template_id: selectedCoverTemplate,
+        line1: $('coverLine1')?.value || '',
+        line2: $('coverLine2')?.value || '',
+        line3: $('coverLine3')?.value || '',
+        handle_text: $('coverHandle')?.value || '',
+        accent_hex: $('coverAccent')?.value || '',
+        bg_darken: Number($('coverDarken')?.value || 42) / 100,
+      }),
+    }));
+    if (!res.ok) throw new Error(res.error || 'Falha ao gerar capa');
+    if ($('coverPreviewImg')) $('coverPreviewImg').src = res.cover_url + '?t=' + Date.now();
+    if ($('downloadCoverBtn')) {
+      $('downloadCoverBtn').href = res.download_url;
+      $('downloadCoverBtn').download = `capa-eu-edito-${selectedCoverTemplate}.jpg`;
+    }
+    if ($('coverResultBox')) $('coverResultBox').hidden = false;
+    flash('Capa Pro 1080×1920 gerada com sucesso!');
+  } catch (err) {
+    flash(err.message || 'Erro ao gerar capa.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+});
+
+syncAudioStudioUI();
+applyCoverIdeaForTemplate(selectedCoverTemplate, false);
 renderPresetsUI();
 syncVideoFilterClasses();
 syncOverlay(false);

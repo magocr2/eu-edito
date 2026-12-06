@@ -2892,6 +2892,12 @@ def render_video(
     card_items=None,
     compositions=None,
     backdrop_windows=None,
+    music_id="none",
+    music_volume=0.16,
+    auto_duck=True,
+    sfx_enabled=False,
+    sfx_volume=0.55,
+    captions_for_sfx=None,
 ):
     ffmpeg, _ = find_ffmpeg()
     ass_escaped = str(ass_path).replace("\\", "/").replace(":", "\\:")
@@ -3205,7 +3211,10 @@ def render_video(
     cf_expr = _CAMERA_FILTERS.get(cf_norm, "")
     bd_list = list(backdrop_windows or [])
     bridge_terms = [f"between(t,{max(0.0, tc - 0.068):.3f},{(tc + 0.068):.3f})" for ci, tc in enumerate(cut_seams[:14]) if (ci % 3 != 2)]
-    use_fc = bool(fc_parts or broll_inputs or card_inputs or comp_stages or color_grade or cf_expr or bd_list or bridge_terms)
+    from audio_studio import append_studio_audio_mix, collect_sfx_events, resolve_music_path
+    _has_music = bool(resolve_music_path(music_id))
+    _has_sfx = bool(sfx_enabled and collect_sfx_events(captions_for_sfx or [], total_keep_dur, sfx_enabled=True))
+    use_fc = bool(fc_parts or broll_inputs or card_inputs or comp_stages or color_grade or cf_expr or bd_list or bridge_terms or _has_music or _has_sfx)
     af_chain = "highpass=f=65,acompressor=threshold=-22dB:ratio=1.7:attack=12:release=140:makeup=1.2,alimiter=limit=0.95" if (studio_audio and has_src_audio) else ""
     base_scale_step = "" if pre_scaled_done else scale_base
 
@@ -3572,7 +3581,25 @@ def render_video(
             fc_parts.append(f"{a_chain}{af_chain}[aclean]")
             cur_a = "[aclean]"
         else:
-            cur_a = "0:a?" if a_chain == "[0:a]" else a_chain
+            cur_a = "[0:a]" if a_chain == "[0:a]" else a_chain
+
+        if _has_music or _has_sfx:
+            cur_a, next_in_idx, _ = append_studio_audio_mix(
+                fc_parts=fc_parts,
+                extra_inputs=extra_inputs,
+                next_in_idx=next_in_idx,
+                voice_label=cur_a,
+                has_src_audio=has_src_audio,
+                out_duration=total_keep_dur,
+                music_id=music_id,
+                music_volume=music_volume,
+                auto_duck=auto_duck,
+                sfx_enabled=sfx_enabled,
+                sfx_volume=sfx_volume,
+                captions=captions_for_sfx,
+            )
+        elif cur_a == "[0:a]":
+            cur_a = "0:a?"
 
         fc = ";".join(fc_parts)
         map_args = ["-filter_complex", fc, "-map", "[vout]"] + (["-map", cur_a] if cur_a else [])

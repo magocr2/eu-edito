@@ -133,6 +133,8 @@ def sw():
 
 @app.route("/assets/<path:filename>")
 def assets(filename):
+    if filename.startswith(("music/", "sfx/")):
+        return send_from_directory(str(BASE_DIR / "assets"), filename)
     return send_from_directory(str(WEB_DIR), filename)
 
 
@@ -148,12 +150,28 @@ def health():
 
 @app.route("/api/hardware")
 def api_hardware():
-    return jsonify(HW_PROFILE)
+    info = dict(HW_PROFILE)
+    info["ai_providers"] = {
+        "groq": bool((os.environ.get("GROQ_API_KEY") or "").strip()),
+        "gemini": bool((os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()),
+    }
+    return jsonify(info)
 
 
 @app.route("/api/library")
 def api_library():
-    return jsonify(get_public_library())
+    from audio_studio import get_audio_catalog
+    from cover_studio import COVER_TEMPLATES
+    lib = dict(get_public_library())
+    lib["audio"] = get_audio_catalog()
+    lib["cover_templates"] = COVER_TEMPLATES
+    return jsonify(lib)
+
+
+@app.route("/api/audio_catalog")
+def api_audio_catalog():
+    from audio_studio import get_audio_catalog
+    return jsonify(get_audio_catalog())
 
 
 @app.route("/api/upload", methods=["POST"])
@@ -543,6 +561,12 @@ def _run_render_pipeline(job_id, opts):
             card_items=card_items,
             compositions=resolved_compositions,
             backdrop_windows=backdrop_windows,
+            music_id=str(opts.get("music_id", "none")),
+            music_volume=float(opts.get("music_volume", 0.16) or 0.16),
+            auto_duck=bool(opts.get("auto_duck", True)),
+            sfx_enabled=bool(opts.get("sfx_enabled", False)),
+            sfx_volume=float(opts.get("sfx_volume", 0.55) or 0.55),
+            captions_for_sfx=captions,
         )
 
         edited_dur = round(sum(s["e"] - s["s"] for s in keep_ranges), 1)
@@ -623,6 +647,135 @@ def api_download_srt(job_id):
     if not p.exists():
         return jsonify({"error": "SRT não encontrado."}), 404
     return send_file(str(p), mimetype="application/x-subrip", as_attachment=True, download_name=f"eu-edito-{job_id}.srt")
+
+
+@app.route("/api/ai_director", methods=["POST"])
+def api_ai_director():
+    from ai_director import run_ai_director
+    data = request.get_json(silent=True) or {}
+    caps = data.get("captions") or []
+    job_id = data.get("job_id")
+    if not caps and job_id:
+        j = _get_job(job_id)
+        if j and isinstance(j.get("captions"), list):
+            caps = j["captions"]
+    if not caps:
+        return jsonify({"error": "Transcreva o vídeo primeiro para usar o Modo Diretor IA."}), 400
+    try:
+        res = run_ai_director(caps, preferred_provider=str(data.get("provider", "auto")))
+        return jsonify({"ok": True, **res})
+    except Exception as exc:
+        return jsonify({"error": f"Erro no Modo Diretor IA: {exc}"}), 500
+
+
+@app.route("/api/cover/suggest_frames", methods=["POST"])
+def api_cover_suggest_frames():
+    from cover_studio import suggest_best_cover_frames
+    data = request.get_json(silent=True) or {}
+    job_id = data.get("job_id")
+    j = _get_job(job_id) if job_id else None
+    if not j or not j.get("src_path") or not Path(j["src_path"]).exists():
+        return jsonify({"error": "Envie um vídeo primeiro para sugerir os melhores frames."}), 404
+    try:
+        frames = suggest_best_cover_frames(j["src_path"], count=int(data.get("count", 4) or 4))
+        return jsonify({"ok": True, "frames": frames})
+    except Exception as exc:
+        return jsonify({"error": f"Erro ao analisar frames: {exc}"}), 500
+
+
+@app.route("/api/cover/upload_photo", methods=["POST"])
+def api_cover_upload_photo():
+    f = request.files.get("photo")
+    if not f or not f.filename:
+        return jsonify({"error": "Nenhuma foto enviada."}), 400
+    ext = Path(f.filename).suffix.lower() or ".jpg"
+    if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+        ext = ".jpg"
+    photo_id = f"photo_{uuid.uuid4().hex[:10]}"
+    cdir = JOBS_DIR / "_covers"
+    cdir.mkdir(parents=True, exist_ok=True)
+    dst = cdir / f"{photo_id}{ext}"
+    f.save(str(dst))
+    return jsonify({"ok": True, "photo_id": photo_id, "filename": f.filename})
+
+
+@app.route("/api/cover/generate", methods=["POST"])
+def api_cover_generate():
+    from cover_studio import generate_cover_image
+    data = request.get_json(silent=True) or {}
+    job_id = data.get("job_id")
+    photo_id = (data.get("photo_id") or "").strip()
+    cdir = JOBS_DIR / "_covers"
+    cdir.mkdir(parents=True, exist_ok=True)
+
+    photo_path = None
+    if photo_id:
+        for ext in (".jpg", ".jpeg", ".png", ".webp"):
+            cand = cdir / f"{photo_id}{ext}"
+            if cand.exists():
+                photo_path = str(cand)
+                break
+
+    video_path = None
+    if not photo_path and job_id:
+        j = _get_job(job_id)
+        if j and j.get("src_path") and Path(j["src_path"]).exists():
+            video_path = j["src_path"]
+
+    if not photo_path and not video_path:
+        return jsonify({"error": "Envie uma foto ou um vídeo para gerar a capa."}), 400
+
+    cover_id = f"cover_{uuid.uuid4().hex[:10]}"
+    out_jpg = cdir / f"{cover_id}.jpg"
+    frame_time = data.get("frame_time")
+    if frame_time is not None and frame_time != "":
+        try:
+            frame_time = float(frame_time)
+        except Exception:
+            frame_time = None
+    else:
+        frame_time = None
+
+    try:
+        low_ram = float(HW_PROFILE.get("ram_gb") or 1.0) <= 1.2
+        info = generate_cover_image(
+            out_path=str(out_jpg),
+            template_id=str(data.get("template_id") or "model-3"),
+            line1=str(data.get("line1") or ""),
+            line2=str(data.get("line2") or ""),
+            line3=str(data.get("line3") or ""),
+            handle_text=str(data.get("handle_text") or ""),
+            accent_hex=str(data.get("accent_hex") or ""),
+            bg_darken=float(data.get("bg_darken", 0.42) or 0.42),
+            video_path=video_path,
+            frame_time=frame_time,
+            photo_path=photo_path,
+            low_ram=low_ram,
+        )
+        return jsonify({
+            "ok": True,
+            "cover_id": cover_id,
+            "cover_url": f"/api/cover/{cover_id}",
+            "download_url": f"/api/cover/{cover_id}?dl=1",
+            "width": info["width"],
+            "height": info["height"],
+            "template": info["template"],
+        })
+    except Exception as exc:
+        return jsonify({"error": f"Erro ao gerar capa: {exc}"}), 500
+
+
+@app.route("/api/cover/<cover_id>")
+def api_get_cover(cover_id):
+    safe_id = "".join(ch for ch in cover_id if ch.isalnum() or ch in ("_", "-"))
+    p = JOBS_DIR / "_covers" / f"{safe_id}.jpg"
+    if not p.exists():
+        return jsonify({"error": "Capa não encontrada."}), 404
+    as_att = request.args.get("dl") == "1"
+    mime = "application/octet-stream" if as_att else "image/jpeg"
+    resp = send_file(str(p), mimetype=mime, as_attachment=as_att, download_name=f"capa-eu-edito-{safe_id}.jpg")
+    resp.headers["Cache-Control"] = "private, max-age=3600"
+    return resp
 
 
 if __name__ == "__main__":
