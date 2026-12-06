@@ -213,7 +213,7 @@ def sw():
 
 @app.route("/assets/<path:filename>")
 def assets(filename):
-    if filename.startswith(("music/", "sfx/")):
+    if filename.startswith(("music/", "sfx/", "icons3d/")):
         return send_from_directory(str(BASE_DIR / "assets"), filename)
     return send_from_directory(str(WEB_DIR), filename)
 
@@ -245,9 +245,11 @@ def api_hardware():
 def api_library():
     from audio_studio import get_audio_catalog
     from cover_studio import COVER_TEMPLATES
+    from motion_studio import get_motion_catalog
     lib = dict(get_public_library())
     lib["audio"] = get_audio_catalog()
     lib["cover_templates"] = COVER_TEMPLATES
+    lib["motion"] = get_motion_catalog()
     return jsonify(lib)
 
 
@@ -622,6 +624,15 @@ def _run_render_pipeline(job_id, opts):
         # B-rolls & Cards already resolved above; skip duplicate motion resolution block
         _set_job(job_id, status="rendering", progress=78, message=f"Renderizando vídeo em alta qualidade ({out_w}x{out_h})…")
         backdrop_windows = collect_backdrop_timeline(captions, style_id=opts.get("style", "classic"))
+        # Derive speaker face center for Auto Punch-In camera motion
+        ft_list = j.get("face_timeline") or []
+        if ft_list:
+            avg_fcx = sum(float(f.get("cx", 0.5)) for f in ft_list) / len(ft_list)
+            avg_fcy = sum(float(f.get("cy", 0.34)) for f in ft_list) / len(ft_list)
+            face_center = (avg_fcx, avg_fcy)
+        else:
+            face_center = (0.5, 0.34)
+
         render_video(
             src_path,
             out_mp4,
@@ -645,6 +656,11 @@ def _run_render_pipeline(job_id, opts):
             sfx_enabled=bool(opts.get("sfx_enabled", False)),
             sfx_volume=float(opts.get("sfx_volume", 0.55) or 0.55),
             captions_for_sfx=captions,
+            punch_in_mode=str(opts.get("punch_in_mode", "off")),
+            focus_vignette=bool(opts.get("focus_vignette", False)),
+            motion_cards=opts.get("motion_cards") if isinstance(opts.get("motion_cards"), list) else [],
+            auto_brolls=opts.get("auto_brolls") if isinstance(opts.get("auto_brolls"), list) else [],
+            face_center=face_center,
         )
 
         edited_dur = round(sum(s["e"] - s["s"] for s in keep_ranges), 1)
@@ -798,14 +814,23 @@ def api_ai_director():
     data = request.get_json(silent=True) or {}
     caps = data.get("captions") or []
     job_id = data.get("job_id")
-    if not caps and job_id:
+    video_path = None
+    if job_id:
         j = _get_owned_job(job_id)
-        if j and isinstance(j.get("captions"), list):
-            caps = j["captions"]
+        if j:
+            if not caps and isinstance(j.get("captions"), list):
+                caps = j["captions"]
+            if j.get("src_path") and Path(j["src_path"]).exists():
+                video_path = j["src_path"]
     if not caps:
         return jsonify({"error": "Transcreva o vídeo primeiro para usar o Modo Diretor IA."}), 400
     try:
-        res = run_ai_director(caps, preferred_provider=str(data.get("provider", "auto")))
+        res = run_ai_director(
+            caps,
+            preferred_provider=str(data.get("provider", "auto")),
+            direction_profile=str(data.get("profile", "viral")),
+            video_path=video_path,
+        )
         return jsonify({"ok": True, **res})
     except Exception as exc:
         return jsonify({"error": safe_public_error(exc, "Erro no Modo Diretor IA.")}), 500

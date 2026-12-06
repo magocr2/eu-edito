@@ -2899,6 +2899,11 @@ def render_video(
     sfx_enabled=False,
     sfx_volume=0.55,
     captions_for_sfx=None,
+    punch_in_mode="off",
+    focus_vignette=False,
+    motion_cards=None,
+    auto_brolls=None,
+    face_center=None,
 ):
     ffmpeg, _ = find_ffmpeg()
     ass_escaped = str(ass_path).replace("\\", "/").replace(":", "\\:")
@@ -3213,9 +3218,66 @@ def render_video(
     bd_list = list(backdrop_windows or [])
     bridge_terms = [f"between(t,{max(0.0, tc - 0.068):.3f},{(tc + 0.068):.3f})" for ci, tc in enumerate(cut_seams[:14]) if (ci % 3 != 2)]
     from audio_studio import append_studio_audio_mix, collect_sfx_events, resolve_music_path
+    from motion_studio import compute_punch_in_windows, fetch_pexels_broll, render_motion_card_png
+
+    # Prepare dynamic motion layers (v42: Auto Punch-In, 3D Motion Cards, Pexels Auto B-Roll)
+    punch_wins = compute_punch_in_windows(cut_seams, total_keep_dur, mode=str(punch_in_mode or "off"), backdrop_windows=bd_list)
+    prepared_motion_cards = []
+    for mi, mc in enumerate(list(motion_cards or [])[:5]):
+        try:
+            ms = max(0.0, float(mc.get("start") or 0.0))
+            me = min(total_keep_dur, float(mc.get("end") or (ms + 2.6)))
+            if me - ms < 0.7 or ms >= total_keep_dur - 0.25:
+                continue
+            mc_png = Path(out_path).with_name(f"_mcard_{mi}.png")
+            cw, ch = render_motion_card_png(
+                str(mc_png),
+                kind=str(mc.get("kind") or "callout"),
+                title=str(mc.get("title") or ""),
+                subtitle=str(mc.get("subtitle") or ""),
+                icon_id=str(mc.get("icon") or "sparkles"),
+                accent_hex=str(mc.get("accent") or "#FACC15"),
+                video_width=w_even,
+            )
+            temp_artifacts.append(str(mc_png))
+            m_idx = next_in_idx
+            next_in_idx += 1
+            extra_inputs += ["-loop", "1", "-t", f"{(me - ms):.3f}", "-i", str(mc_png)]
+            prepared_motion_cards.append({
+                **mc,
+                "in_idx": m_idx, "start": ms, "end": me, "w": cw, "h": ch,
+            })
+        except Exception as e:
+            print("Motion card skipped:", e)
+
+    prepared_auto_brolls = []
+    for abi, ab in enumerate(list(auto_brolls or [])[:2]):
+        try:
+            bs = max(0.0, float(ab.get("start") or 0.0))
+            be = min(total_keep_dur, float(ab.get("end") or (bs + 2.8)))
+            if be - bs < 0.9 or bs >= total_keep_dur - 0.3:
+                continue
+            ab_mp4 = Path(out_path).with_name(f"_abroll_{abi}.mp4")
+            got = fetch_pexels_broll(str(ab.get("query") or ""), str(ab_mp4))
+            if got and Path(got).exists():
+                temp_artifacts.append(str(ab_mp4))
+                ab_idx = next_in_idx
+                next_in_idx += 1
+                extra_inputs += ["-stream_loop", "-1", "-i", str(ab_mp4)]
+                prepared_auto_brolls.append({"in_idx": ab_idx, "start": bs, "end": be, "dur": be - bs})
+        except Exception as e:
+            print("Auto B-roll skipped:", e)
+
     _has_music = bool(resolve_music_path(music_id))
-    _has_sfx = bool(sfx_enabled and collect_sfx_events(captions_for_sfx or [], total_keep_dur, sfx_enabled=True))
-    use_fc = bool(fc_parts or broll_inputs or card_inputs or comp_stages or color_grade or cf_expr or bd_list or bridge_terms or _has_music or _has_sfx)
+    _has_sfx = bool(sfx_enabled and collect_sfx_events(
+        captions_for_sfx or [], total_keep_dur, sfx_enabled=True,
+        motion_cards=prepared_motion_cards, auto_brolls=prepared_auto_brolls,
+    ))
+    use_fc = bool(
+        fc_parts or broll_inputs or card_inputs or comp_stages or color_grade or cf_expr
+        or bd_list or bridge_terms or _has_music or _has_sfx
+        or punch_wins or focus_vignette or prepared_motion_cards or prepared_auto_brolls
+    )
     af_chain = "highpass=f=65,acompressor=threshold=-22dB:ratio=1.7:attack=12:release=140:makeup=1.2,alimiter=limit=0.95" if (studio_audio and has_src_audio) else ""
     base_scale_step = "" if pre_scaled_done else scale_base
 
@@ -3574,6 +3636,63 @@ def render_video(
                     cur_w = f"[vbd_out{bi_g}_{k}]"
                 cur_v = cur_w
 
+        # v42: Auto Punch-In camera motion (fast face-centered cut zoom, zero zoompan lag!)
+        if punch_wins:
+            z_fac = 1.09 if str(punch_in_mode).lower() == "viral" else 1.065
+            zw = int(round(w_even * z_fac))
+            zh = int(round(h_even * z_fac))
+            zw -= zw % 2
+            zh -= zh % 2
+            fcx = max(0.25, min(0.75, float((face_center or (0.5, 0.34))[0])))
+            fcy = max(0.18, min(0.55, float((face_center or (0.5, 0.34))[1])))
+            cx_crop = max(0, min(zw - w_even, int(round(zw * fcx - w_even * 0.5))))
+            cy_crop = max(0, min(zh - h_even, int(round(zh * fcy - h_even * 0.34))))
+            en_expr = "+".join(f"between(t,{ws:.3f},{we:.3f})" for ws, we in punch_wins)
+            fc_parts.append(
+                f"{cur_v}split=2[vpi_base][vpi_src];"
+                f"[vpi_src]scale={zw}:{zh}:flags=bilinear,crop={w_even}:{h_even}:{cx_crop}:{cy_crop}[vpi_zoom];"
+                f"[vpi_base][vpi_zoom]overlay=0:0:enable='{en_expr}'[vpi_out]"
+            )
+            cur_v = "[vpi_out]"
+
+        # v42: Subtle cinema Focus Vignette framing around speaker
+        if focus_vignette:
+            fc_parts.append(f"{cur_v}vignette=angle=PI/4.6:eval=init[vvig]")
+            cur_v = "[vvig]"
+
+        # v42: Auto B-Roll clips from Pexels (clean fullscreen with slight dark veil so captions pop on top!)
+        for abi, ab in enumerate(prepared_auto_brolls):
+            bs, be, bdur = ab["start"], ab["end"], ab["dur"]
+            r_ab = min(0.28, bdur * 0.25)
+            fc_parts.append(
+                f"[{ab['in_idx']}:v]trim=0:{bdur:.3f},setpts=PTS-STARTPTS+{bs:.3f}/TB,"
+                f"scale={w_even}:{h_even}:force_original_aspect_ratio=increase:flags=bilinear,"
+                f"crop={w_even}:{h_even},eq=brightness=-0.10:contrast=1.06,format=rgba,"
+                f"fade=t=in:st={bs:.3f}:d={r_ab:.3f}:alpha=1,"
+                f"fade=t=out:st={max(bs, be - r_ab):.3f}:d={r_ab:.3f}:alpha=1[vab_{abi}]"
+            )
+            fc_parts.append(f"{cur_v}[vab_{abi}]overlay=0:0:eof_action=pass:enable='between(t,{bs:.3f},{be:.3f})'[vab_o{abi}]")
+            cur_v = f"[vab_o{abi}]"
+
+        # v42: 3D Glassmorphism Motion Cards (stat / callout / cta) anchored cleanly in upper safe zone
+        for mi, mc in enumerate(prepared_motion_cards):
+            ms, me = mc["start"], mc["end"]
+            mdur = max(0.5, me - ms)
+            rf = min(0.22, mdur * 0.22)
+            ox = max(0, (w_even - mc["w"]) // 2)
+            oy_base = int(round(h_even * (0.115 if mc.get("kind") != "cta" else 0.130)))
+            slide_px = max(14, int(round(26 * (h_even / 1920.0))))
+            oy_expr = f"{oy_base}+{slide_px}*(1-min(1,max(0,(t-{ms:.3f})/{rf:.3f})))"
+            fc_parts.append(
+                f"[{mc['in_idx']}:v]format=rgba,setpts=PTS-STARTPTS+{ms:.3f}/TB,"
+                f"fade=t=in:st={ms:.3f}:d={rf:.3f}:alpha=1,"
+                f"fade=t=out:st={max(ms, me - rf):.3f}:d={rf:.3f}:alpha=1[vmc_{mi}]"
+            )
+            fc_parts.append(
+                f"{cur_v}[vmc_{mi}]overlay=x={ox}:y='{oy_expr}':eof_action=pass:enable='between(t,{ms:.3f},{me:.3f})'[vmc_o{mi}]"
+            )
+            cur_v = f"[vmc_o{mi}]"
+
         fc_parts.append(f"{cur_v}subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'[vout]")
 
         if not has_src_audio:
@@ -3598,6 +3717,8 @@ def render_video(
                 sfx_enabled=sfx_enabled,
                 sfx_volume=sfx_volume,
                 captions=captions_for_sfx,
+                motion_cards=prepared_motion_cards,
+                auto_brolls=prepared_auto_brolls,
             )
         elif cur_a == "[0:a]":
             cur_a = "0:a?"

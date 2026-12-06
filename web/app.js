@@ -47,6 +47,9 @@ let flowStage = 'transcribe';
 let maxExportRes = '4k';
 let currentStep = 1;
 let videoUnlocked = false;
+let selectedAiProfile = 'viral';
+let currentMotionCards = [];
+let currentAutoBrolls = [];
 
 const _WRAP_FX_SET = new Set(['circle', 'circle-open', 'circle-ring', 'hand-circle', 'box-draw', 'brackets', 'cam-frame', 'glow-neon']);
 const _LINE_FX_SET = new Set(['underline', 'underline-double', 'underline-wave', 'underline-glow', 'top-bar-line', 'hand-underline', 'pill', 'bar', 'hand-mark', 'strike-diag', 'arrow-curved', 'arrow-straight', 'arrow-angled', 'arrow']);
@@ -346,6 +349,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   }
   const isLivePlaying = ($('previewVideo') && !$('previewVideo').paused);
   syncBackdropOverlayPhase(activeCap, curPlayT, animate && !isLivePlaying);
+  if (typeof syncMotionCardPreview === 'function') syncMotionCardPreview(activeCap, curPlayT);
   const sc = Number($('capScale')?.value || 100);
   const wSp = Number($('wordSpacing')?.value || 1.0);
   const lSp = Number($('lineSpacing')?.value || 1.0);
@@ -926,6 +930,10 @@ async function handleVideoFilesSelected(fileList, append = false) {
   }
 
   videoUnlocked = true; currentJobId = ''; clearSessionJob(); resumedFromServer = false; cachedVideoBlob = null; currentCaptions = []; currentTakeRanges = []; currentKeepRanges = [];
+  currentMotionCards = []; currentAutoBrolls = [];
+  if (typeof renderMotionCardsList === 'function') renderMotionCardsList();
+  if ($('pvMotionCard')) $('pvMotionCard').hidden = true;
+  if ($('aiDirectorResultBox')) $('aiDirectorResultBox').hidden = true;
   flowStage = 'transcribe'; activePreviewCaptionIdx = -1; fxPickedTarget = null;
   clearMediaPreview();
   $('reviewCard').hidden = true;
@@ -1422,6 +1430,10 @@ function buildRenderPayload() {
     auto_duck: $('autoDuckToggle') ? !!$('autoDuckToggle').checked : true,
     sfx_enabled: $('sfxEnabledToggle') ? !!$('sfxEnabledToggle').checked : false,
     sfx_volume: Number($('sfxVolRange')?.value || 55) / 100,
+    punch_in_mode: $('punchInSelect')?.value || 'off',
+    focus_vignette: !!$('focusVignetteToggle')?.checked,
+    motion_cards: currentMotionCards,
+    auto_brolls: currentAutoBrolls,
     compositions: [],
     brolls: [],
     cards: [],
@@ -1446,6 +1458,7 @@ async function pollRenderCompletion() {
       $('previewVideo').muted = false; $('previewVideo').hidden = false;
       $('emptyStage').hidden = true; $('liveOverlay').hidden = true;
       if ($('pvFullscreenBg')) { clearBackdropClasses($('pvFullscreenBg')); $('pvFullscreenBg').hidden = true; }
+      if ($('pvMotionCard')) $('pvMotionCard').hidden = true;
       clearBackdropClasses($('liveOverlay'));
       clearVideoVfxClasses();
       $('downloadMp4').href = st.video_url + '?dl=1'; $('downloadMp4').download = `eu-edito-${currentJobId || 'pronto'}.mp4`;
@@ -2005,7 +2018,9 @@ $('clearAllFxBtn')?.addEventListener('click', () => {
 function updateProjectSummary() {
   const el = $('projectSummaryText'); if (!el) return;
   const fxCount = currentCaptions.reduce((acc, c) => acc + (c.effects?.length || (c.graphic_fx && c.graphic_fx !== 'none' ? 1 : 0)), 0);
-  el.innerHTML = `🎬 Vídeos: <b>${selectedFiles.length || (selectedFile ? 1 : 0) || (resumedFromServer ? 1 : 0)}</b> · 📝 Blocos de legenda: <b>${currentCaptions.length || 'Automático'}</b> · ✨ Efeitos aplicados: <b>${fxCount}</b>`;
+  const mcCount = currentMotionCards.length;
+  const punchLbl = $('punchInSelect')?.value === 'viral' ? 'Viral' : ($('punchInSelect')?.value === 'subtle' ? 'Sutil' : 'Off');
+  el.innerHTML = `🎬 Vídeos: <b>${selectedFiles.length || (selectedFile ? 1 : 0) || (resumedFromServer ? 1 : 0)}</b> · 📝 Blocos: <b>${currentCaptions.length || 'Auto'}</b> · ✨ Efeitos: <b>${fxCount}</b> · 🧊 Cards 3D: <b>${mcCount}</b> · 🎥 Punch-In: <b>${punchLbl}</b>`;
 }
 
 async function executeRenderFromCurrentState() {
@@ -2222,6 +2237,8 @@ function collectCurrentPreset(name) {
     auto_duck: $('autoDuckToggle') ? !!$('autoDuckToggle').checked : true,
     sfx_enabled: $('sfxEnabledToggle') ? !!$('sfxEnabledToggle').checked : true,
     sfx_volume: Number($('sfxVolRange')?.value || 55),
+    punch_in_mode: $('punchInSelect')?.value || 'subtle',
+    focus_vignette: !!$('focusVignetteToggle')?.checked,
     resolution: selectedResolution || '1080p',
   };
 }
@@ -2252,6 +2269,8 @@ function applyPresetObj(p) {
   if ($('autoDuckToggle') && p.auto_duck != null) $('autoDuckToggle').checked = !!p.auto_duck;
   if ($('sfxEnabledToggle') && p.sfx_enabled != null) $('sfxEnabledToggle').checked = !!p.sfx_enabled;
   if ($('sfxVolRange') && p.sfx_volume != null) $('sfxVolRange').value = String(p.sfx_volume);
+  if ($('punchInSelect') && p.punch_in_mode != null) $('punchInSelect').value = p.punch_in_mode || 'off';
+  if ($('focusVignetteToggle') && p.focus_vignette != null) $('focusVignetteToggle').checked = !!p.focus_vignette;
   if (typeof syncAudioStudioUI === 'function') syncAudioStudioUI();
   if ($('animInSelect')) $('animInSelect').value = p.anim_in || '';
   if ($('animOutSelect')) $('animOutSelect').value = p.anim_out || 'fade-out';
@@ -2577,20 +2596,159 @@ $('musicPreviewBtn')?.addEventListener('click', () => {
   audio.play().catch(() => { stopMusicPreview(); flash('Não foi possível reproduzir a prévia agora.'); });
 });
 
-/* --- Modo Diretor IA --- */
+/* --- Modo Diretor IA v2 + Cards 3D & Câmera Dinâmica --- */
 let aiCoverIdeasMap = {};
+
+function _safeIconSlug(icon) {
+  const s = String(icon || 'sparkles').toLowerCase().replace(/[^a-z0-9_]/g, '');
+  return s || 'sparkles';
+}
+
+function renderMotionCardsList() {
+  const box = $('motionCardsBox');
+  const list = $('motionCardsList');
+  const cnt = $('motionCardsCount');
+  if (!box || !list) return;
+  if (cnt) cnt.textContent = String(currentMotionCards.length);
+  list.replaceChildren();
+  if (!currentMotionCards.length) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const kindLabel = { stat: 'Dado 3D', callout: 'Card 3D', cta: 'CTA Final' };
+  currentMotionCards.forEach((mc, idx) => {
+    const row = document.createElement('div');
+    row.className = 'media-queue-item';
+    row.style.cursor = 'pointer';
+
+    const img = document.createElement('img');
+    img.className = 'mc-list-icon';
+    img.src = `/assets/icons3d/${_safeIconSlug(mc.icon)}.png`;
+    img.alt = '';
+
+    const meta = document.createElement('div');
+    meta.style.flex = '1';
+    meta.style.minWidth = '0';
+
+    const title = document.createElement('strong');
+    title.style.display = 'block';
+    title.style.fontSize = '12.5px';
+    title.textContent = `${mc.title || ''}`;
+
+    const sub = document.createElement('small');
+    sub.style.opacity = '0.78';
+    sub.style.fontSize = '11px';
+    const kLbl = kindLabel[mc.kind] || 'Card 3D';
+    const t0 = Number(mc.start || 0).toFixed(1);
+    const t1 = Number(mc.end || 0).toFixed(1);
+    sub.textContent = `${kLbl} · ${t0}s–${t1}s${mc.subtitle ? ' · ' + mc.subtitle : ''}`;
+
+    meta.append(title, sub);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'fx-del-btn';
+    delBtn.textContent = '✕';
+    delBtn.title = 'Remover card 3D';
+    delBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      currentMotionCards.splice(idx, 1);
+      renderMotionCardsList();
+      syncOverlay(false);
+      updateProjectSummary();
+      markDirtyAfterRender();
+    });
+
+    row.addEventListener('click', () => {
+      const capIdx = Number(mc.cap_idx);
+      if (Number.isInteger(capIdx) && capIdx >= 0 && capIdx < currentCaptions.length) {
+        focusCaptionCard(capIdx, false);
+      }
+    });
+
+    row.append(img, meta, delBtn);
+    list.append(row);
+  });
+}
+
+function syncMotionCardPreview(activeCap, curPlayT) {
+  const el = $('pvMotionCard');
+  if (!el) return;
+  const isFinalDone = $('resultBox') && !$('resultBox').hidden;
+  if (isFinalDone || !currentMotionCards.length || currentStep === 1) {
+    el.hidden = true;
+    return;
+  }
+  const vid = $('previewVideo');
+  const isPlaying = vid && !vid.paused;
+  let mc = null;
+  if (isPlaying && typeof curPlayT === 'number' && !Number.isNaN(curPlayT)) {
+    mc = currentMotionCards.find((m) => curPlayT >= Number(m.start || 0) && curPlayT <= Number(m.end || 0)) || null;
+  } else if (activePreviewCaptionIdx >= 0) {
+    mc = currentMotionCards.find((m) => Number(m.cap_idx) === activePreviewCaptionIdx) || null;
+    if (!mc && activeCap) {
+      const midT = (Number(activeCap.s || 0) + Number(activeCap.e || 0)) / 2;
+      mc = currentMotionCards.find((m) => midT >= Number(m.start || 0) && midT <= Number(m.end || 0)) || null;
+    }
+  }
+  if (!mc) {
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+  el.style.setProperty('--mc-acc', mc.accent || '#FACC15');
+  const key = `${mc.kind}|${mc.icon}|${mc.title}|${mc.subtitle}`;
+  if (el.dataset.mcKey !== key) {
+    el.dataset.mcKey = key;
+    el.replaceChildren();
+    const img = document.createElement('img');
+    img.src = `/assets/icons3d/${_safeIconSlug(mc.icon)}.png`;
+    img.alt = '';
+    const txtWrap = document.createElement('div');
+    txtWrap.className = 'pmc-txt';
+    const st = document.createElement('strong');
+    st.textContent = mc.title || '';
+    txtWrap.append(st);
+    if (mc.subtitle) {
+      const sm = document.createElement('small');
+      sm.textContent = mc.subtitle;
+      txtWrap.append(sm);
+    }
+    el.append(img, txtWrap);
+  }
+}
+
+$('aiProfileGrid')?.querySelectorAll('.ai-prof-pill').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    $('aiProfileGrid').querySelectorAll('.ai-prof-pill').forEach((b) => b.classList.toggle('is-active', b === btn));
+    selectedAiProfile = btn.dataset.prof || 'viral';
+  });
+});
+
+$('clearMotionCardsBtn')?.addEventListener('click', () => {
+  currentMotionCards = [];
+  renderMotionCardsList();
+  if ($('pvMotionCard')) $('pvMotionCard').hidden = true;
+  updateProjectSummary();
+  markDirtyAfterRender();
+  flash('Cards 3D removidos!');
+});
+
+$('punchInSelect')?.addEventListener('change', () => { updateProjectSummary(); markDirtyAfterRender(); });
+$('focusVignetteToggle')?.addEventListener('change', () => { markDirtyAfterRender(); });
 
 $('aiDirectorBtn')?.addEventListener('click', async () => {
   if (!currentCaptions.length) { flash('Transcreva o vídeo na Etapa 2 primeiro.'); return; }
   const btn = $('aiDirectorBtn');
   const origTxt = btn.textContent;
   btn.disabled = true;
-  btn.textContent = '🤖 Analisando roteiro…';
+  btn.textContent = '🤖 Dirigindo vídeo…';
   try {
     const res = await safeJson(await fetch('/api/ai_director', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ job_id: currentJobId, captions: currentCaptions }),
+      body: JSON.stringify({ job_id: currentJobId, captions: currentCaptions, profile: selectedAiProfile }),
     }));
     if (!res.ok) throw new Error(res.error || 'Falha no Modo Diretor IA');
 
@@ -2636,6 +2794,18 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
       });
     });
 
+    // 2.5) Cards 3D, B-Roll automático, Auto Punch-In, Vinheta e Filtro de Luz
+    currentMotionCards = Array.isArray(res.motion_cards) ? res.motion_cards : [];
+    currentAutoBrolls = Array.isArray(res.auto_brolls) ? res.auto_brolls : [];
+    renderMotionCardsList();
+    if ($('punchInSelect') && res.punch_in_mode) $('punchInSelect').value = res.punch_in_mode;
+    if ($('focusVignetteToggle') && typeof res.focus_vignette === 'boolean') $('focusVignetteToggle').checked = res.focus_vignette;
+    if (res.recommended_filter && res.recommended_filter !== 'none') {
+      selectedColorFilter = res.recommended_filter;
+      $('filterGrid')?.querySelectorAll('.filter-chip').forEach((ch) => ch.classList.toggle('is-active', ch.dataset.filter === selectedColorFilter));
+      syncVideoFilterClasses();
+    }
+
     // 3) Configurar som de estúdio recomendado (trilha CC0 + SFX)
     if (res.music_id && $('musicSelect')) $('musicSelect').value = res.music_id;
     if ($('sfxEnabledToggle')) $('sfxEnabledToggle').checked = res.sfx_enabled !== false;
@@ -2657,7 +2827,7 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
     // 6) Exibir resumo na Etapa 4
     if ($('aiDirectorResultBox')) {
       $('aiDirectorResultBox').hidden = false;
-      const provBadge = res.provider === 'groq' ? '⚡ Groq Llama 3.3' : (res.provider === 'gemini' ? '✨ Gemini 2.5 Flash' : '🎬 Diretor Inteligente');
+      const provBadge = res.provider === 'groq' ? '⚡ Groq Llama 3.3' : (res.provider === 'gemini' ? '✨ Gemini 2.5 Flash Vision' : '🎬 Diretor Inteligente v2');
       if ($('aiDirectorSummary')) $('aiDirectorSummary').textContent = `${provBadge} · ${res.summary || 'Direção aplicada!'}`;
       const pWrap = $('aiDirectorPicks');
       if (pWrap) {
@@ -2668,6 +2838,12 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
           pill.textContent = `Fala ${sp.cap_idx + 1}: ${FX_LABELS[sp.fx] || sp.fx}${sp.reason ? ' — ' + sp.reason : ''}`;
           pWrap.append(pill);
         });
+        currentMotionCards.forEach((mc) => {
+          const pill = document.createElement('span');
+          pill.className = 'ai-pick-pill';
+          pill.textContent = `🧊 ${mc.title} (${Number(mc.start || 0).toFixed(1)}s)`;
+          pWrap.append(pill);
+        });
       }
     }
 
@@ -2675,9 +2851,10 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
     renderCaptionEditor(currentCaptions);
     syncSelectionUI();
     renderSyncTimeline();
+    updateProjectSummary();
     syncOverlay(true);
     markDirtyAfterRender();
-    flash(`Modo Diretor aplicou ${picks.length} cena(s) + som + capa e legenda prontas!`);
+    flash(`Diretor IA v2 aplicou ${picks.length} cena(s), ${currentMotionCards.length} card(s) 3D, câmera e som!`);
   } catch (err) {
     flash(err.message || 'Erro ao executar o Modo Diretor IA.');
   } finally {
@@ -2877,6 +3054,11 @@ async function purgeAllMyServerData() {
     currentCaptions = [];
     currentTakeRanges = [];
     currentKeepRanges = [];
+    currentMotionCards = [];
+    currentAutoBrolls = [];
+    renderMotionCardsList();
+    if ($('pvMotionCard')) $('pvMotionCard').hidden = true;
+    if ($('aiDirectorResultBox')) $('aiDirectorResultBox').hidden = true;
     videoUnlocked = false;
     resumedFromServer = false;
     flowStage = 'transcribe';

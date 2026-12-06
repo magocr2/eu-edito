@@ -2,3 +2,4 @@ EU EDITO — Curated Open-Source & CC0 Assets
 - SFX (assets/sfx/): wyzowl/sfx-kit (CC0 1.0 Public Domain) & devhims/better-sfx (Commercial-free)
 - Music (assets/music/): btahir/open-lofi v1.0.0 (CC0 1.0 Universal Public Domain)
 - Face Landmarker (assets/models/face_landmarker.task): Google MediaPipe (Apache 2.0)
+- 3D Icons (assets/icons3d/): Microsoft Fluent UI Emoji (MIT License, copyright Microsoft Corporation)

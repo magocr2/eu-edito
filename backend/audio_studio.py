@@ -119,19 +119,35 @@ def get_audio_catalog():
     return {"music": tracks, "sfx": sfx}
 
 
-def collect_sfx_events(captions, out_duration: float, sfx_enabled: bool = True, max_cues: int = 18):
+def collect_sfx_events(captions, out_duration: float, sfx_enabled: bool = True, max_cues: int = 20, motion_cards=None, auto_brolls=None):
     """
     Build time-ordered list of studio SFX cues synced to scene backdrop entries,
-    contrast-flash flips, and graphic word FX.
+    contrast-flash flips, graphic word FX, 3D motion cards, CTA cards, and auto B-rolls.
     Returns list of dicts: {"t": float, "sfx_id": str, "path": Path, "gain": float}.
     """
-    if not sfx_enabled or not captions:
+    if not sfx_enabled:
         return []
 
     raw_cues = []
     active_scene_until_idx = -1
 
-    for idx, cap in enumerate(captions):
+    for mc in (motion_cards or []):
+        t_mc = max(0.0, float(mc.get("start") or 0.0))
+        if t_mc < max(0.2, out_duration - 0.15):
+            k_mc = str(mc.get("kind") or "callout").lower()
+            if k_mc == "cta":
+                raw_cues.append({"t": t_mc, "sfx_id": "success_chime", "gain": 0.42, "priority": 2})
+            elif k_mc == "stat":
+                raw_cues.append({"t": t_mc, "sfx_id": "pop_clean", "gain": 0.38, "priority": 2})
+            else:
+                raw_cues.append({"t": t_mc, "sfx_id": "whoosh_soft", "gain": 0.36, "priority": 2})
+
+    for ab in (auto_brolls or []):
+        t_ab = max(0.0, float(ab.get("start") or 0.0))
+        if t_ab < max(0.2, out_duration - 0.15):
+            raw_cues.append({"t": t_ab, "sfx_id": "whoosh_fast", "gain": 0.44, "priority": 2})
+
+    for idx, cap in enumerate(captions or []):
         if cap.get("cut"):
             continue
         cap_s = max(0.0, float(cap.get("s", 0.0)))
@@ -217,6 +233,8 @@ def append_studio_audio_mix(
     sfx_enabled: bool = False,
     sfx_volume: float = 0.55,
     captions=None,
+    motion_cards=None,
+    auto_brolls=None,
 ):
     """
     Append background music (with voice-driven sidechain auto-ducking) and
@@ -225,7 +243,10 @@ def append_studio_audio_mix(
     Returns (new_audio_label_or_None, updated_next_in_idx, added_anything_bool).
     """
     music_path = resolve_music_path(music_id)
-    sfx_cues = collect_sfx_events(captions or [], out_duration, sfx_enabled=bool(sfx_enabled))
+    sfx_cues = collect_sfx_events(
+        captions or [], out_duration, sfx_enabled=bool(sfx_enabled),
+        motion_cards=motion_cards, auto_brolls=auto_brolls,
+    )
     if not music_path and not sfx_cues:
         return voice_label, next_in_idx, False
 

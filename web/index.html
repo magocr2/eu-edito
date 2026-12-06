@@ -60,6 +60,7 @@
           <video id="previewVideo" playsinline webkit-playsinline preload="auto" controls hidden></video>
           <div id="emptyStage" class="empty-stage"><span>Prévia do vídeo</span></div>
           <div id="pvFullscreenBg" class="pv-fullscreen-bg" hidden></div>
+          <div id="pvMotionCard" class="pv-motion-card" hidden></div>
 
           <div id="safeZones" class="safe-zones" data-platform="reels" hidden>
             <div class="sz-top">Área topo</div>
@@ -543,15 +544,28 @@
           <div class="ai-director-banner">
             <div class="ai-dir-head">
               <div>
-                <strong>🎬 Modo Diretor IA</strong>
-                <small>Escolhe os melhores momentos de clímax, ativa SFX + trilha e cria capa e texto do post.</small>
+                <strong>🎬 Modo Diretor IA v2</strong>
+                <small>Orquestra cenas, cards 3D flutuantes, zoom de câmera, CTA final, SFX, trilha e capa.</small>
               </div>
               <button type="button" id="aiDirectorBtn" class="primary-btn ai-dir-btn">✨ Dirigir com IA</button>
+            </div>
+            <div class="ai-profile-grid" id="aiProfileGrid">
+              <button type="button" class="ai-prof-pill is-active" data-prof="viral">🔥 Viral / Retenção</button>
+              <button type="button" class="ai-prof-pill" data-prof="editorial">💼 Autoridade</button>
+              <button type="button" class="ai-prof-pill" data-prof="storytelling">🎙️ Storytelling</button>
             </div>
             <div id="aiDirectorResultBox" class="ai-dir-result" hidden>
               <div id="aiDirectorSummary" class="ai-dir-summary"></div>
               <div id="aiDirectorPicks" class="ai-dir-picks"></div>
             </div>
+          </div>
+
+          <div id="motionCardsBox" class="guide-box" style="margin-bottom:10px" hidden>
+            <div class="guide-label-row">
+              <strong>🧊 Cards 3D &amp; CTA Animados (<span id="motionCardsCount">0</span>)</strong>
+              <button type="button" id="clearMotionCardsBtn" class="fx-del-btn">Limpar cards</button>
+            </div>
+            <div id="motionCardsList" class="media-queue"></div>
           </div>
 
           <div class="guide-box">
@@ -829,6 +843,29 @@
           <div><strong>✨ Nitidez 4K + Bokeh</strong><small>Deixa a imagem mais viva e profissional</small></div>
           <span class="switch"><input type="checkbox" id="colorGradeToggle"><span class="slider"></span></span>
         </label>
+
+        <div class="studio-panel" id="dynamicCamPanel">
+          <div class="filter-head">
+            <span class="guide-title">🎥 Dinamismo de Câmera</span>
+            <small>Zoom inteligente no rosto nos cortes + foco cinematográfico</small>
+          </div>
+          <div class="row-2" style="margin-top:6px;align-items:center">
+            <label class="field">
+              <span>Auto Punch-In (zoom nos cortes)</span>
+              <select id="punchInSelect">
+                <option value="off">Desligado</option>
+                <option value="subtle" selected>Sutil (Autoridade · 106%)</option>
+                <option value="viral">Dinâmico (Viral · 109%)</option>
+              </select>
+            </label>
+            <label class="field">
+              <div style="display:flex;align-items:center;gap:8px;margin-top:16px">
+                <input type="checkbox" id="focusVignetteToggle">
+                <span>Vinheta de foco</span>
+              </div>
+            </label>
+          </div>
+        </div>
 
         <div class="filter-panel" id="filterPanel">
           <div class="filter-head">
