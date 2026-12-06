@@ -6,7 +6,7 @@ AI Creative Director Engine v2 (v42) for EU EDITO:
   * Auto Punch-In camera motion + Focus Vignette + recommended Camera Filter (analyzed from actual video frames!)
   * 3D Glassmorphism Motion Cards (stat numbers, callouts, closing CTA — NO 3s opening hook banner!)
   * Contextual Pexels B-Roll queries (active whenever PEXELS_API_KEY is configured)
-  * Music mood + Auto-SFX + 3 Cover Pro ideas + Ready-to-copy Reels caption & hashtags
+  * Music mood + Auto-SFX + 3 Cover Pro ideas
 - Providers: Groq (Llama 3.3 70B) -> Gemini 2.5 Flash (Multimodal Vision + Text!) -> 100% Free Local Semantic+Visual Engine
 """
 import json
@@ -92,12 +92,6 @@ class CoverConcept(BaseModel):
     accent: str = Field(default="#FACC15")
 
 
-class PostCopyPack(BaseModel):
-    hook_title: str = Field(description="Catchy short Reels/TikTok title")
-    description: str = Field(description="Engaging 2-4 line PT-BR post description with CTA")
-    hashtags: List[str] = Field(default_factory=list, description="5 to 7 relevant PT-BR hashtags starting with #")
-
-
 class DirectorResult(BaseModel):
     provider: str = "local"
     direction_profile: str = "viral"
@@ -112,7 +106,6 @@ class DirectorResult(BaseModel):
     auto_brolls: List[AutoBrollPick] = Field(default_factory=list)
     highlight_fixes: List[HighlightRefinement] = Field(default_factory=list)
     cover_ideas: List[CoverConcept] = Field(default_factory=list)
-    post_copy: PostCopyPack = Field(default_factory=lambda: PostCopyPack(hook_title="", description="", hashtags=[]))
 
 
 def _analyze_video_lighting(video_path: str | None) -> tuple[str, list[bytes]]:
@@ -193,12 +186,7 @@ Responda EXCLUSIVAMENTE em JSON válido com esta estrutura:
     {"template_id": "model-1", "line1": "2 PALAVRAS", "line2": "subtítulo curto?", "line3": "", "accent": "#2563EB"},
     {"template_id": "model-2", "line1": "como criar um", "line2": "vídeo viral", "line3": "em poucos minutos:", "accent": "#06B6D4"},
     {"template_id": "model-3", "line1": "DICAS PRÁTICAS", "line2": "MELHORE SEUS", "line3": "VÍDEOS", "accent": "#FACC15"}
-  ],
-  "post_copy": {
-    "hook_title": "Título curto e magnético",
-    "description": "Legenda envolvente em PT-BR (2-4 linhas) com CTA.",
-    "hashtags": ["#reels", "#conteudo", "#edicaodevideo", "#criadores", "#dicas"]
-  }
+  ]
 }
 
 Ícones 3D permitidos em motion_cards[].icon: fire, rocket, money_wings, chart_up, brain, bulb, warning, check, cross, clock, stopwatch, trophy, crown, gem, sparkles, zap, star, camera, clapper, phone, laptop, mic, megaphone, bookmark, bell, speech, heart, thumbs_up, muscle, lock, shield, calendar, eyes, hundred.
@@ -306,7 +294,7 @@ def _sanitize_result(raw: DirectorResult, captions, profile: str, default_filter
             clean_fixes.append(hf)
     raw.highlight_fixes = clean_fixes
 
-    # 5. Ensure all 3 cover templates & post copy exist
+    # 5. Ensure all 3 cover templates exist
     fallback = _heuristic_director(captions, profile=profile, default_filter=default_filter)
     by_tpl = {ci.template_id: ci for ci in raw.cover_ideas if ci.template_id in ("model-1", "model-2", "model-3")}
     for fb_c in fallback.cover_ideas:
@@ -316,8 +304,6 @@ def _sanitize_result(raw: DirectorResult, captions, profile: str, default_filter
 
     if not raw.motion_cards and fallback.motion_cards:
         raw.motion_cards = [c for c in fallback.motion_cards if c.cap_idx not in scene_idxs][:3]
-    if not raw.post_copy.hook_title:
-        raw.post_copy = fallback.post_copy
     return raw
 
 
@@ -548,24 +534,11 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
     second_word = (power[1] if len(power) > 1 else "REELS").upper()
     third_word = (power[2] if len(power) > 2 else "VIRAL").upper()
 
-    climax_txt = str(captions[picks[0].cap_idx].get("text") or "") if picks else full_text
-    climax_short = " ".join(climax_txt.split()[:4]).strip() or f"O segredo do {top_word.lower()}"
-
     cover_ideas = [
         CoverConcept(template_id="model-1", line1=top_word[:14], line2=f"como dominar {second_word.lower()}?", line3="", accent="#2563EB"),
         CoverConcept(template_id="model-2", line1="o segredo para", line2=f"{top_word.lower()} {second_word.lower()}", line3="na prática hoje:", accent="#06B6D4"),
         CoverConcept(template_id="model-3", line1="MÉTODO DIRETO", line2=f"DOMINE {second_word[:12]}", line3=top_word[:12], accent="#FACC15"),
     ]
-
-    tags = ["#reels", "#dicas", "#criacaodeconteudo", "#video"]
-    for kw in (top_word, second_word, third_word):
-        slug = re.sub(r"[^a-zA-Z0-9À-ÿ]", "", kw.lower())
-        if len(slug) >= 4 and f"#{slug}" not in tags:
-            tags.append(f"#{slug}")
-    tags = tags[:7]
-
-    hook = climax_short[0].upper() + climax_short[1:] if climax_short else "Assista até o final!"
-    desc = f"{hook} 🔥\n\nSalva esse vídeo pra consultar depois e comenta aqui o que você achou!"
 
     prof_lbl = {"viral": "Viral / Retenção", "editorial": "Autoridade / Editorial", "storytelling": "Storytelling"}[prof]
     return DirectorResult(
@@ -585,7 +558,6 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
         auto_brolls=auto_brolls,
         highlight_fixes=[],
         cover_ideas=cover_ideas,
-        post_copy=PostCopyPack(hook_title=hook, description=desc, hashtags=tags),
     )
 
 

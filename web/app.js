@@ -2816,15 +2816,7 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
     (res.cover_ideas || []).forEach((ci) => { if (ci.template_id) aiCoverIdeasMap[ci.template_id] = ci; });
     applyCoverIdeaForTemplate(selectedCoverTemplate, true);
 
-    // 5) Preencher pacote de Legenda + Hashtags pronto pra copiar
-    if (res.post_copy && $('postCopyCard')) {
-      $('postCopyCard').hidden = false;
-      if ($('postCopyTitle')) $('postCopyTitle').textContent = res.post_copy.hook_title || '';
-      const tags = (res.post_copy.hashtags || []).join(' ');
-      if ($('postCopyText')) $('postCopyText').value = [res.post_copy.description || '', tags].filter(Boolean).join('\n\n');
-    }
-
-    // 6) Exibir resumo na Etapa 4
+    // 5) Exibir resumo na Etapa 4
     if ($('aiDirectorResultBox')) {
       $('aiDirectorResultBox').hidden = false;
       const provBadge = res.provider === 'groq' ? '⚡ Groq Llama 3.3' : (res.provider === 'gemini' ? '✨ Gemini 2.5 Flash Vision' : '🎬 Diretor Inteligente v2');
@@ -2860,19 +2852,6 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
   } finally {
     btn.disabled = false;
     btn.textContent = origTxt;
-  }
-});
-
-$('copyPostBtn')?.addEventListener('click', async () => {
-  const txt = $('postCopyText')?.value || '';
-  if (!txt) return;
-  try {
-    await navigator.clipboard.writeText(txt);
-    flash('Legenda e hashtags copiadas!');
-  } catch {
-    $('postCopyText')?.select();
-    document.execCommand('copy');
-    flash('Legenda copiada!');
   }
 });
 
@@ -3065,7 +3044,6 @@ async function purgeAllMyServerData() {
     if ($('resultBox')) $('resultBox').hidden = true;
     if ($('coverResultBox')) $('coverResultBox').hidden = true;
     if ($('coverFramesGrid')) { $('coverFramesGrid').hidden = true; $('coverFramesGrid').replaceChildren(); }
-    if ($('postCopyCard')) $('postCopyCard').hidden = true;
     if ($('previewVideo')) { $('previewVideo').pause?.(); $('previewVideo').removeAttribute('src'); $('previewVideo').hidden = true; }
     if ($('emptyStage')) $('emptyStage').hidden = false;
     if ($('videoQueueBox')) $('videoQueueBox').hidden = true;
