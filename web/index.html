@@ -544,8 +544,8 @@
           <div class="ai-director-banner">
             <div class="ai-dir-head">
               <div>
-                <strong>🎬 Modo Diretor IA v2</strong>
-                <small>Orquestra cenas, cards 3D flutuantes, zoom de câmera, CTA final, SFX, trilha e capa.</small>
+                <strong>🎬 Modo Diretor IA v3</strong>
+                <small>Orquestra cenas Bounce palavra-por-palavra, 8 estilos de Cards 3D, micro-destaques, câmera, SFX e trilha.</small>
               </div>
               <button type="button" id="aiDirectorBtn" class="primary-btn ai-dir-btn">✨ Dirigir com IA</button>
             </div>
@@ -560,10 +560,49 @@
             </div>
           </div>
 
-          <div id="motionCardsBox" class="guide-box" style="margin-bottom:10px" hidden>
+          <div id="motionCardsBox" class="guide-box" style="margin-bottom:10px">
             <div class="guide-label-row">
               <strong>🧊 Cards 3D &amp; CTA Animados (<span id="motionCardsCount">0</span>)</strong>
-              <button type="button" id="clearMotionCardsBtn" class="fx-del-btn">Limpar cards</button>
+              <div style="display:flex;gap:6px;align-items:center">
+                <button type="button" id="openCardBuilderBtn" class="mini-pill-btn">+ Novo Card 3D</button>
+                <button type="button" id="clearMotionCardsBtn" class="fx-del-btn" hidden>Limpar</button>
+              </div>
+            </div>
+            <div id="cardBuilderForm" class="mc-builder-form" hidden>
+              <div class="row-2">
+                <label class="field">
+                  <span>Estilo do Card (8 modelos)</span>
+                  <select id="mcStyleSelect">
+                    <option value="stat">📊 Métrica 3D (Número grande)</option>
+                    <option value="step">🚀 Passo Numerado (Tag + Título)</option>
+                    <option value="notif">🔔 Notificação Push (Estilo iOS)</option>
+                    <option value="quote">💡 Editorial Claro (Estilo Apple)</option>
+                    <option value="alert">⚠️ Alerta / Erro Crítico</option>
+                    <option value="checklist">✅ Checklist / Prova</option>
+                    <option value="callout">✨ Glass Destaque</option>
+                    <option value="cta">🔖 CTA Final (Cápsula)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Momento (Fala)</span>
+                  <select id="mcCapSelect"></select>
+                </label>
+              </div>
+              <div class="row-2" style="margin-top:6px">
+                <label class="field"><span>Título curto</span><input type="text" id="mcTitleInput" maxlength="30" placeholder="Ex: R$ 10 MIL"></label>
+                <label class="field"><span>Subtítulo / Tag</span><input type="text" id="mcSubInput" maxlength="38" placeholder="Ex: PASSO 01"></label>
+              </div>
+              <div style="margin-top:6px">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <span style="font-size:11.5px;color:var(--muted);font-weight:700">Escolha o ícone 3D (47 opções):</span>
+                  <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)">Cor <input type="color" id="mcAccentInput" value="#22C55E" style="width:28px;height:22px;padding:0;border:none;background:none;cursor:pointer"></label>
+                </div>
+                <div id="mcIconGrid" class="mc-icon-grid"></div>
+              </div>
+              <div class="row-2" style="margin-top:8px">
+                <button type="button" id="saveCardBuilderBtn" class="primary-btn" style="padding:9px;font-size:12.5px">✓ Adicionar Card 3D</button>
+                <button type="button" id="cancelCardBuilderBtn" class="secondary-btn" style="padding:9px;font-size:12.5px">Cancelar</button>
+              </div>
             </div>
             <div id="motionCardsList" class="media-queue"></div>
           </div>

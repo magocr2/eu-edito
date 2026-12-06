@@ -41,11 +41,20 @@ VALID_MUSIC_IDS = {
 }
 
 VALID_ICONS = {
-    "fire", "rocket", "money_wings", "chart_up", "brain", "bulb", "warning",
-    "check", "cross", "clock", "stopwatch", "trophy", "crown", "gem",
-    "sparkles", "zap", "star", "camera", "clapper", "phone", "laptop",
-    "mic", "megaphone", "bookmark", "bell", "speech", "heart", "thumbs_up",
-    "muscle", "lock", "shield", "calendar", "eyes", "hundred",
+    "fire", "rocket", "money_wings", "coin", "chart_up", "chart_down",
+    "brain", "bulb", "warning", "check", "cross", "clock", "stopwatch", "hourglass",
+    "trophy", "medal", "crown", "gem", "sparkles", "zap", "star", "party",
+    "camera", "clapper", "phone", "laptop", "mic", "megaphone", "bookmark",
+    "bell", "speech", "heart", "thumbs_up", "muscle", "handshake",
+    "lock", "shield", "key", "magnet", "pin", "gift", "books", "globe",
+    "calendar", "eyes", "hundred", "exploding_head",
+}
+
+VALID_CARD_KINDS = {"stat", "callout", "cta", "step", "alert", "checklist", "quote", "notif"}
+
+VALID_WORD_FX = {
+    "underline", "underline-glow", "underline-wave", "hand-underline",
+    "hand-mark", "hand-circle", "circle", "box-draw", "pill", "glow-neon",
 }
 
 VALID_FILTERS = {"none", "clean", "cinema", "warm"}
@@ -59,9 +68,16 @@ class ScenePick(BaseModel):
     reason: str = Field(default="", description="Short PT-BR reason")
 
 
+class WordFxPick(BaseModel):
+    cap_idx: int = Field(description="0-based index of the caption card (not a scene_pick)")
+    fx: str = Field(default="underline-glow", description="Vector word effect id")
+    word_indices: List[int] = Field(default_factory=list, description="1-2 word indices in that caption")
+    reason: str = Field(default="", description="Short PT-BR reason")
+
+
 class MotionCardPick(BaseModel):
     cap_idx: int = Field(description="0-based index of caption where card enters (never index 0 / first 3s)")
-    kind: str = Field(default="callout", description="stat, callout, or cta")
+    kind: str = Field(default="callout", description="stat, callout, step, alert, checklist, quote, notif, or cta")
     title: str = Field(description="Short punchy title (2-4 words, e.g. 'R$ 10 MIL' or 'SALVE ESSE VÍDEO')")
     subtitle: str = Field(default="", description="Optional short subtitle (2-4 words)")
     icon: str = Field(default="sparkles", description="3D Fluent icon slug")
@@ -101,7 +117,10 @@ class DirectorResult(BaseModel):
     punch_in_mode: str = "subtle"
     focus_vignette: bool = True
     recommended_filter: str = "none"
+    recommended_anim_in: str = "pop"
+    recommended_lines: int = 2
     scene_picks: List[ScenePick] = Field(default_factory=list)
+    word_fx_picks: List[WordFxPick] = Field(default_factory=list)
     motion_cards: List[MotionCardPick] = Field(default_factory=list)
     auto_brolls: List[AutoBrollPick] = Field(default_factory=list)
     highlight_fixes: List[HighlightRefinement] = Field(default_factory=list)
@@ -173,9 +192,13 @@ Responda EXCLUSIVAMENTE em JSON válido com esta estrutura:
   "punch_in_mode": "viral | subtle | off",
   "focus_vignette": true,
   "recommended_filter": "none | clean | cinema | warm",
+  "recommended_anim_in": "pop | blur-fade",
+  "recommended_lines": 2,
   "scene_picks": [{"cap_idx": 3, "fx": "contrast-flash", "scope": "phrase", "span": 1, "reason": "virada principal"}],
+  "word_fx_picks": [{"cap_idx": 1, "fx": "underline-glow", "word_indices": [2], "reason": "ênfase na palavra-chave"}],
   "motion_cards": [
     {"cap_idx": 2, "kind": "stat", "title": "R$ 10 MIL", "subtitle": "POR MÊS", "icon": "money_wings", "accent": "#22C55E"},
+    {"cap_idx": 4, "kind": "step", "title": "DOMINE O RITMO", "subtitle": "PASSO 01", "icon": "rocket", "accent": "#FACC15"},
     {"cap_idx": 7, "kind": "cta", "title": "SALVE ESSE VÍDEO", "subtitle": "para aplicar depois", "icon": "bookmark", "accent": "#22C55E"}
   ],
   "auto_brolls": [
@@ -189,8 +212,9 @@ Responda EXCLUSIVAMENTE em JSON válido com esta estrutura:
   ]
 }
 
-Ícones 3D permitidos em motion_cards[].icon: fire, rocket, money_wings, chart_up, brain, bulb, warning, check, cross, clock, stopwatch, trophy, crown, gem, sparkles, zap, star, camera, clapper, phone, laptop, mic, megaphone, bookmark, bell, speech, heart, thumbs_up, muscle, lock, shield, calendar, eyes, hundred.
-NUNCA coloque motion_card nem auto_broll no mesmo cap_idx de um scene_pick, e NUNCA coloque motion_card nos primeiros 3s do vídeo."""
+Tipos de Card 3D permitidos em motion_cards[].kind: stat, callout, step, alert, checklist, quote, notif, cta. Varie os tipos para um vídeo dinâmico e bonito!
+Ícones 3D permitidos em motion_cards[].icon: fire, rocket, money_wings, coin, chart_up, chart_down, brain, bulb, warning, check, cross, clock, stopwatch, hourglass, trophy, medal, crown, gem, sparkles, zap, star, party, camera, clapper, phone, laptop, mic, megaphone, bookmark, bell, speech, heart, thumbs_up, muscle, handshake, lock, shield, key, magnet, pin, gift, books, globe, calendar, eyes, hundred, exploding_head.
+NUNCA coloque scene_pick em cap_idx=0, NUNCA coloque motion_card nem auto_broll no mesmo cap_idx de um scene_pick, e NUNCA coloque motion_card nos primeiros 3s do vídeo."""
 
 
 def _build_user_prompt(captions, profile: str):
@@ -246,17 +270,39 @@ def _sanitize_result(raw: DirectorResult, captions, profile: str, default_filter
         # Strict rule from owner: NEVER place an opening hook card in the first 3 seconds!
         if cs < 2.8 and mc.kind != "cta":
             continue
-        mc.kind = mc.kind if mc.kind in ("stat", "callout", "cta") else "callout"
+        mc.kind = mc.kind if mc.kind in VALID_CARD_KINDS else "callout"
         mc.icon = mc.icon if mc.icon in VALID_ICONS else "sparkles"
-        mc.title = (mc.title or "DESTAQUE").strip()[:28]
-        mc.subtitle = (mc.subtitle or "").strip()[:36]
+        mc.title = (mc.title or "DESTAQUE").strip()[:30]
+        mc.subtitle = (mc.subtitle or "").strip()[:38]
         mc.start = round(cs, 2)
-        mc.end = round(max(cs + 1.8, min(ce + 0.4, cs + 3.0)), 2)
+        mc.end = round(max(cs + 1.8, min(ce + 0.35, cs + 2.9)), 2)
         clean_cards.append(mc)
         used_card_idxs.add(mc.cap_idx)
-        if len(clean_cards) >= 3:
+        if len(clean_cards) >= 4:
             break
     raw.motion_cards = clean_cards
+
+    # 2.5. Clean word-level vector micro-FX picks (never on scene plates)
+    clean_wfx = []
+    used_wfx_idxs = set()
+    for wf in raw.word_fx_picks:
+        if not (0 <= wf.cap_idx < n) or captions[wf.cap_idx].get("cut"):
+            continue
+        if wf.cap_idx in scene_idxs or wf.cap_idx in used_wfx_idxs:
+            continue
+        if wf.fx not in VALID_WORD_FX:
+            wf.fx = "underline-glow"
+        toks = str(captions[wf.cap_idx].get("text") or "").replace("|", " ").replace("\n", " ").split()
+        valid_wi = [int(i) for i in (wf.word_indices or []) if 0 <= int(i) < len(toks)][:2]
+        if not valid_wi and toks:
+            valid_wi = [max(range(len(toks)), key=lambda k: len(toks[k]))]
+        if valid_wi:
+            wf.word_indices = valid_wi
+            clean_wfx.append(wf)
+            used_wfx_idxs.add(wf.cap_idx)
+        if len(clean_wfx) >= 3:
+            break
+    raw.word_fx_picks = clean_wfx
 
     # 3. Clean auto B-roll picks (skip scene plates & first 2.5s)
     clean_brolls = []
@@ -303,7 +349,9 @@ def _sanitize_result(raw: DirectorResult, captions, profile: str, default_filter
     raw.cover_ideas = [by_tpl["model-1"], by_tpl["model-2"], by_tpl["model-3"]]
 
     if not raw.motion_cards and fallback.motion_cards:
-        raw.motion_cards = [c for c in fallback.motion_cards if c.cap_idx not in scene_idxs][:3]
+        raw.motion_cards = [c for c in fallback.motion_cards if c.cap_idx not in scene_idxs][:4]
+    if not raw.word_fx_picks and fallback.word_fx_picks:
+        raw.word_fx_picks = [w for w in fallback.word_fx_picks if w.cap_idx not in scene_idxs][:3]
     return raw
 
 
@@ -388,23 +436,31 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
     tech_kw = ("aplicativo", "app", "ia", "inteligência", "sistema", "ferramenta", "automático", "método", "passo", "vídeo", "video", "edição")
     turn_kw = ("segredo", "verdade", "agora", "muda", "mudar", "tudo", "único", "melhor", "exatamente", "futuramente")
 
-    # 1. Profile-aware music, camera punch-in & vignette
+    # 1. Profile-aware music, camera punch-in, vignette & subtitle rhythm
     if prof == "storytelling":
         music_id = "warm-studio" if not any(k in low_full for k in alert_kw) else "night-drive"
         punch_mode = "subtle"
         focus_vig = True
+        rec_anim = "blur-fade"
+        rec_lines = 2
     elif prof == "editorial":
         music_id = "ambient-focus" if not any(k in low_full for k in tech_kw) else "modern-minimal"
         punch_mode = "subtle"
         focus_vig = True
+        rec_anim = "blur-fade"
+        rec_lines = 2
     else:  # viral
         music_id = "soft-motivation" if any(k in low_full for k in money_kw + win_kw) else "lofi-clean"
         punch_mode = "viral"
-        focus_vig = False
+        focus_vig = True
+        rec_anim = "pop"
+        rec_lines = 2
 
-    # 2. Scene backdrop picks (calibrated to profile)
+    # 2. Scene backdrop picks (calibrated to profile — NEVER hijack cap_idx 0 so speaker's face hooks!)
     scored = []
     for pos_i, (idx, c) in enumerate(active):
+        if pos_i == 0 and len(active) >= 3:
+            continue
         txt = str(c.get("text") or "").lower()
         sc = 0.0
         fx = "contrast-flash"
@@ -435,7 +491,7 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
         scored.append((sc, idx, fx, reason))
 
     scored.sort(key=lambda x: x[0], reverse=True)
-    want_scenes = 2 if (prof in ("viral", "editorial") and len(active) >= 5) else (1 if active else 0)
+    want_scenes = 2 if (prof in ("viral", "editorial") and len(active) >= 5) else (1 if scored else 0)
     picks = []
     scene_used = set()
     for sc, idx, fx, reason in scored:
@@ -447,37 +503,107 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
             break
     picks.sort(key=lambda p: p.cap_idx)
 
-    # 3. 3D Motion Cards (Stat / Callout / Closing CTA — NEVER in first 3s!)
+    # 3. 3D Motion Cards across 8 studio styles (NEVER in first 3s, NEVER repeating style back-to-back!)
+    stop_pt = {
+        "esse", "essa", "isso", "aqui", "para", "como", "mais", "muito", "sobre", "você", "voce",
+        "estou", "fazer", "quero", "hoje", "então", "entao", "porque", "também", "tambem", "pode",
+        "quando", "onde", "tudo", "todo", "toda", "seus", "suas", "nosso", "nossa", "pelo", "pela",
+        "dizer", "video", "vídeo", "gravando", "mostrar", "teste", "agora", "gente", "assim", "fala",
+        "coisa", "coisas", "nesse", "nessa", "aquele", "aquela", "ainda", "sempre", "nunca", "mesmo",
+    }
+
+    def _extract_punchy_phrase(raw_txt: str) -> str:
+        toks = [re.sub(r"[^\wÀ-ÿR$%+-]", "", w) for w in raw_txt.split()]
+        toks = [t for t in toks if t]
+        strong = [t for t in toks if len(t) >= 4 and t.lower() not in stop_pt]
+        if len(strong) >= 2:
+            return " ".join(strong[:2]).upper()[:24]
+        if strong:
+            return strong[0].upper()[:22]
+        return " ".join(toks[:3]).upper()[:24] or "PONTO CHAVE"
+
+    step_kw = ("primeiro", "segundo", "terceiro", "passo", "dica", "regra", "método", "metodo", "estratégia", "estrategia", "forma", "jeito")
     motion_cards = []
     card_used = set()
+    used_kinds = set()
     last_active_idx = active[-1][0] if active else -1
+    max_mid_cards = 3 if prof == "viral" else (2 if prof == "editorial" else 1)
+    step_num = 1
+
+    # Pass A: High-signal semantic cards (stat / alert / step / checklist)
     for pos_i, (idx, c) in enumerate(active):
+        if len(motion_cards) >= max_mid_cards:
+            break
         cs = float(c.get("s", 0.0))
         ce = float(c.get("e", cs + 2.2))
         if cs < 2.8 or idx in scene_used or idx in card_used or idx == last_active_idx:
             continue
+        if any(abs(idx - u) <= 1 for u in card_used):
+            continue
         txt = str(c.get("text") or "")
         low = txt.lower()
         stat = _extract_number_stat(txt)
-        if stat and len(motion_cards) < (2 if prof == "viral" else 1):
+        if stat and "stat" not in used_kinds:
             t_m, t_s, ic, acc = stat
             motion_cards.append(MotionCardPick(
                 cap_idx=idx, kind="stat", title=t_m, subtitle=t_s, icon=ic, accent=acc,
-                start=round(cs, 2), end=round(max(cs + 1.9, min(ce + 0.3, cs + 2.8)), 2),
+                start=round(cs, 2), end=round(max(cs + 1.8, min(ce + 0.25, cs + 2.7)), 2),
             ))
             card_used.add(idx)
-        elif prof == "viral" and len(motion_cards) < 2 and any(k in low for k in alert_kw + tech_kw + win_kw):
-            if any(k in low for k in alert_kw):
-                c_title, c_sub, c_ic, c_acc = "ATENÇÃO AQUI", "Evite esse erro", "warning", "#EF4444"
-            elif any(k in low for k in tech_kw):
-                c_title, c_sub, c_ic, c_acc = "NA PRÁTICA", "Edição inteligente", "rocket", "#38BDF8"
-            else:
-                c_title, c_sub, c_ic, c_acc = "RESULTADO REAL", "Retenção lá em cima", "trophy", "#22C55E"
+            used_kinds.add("stat")
+        elif any(k in low for k in alert_kw) and "alert" not in used_kinds:
             motion_cards.append(MotionCardPick(
-                cap_idx=idx, kind="callout", title=c_title, subtitle=c_sub, icon=c_ic, accent=c_acc,
-                start=round(cs, 2), end=round(max(cs + 1.9, min(ce + 0.3, cs + 2.7)), 2),
+                cap_idx=idx, kind="alert", title="ATENÇÃO AQUI", subtitle="Evite esse erro",
+                icon="warning", accent="#EF4444",
+                start=round(cs, 2), end=round(max(cs + 1.8, min(ce + 0.25, cs + 2.6)), 2),
             ))
             card_used.add(idx)
+            used_kinds.add("alert")
+        elif any(k in low for k in step_kw) and "step" not in used_kinds:
+            motion_cards.append(MotionCardPick(
+                cap_idx=idx, kind="step", title=_extract_punchy_phrase(txt), subtitle=f"PASSO 0{step_num}",
+                icon="rocket" if prof == "viral" else "key", accent="#FACC15",
+                start=round(cs, 2), end=round(max(cs + 1.8, min(ce + 0.25, cs + 2.6)), 2),
+            ))
+            step_num += 1
+            card_used.add(idx)
+            used_kinds.add("step")
+        elif any(k in low for k in win_kw) and "checklist" not in used_kinds:
+            motion_cards.append(MotionCardPick(
+                cap_idx=idx, kind="checklist", title=_extract_punchy_phrase(txt), subtitle="Resultado comprovado",
+                icon="check", accent="#10B981",
+                start=round(cs, 2), end=round(max(cs + 1.8, min(ce + 0.25, cs + 2.6)), 2),
+            ))
+            card_used.add(idx)
+            used_kinds.add("checklist")
+
+    # Pass B: Fill remaining mid-video retention rhythm with contextual quote / notif / callout cards
+    style_cycle = (
+        [("notif", "bell", "#38BDF8", "Ponto importante"), ("quote", "bulb", "#6366F1", "Guarde essa ideia"), ("callout", "sparkles", "#FACC15", "Foco total")]
+        if prof == "viral"
+        else [("quote", "bulb", "#6366F1", "Insight principal"), ("callout", "sparkles", "#38BDF8", "Destaque editorial"), ("notif", "pin", "#22C55E", "Anote isso")]
+    )
+    for pos_i, (idx, c) in enumerate(active):
+        if len(motion_cards) >= max_mid_cards:
+            break
+        cs = float(c.get("s", 0.0))
+        ce = float(c.get("e", cs + 2.2))
+        if cs < 3.0 or idx in scene_used or idx in card_used or idx == last_active_idx:
+            continue
+        if any(abs(idx - u) <= 1 for u in card_used):
+            continue
+        txt = str(c.get("text") or "").strip()
+        if len(txt.split()) < 3:
+            continue
+        picked_style = next((s for s in style_cycle if s[0] not in used_kinds), style_cycle[0])
+        skind, sic, sacc, ssub = picked_style
+        motion_cards.append(MotionCardPick(
+            cap_idx=idx, kind=skind, title=_extract_punchy_phrase(txt), subtitle=ssub,
+            icon=sic, accent=sacc,
+            start=round(cs, 2), end=round(max(cs + 1.8, min(ce + 0.25, cs + 2.6)), 2),
+        ))
+        card_used.add(idx)
+        used_kinds.add(skind)
 
     # Closing CTA 3D card on the final caption (if video >= 5s and final caption is not a fullscreen scene)
     if active:
@@ -496,6 +622,39 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
                 cap_idx=last_idx, kind="cta", title=cta_t, subtitle=cta_s, icon=cta_ic, accent="#22C55E",
                 start=cta_st, end=round(le, 2),
             ))
+            card_used.add(last_idx)
+
+    motion_cards.sort(key=lambda m: m.start)
+
+    # 3.5. Word-level animated vector micro-FX on power words between scenes (high editorial polish!)
+    word_fx_picks = []
+    wfx_pool = (
+        ["underline-glow", "hand-circle", "hand-mark"] if prof == "viral"
+        else ["underline", "hand-underline", "box-draw"]
+    )
+    want_wfx = 3 if prof == "viral" else 2
+    for pos_i, (idx, c) in enumerate(active):
+        if len(word_fx_picks) >= want_wfx:
+            break
+        if idx in scene_used or idx == last_active_idx:
+            continue
+        if any(abs(idx - wf.cap_idx) <= 1 for wf in word_fx_picks):
+            continue
+        toks = str(c.get("text") or "").replace("|", " ").replace("\n", " ").split()
+        if len(toks) < 2:
+            continue
+        # Pick the strongest non-stopword token
+        best_wi = max(
+            range(len(toks)),
+            key=lambda k: (len(re.sub(r"[^\wÀ-ÿ]", "", toks[k])) + (4 if re.search(r"\d", toks[k]) else 0) - (5 if toks[k].lower().strip(".,!?") in stop_pt else 0)),
+        )
+        fx_pick = wfx_pool[len(word_fx_picks) % len(wfx_pool)]
+        word_fx_picks.append(WordFxPick(
+            cap_idx=idx,
+            fx=fx_pick,
+            word_indices=[best_wi],
+            reason=f"Ênfase visual em '{toks[best_wi]}'",
+        ))
 
     # 4. Contextual Pexels B-roll suggestions (English queries ready whenever PEXELS_API_KEY is active)
     broll_topics = [
@@ -521,18 +680,11 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
         if len(auto_brolls) >= (1 if prof != "storytelling" else 0):
             break
 
-    # 5. Cover ideas & Post Copy
-    stop = {
-        "esse", "essa", "isso", "aqui", "para", "como", "mais", "muito", "sobre", "você", "voce",
-        "estou", "fazer", "quero", "hoje", "então", "entao", "porque", "também", "tambem", "pode",
-        "quando", "onde", "tudo", "todo", "toda", "seus", "suas", "nosso", "nossa", "pelo", "pela",
-        "dizer", "video", "vídeo", "gravando", "mostrar", "teste", "agora", "gente", "assim",
-    }
+    # 5. Cover ideas
     words_clean = [re.sub(r"[^\wÀ-ÿ]", "", w) for w in full_text.split()]
-    power = [w for w in words_clean if len(w) >= 4 and w.lower() not in stop]
+    power = [w for w in words_clean if len(w) >= 4 and w.lower() not in stop_pt]
     top_word = (power[0] if power else "RESULTADO").upper()
     second_word = (power[1] if len(power) > 1 else "REELS").upper()
-    third_word = (power[2] if len(power) > 2 else "VIRAL").upper()
 
     cover_ideas = [
         CoverConcept(template_id="model-1", line1=top_word[:14], line2=f"como dominar {second_word.lower()}?", line3="", accent="#2563EB"),
@@ -545,15 +697,18 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
         provider="local",
         direction_profile=prof,
         summary=(
-            f"Perfil {prof_lbl}: {len(picks)} cena(s) de impacto, {len(motion_cards)} card(s) 3D, "
-            f"Auto Punch-In ({punch_mode}), trilha {music_id} e SFX sincronizados."
+            f"Perfil {prof_lbl}: {len(picks)} cena(s) Bounce, {len(word_fx_picks)} micro-destaque(s), "
+            f"{len(motion_cards)} card(s) 3D variados, Auto Punch-In ({punch_mode}), trilha e SFX!"
         ),
         music_id=music_id,
         sfx_enabled=True,
         punch_in_mode=punch_mode,
         focus_vignette=focus_vig,
         recommended_filter=default_filter,
+        recommended_anim_in=rec_anim,
+        recommended_lines=rec_lines,
         scene_picks=picks,
+        word_fx_picks=word_fx_picks,
         motion_cards=motion_cards,
         auto_brolls=auto_brolls,
         highlight_fixes=[],

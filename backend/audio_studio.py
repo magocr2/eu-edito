@@ -135,10 +135,14 @@ def collect_sfx_events(captions, out_duration: float, sfx_enabled: bool = True, 
         t_mc = max(0.0, float(mc.get("start") or 0.0))
         if t_mc < max(0.2, out_duration - 0.15):
             k_mc = str(mc.get("kind") or "callout").lower()
-            if k_mc == "cta":
+            if k_mc in ("cta", "checklist"):
                 raw_cues.append({"t": t_mc, "sfx_id": "success_chime", "gain": 0.42, "priority": 2})
-            elif k_mc == "stat":
-                raw_cues.append({"t": t_mc, "sfx_id": "pop_clean", "gain": 0.38, "priority": 2})
+            elif k_mc == "alert":
+                raw_cues.append({"t": t_mc, "sfx_id": "impact_sub", "gain": 0.44, "priority": 2})
+            elif k_mc == "notif":
+                raw_cues.append({"t": t_mc, "sfx_id": "sparkle_ping", "gain": 0.42, "priority": 2})
+            elif k_mc in ("stat", "step"):
+                raw_cues.append({"t": t_mc, "sfx_id": "pop_clean", "gain": 0.40, "priority": 2})
             else:
                 raw_cues.append({"t": t_mc, "sfx_id": "whoosh_soft", "gain": 0.36, "priority": 2})
 

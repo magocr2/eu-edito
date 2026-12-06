@@ -1393,7 +1393,10 @@ def collect_backdrop_timeline(captions, style_id="classic"):
                 s = max(s, min(float(w["s"]) for w in sel) - 0.30)
                 e_cap = min(e_cap, max(float(w["e"]) for w in sel) + 0.30)
         next_s = float(captions[last_idx + 1]["s"]) if last_idx + 1 < n else 9999.0
-        e = min(e_cap + 0.14, max(e_cap + 0.04, next_s - 0.02))
+        # Tight exit right after spoken phrase ends so backdrop never lingers over the speaker's face
+        last_w_end = float(cap_words[-1].get("e", e_cap)) if (scope != "scene" and cap_words) else e_cap
+        tight_e = min(e_cap, last_w_end + 0.05) if scope != "scene" else e_cap
+        e = min(tight_e + 0.04, max(s + 0.14, next_s - 0.02))
         if e > s + 0.08:
             windows.append((
                 round(s, 3),
@@ -2196,26 +2199,20 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         def _render_card_phase(sub_words, sub_offset, ps, pe, bg_hex, fg_hex, acc_hex, edge_hex=None, bg_fi_ov=None, bg_fo_ov=None):
             if not sub_words or pe <= ps + 0.08:
                 return
-            p_hero_sz = float(hero_sz)
-            p_ctx_sz = float(ctx_sz)
             pt0, pt1 = _fmt_ass_time(ps), _fmt_ass_time(pe)
             dur_ms_p = max(160, int(round((pe - ps) * 1000)))
-            fad_ms = int(max(150, min(650, dur_ms_p * 0.30)))
+            # Fast, crisp entrance & exit (<=110ms) so the backdrop NEVER lingers over the speaker's face!
+            fi_fast = int(max(55, min(115, dur_ms_p * 0.10)))
+            fo_fast = int(max(55, min(105, dur_ms_p * 0.09)))
             fg_ass = _hex_to_ass_bgr(fg_hex or "#FFFFFF")
             is_light_bg = bool(bg_hex and fg_hex and fg_hex.lower().startswith(("#0", "#1", "#2")))
-            # The highlight color is the caption model's accent — it cannot
-            # change mid-video. Exception: on a LIGHT plate background the
-            # phase's own dark accent wins, otherwise a light model accent
-            # would be invisible on the light background (flip phase 2).
             acc_ass = _hex_to_ass_bgr((acc_hex if is_light_bg else inline_acc_hex) or acc_hex or "#FFFFFF")
 
-            # Scene continuity: when the neighbouring caption carries the
-            # same plate (scene scope), the background must not fade out
-            # and back in at the junction — only the text changes.
-            _bg_fi = int(bg_fi_ov) if bg_fi_ov is not None else (0 if (cont_before and spec.get("kind") == "fullscreen") else fad_ms)
-            _bg_fo = int(bg_fo_ov) if bg_fo_ov is not None else (0 if (cont_after and spec.get("kind") == "fullscreen") else fad_ms)
+            # Scene continuity: when neighbouring caption carries the same plate, avoid flashing at the junction.
+            _bg_fi = int(bg_fi_ov) if bg_fi_ov is not None else (0 if (cont_before and spec.get("kind") == "fullscreen") else fi_fast)
+            _bg_fo = int(bg_fo_ov) if bg_fo_ov is not None else (0 if (cont_after and spec.get("kind") == "fullscreen") else fo_fast)
 
-            # Layer 4: Fullscreen backdrop plate + radial studio depth (no distracting top/bottom lines)
+            # Layer 4: Fullscreen backdrop plate + radial studio depth
             if bg_hex:
                 bg_ass = _hex_to_ass_bgr(bg_hex)
                 events.append(
@@ -2236,139 +2233,119 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             elif spec.get("flash_strobe") and sub_offset == 0:
                 events.append(
                     f"Dialogue: 4,{pt0},{pt1},Main,,0,0,0,,"
-                    f"{{\\an7\\pos(0,0)\\p1\\1c&HFFFFFF&\\1a&H12&\\bord0\\shad0\\t(0,260,0.45,\\1a&HFF&\\alpha&HFF&)}}"
+                    f"{{\\an7\\pos(0,0)\\p1\\1c&HFFFFFF&\\1a&H12&\\bord0\\shad0\\t(0,220,0.45,\\1a&HFF&\\alpha&HFF&)}}"
                     f"m 0 0 l {width} 0 l {width} {height} l 0 {height}{{\\p0}}"
                 )
 
-            # Split phase cleanly into stacked hierarchy: non-focal context rows + highlighted focal hero row
-            local_emph = [i for i in range(len(sub_words)) if (sub_offset + i) in emph_set]
-            if not local_emph:
-                best_li = max(range(len(sub_words)), key=lambda k: _word_score(sub_words[k]))
-                local_emph = [best_li]
-            e_lo, e_hi = local_emph[0], local_emph[-1]
-            # Keep contiguous focal span as hero row when practical
-            bef = sub_words[:e_lo]
-            mid_hero = sub_words[e_lo:e_hi + 1]
-            aft = sub_words[e_hi + 1:]
+            # v43 Kinetic Word-by-Word Bounce inside Scene/Backdrop Effects!
+            # Shows ONE crisp, bold word at a time centered on screen with elastic bounce-in
+            # (replaces static multi-line block for maximum dynamism & zero ugly 3-line wrapping).
+            base_cy = int(round(height * 0.50 if bg_hex else float(max(int(height * 0.16), min(int(height * 0.80), video_pos_y if video_pos_y is not None else pos_y)))))
+            n_sub = len(sub_words)
+            phase_span = max(0.16, pe - ps)
 
-            row_defs = []
-            if len(sub_words) <= 2 and len(local_emph) == len(sub_words):
-                row_defs.append((sub_words, True, 0))
-            else:
-                if bef:
-                    row_defs.append((bef, False, 0))
-                if mid_hero:
-                    row_defs.append((mid_hero, True, e_lo))
-                if aft:
-                    row_defs.append((aft, False, e_hi + 1))
+            # Build strictly sequential, non-overlapping time slots [ws, we) covering [ps, pe]
+            raw_starts = []
+            for wi, wt in enumerate(sub_words):
+                fallback_s = ps + (phase_span * wi / max(1, n_sub))
+                ws_raw = float(wt.get("s", fallback_s))
+                raw_starts.append(max(ps, min(pe - 0.06, ws_raw)))
+            raw_starts[0] = ps
+            min_slot = min(0.16, phase_span / max(1, n_sub) * 0.72)
+            for wi in range(1, n_sub):
+                if raw_starts[wi] < raw_starts[wi - 1] + min_slot:
+                    raw_starts[wi] = raw_starts[wi - 1] + min_slot
+            # If pushed past pe - min_slot, redistribute smoothly inside [ps, pe]
+            if raw_starts[-1] > pe - min_slot * 0.75:
+                step_u = phase_span / max(1, n_sub)
+                raw_starts = [ps + step_u * wi for wi in range(n_sub)]
 
-            # Owner (2026-12-04): rows are NEVER wrapped onto extra lines
-            # inside a plate either — one context row, one highlight row;
-            # the fit scale shrinks a wide row instead of splitting it.
-            final_rows = list(row_defs)
-            # Hard fit (owner, 2026-12-04): a plate row NEVER overflows the
-            # frame — shrink the hero/context size until the widest row
-            # fits (long script heroes used to spill past both edges).
-            for _r_toks, _r_hero, _r_off in final_rows:
-                _r_txt = " ".join(str(_t.get("w", "")) for _t in _r_toks)
-                _r_w = _measure(_r_txt, is_main=_r_hero, custom_sz=(p_hero_sz if _r_hero else p_ctx_sz))
-                if _r_w > width * 0.94:
-                    _f = max(0.30, (width * 0.94) / max(_r_w, 1.0))
-                    if _r_hero:
-                        p_hero_sz = max(20.0, p_hero_sz * _f)
-                    else:
-                        p_ctx_sz = max(16.0, p_ctx_sz * _f)
+            _wl_cfg = (card_gfx or {}).get("word_line")
+            show_ul_flag = (is_light_bg or bool(spec.get("word_line"))) if _wl_cfg is None else bool(_wl_cfg)
 
-            row_hs = [(p_hero_sz * 1.02 if is_h else p_ctx_sz * 1.02) for _, is_h, _ in final_rows]
-            gap_c = -min(row_hs) * 0.08 if len(final_rows) > 1 else 0.0
-            tot_h = sum(row_hs) + gap_c * max(0, len(row_hs) - 1)
-            base_cy = height * 0.50 if bg_hex else float(max(int(height * 0.16), min(int(height * 0.80), video_pos_y if video_pos_y is not None else pos_y)))
-            cur_y = base_cy - tot_h * 0.5
-            exit_ms = min(170, max(95, int(dur_ms_p * 0.16)))
-            exit_s_p = max(120, dur_ms_p - exit_ms)
+            for wi, wt in enumerate(sub_words):
+                ws = raw_starts[wi]
+                we = raw_starts[wi + 1] if (wi + 1 < n_sub) else pe
+                if we <= ws + 0.04:
+                    continue
+                g_idx = sub_offset + wi
+                is_emph = (g_idx in emph_set)
+                w_raw = str(wt.get("w") or "").strip()
+                if not w_raw:
+                    continue
+                w_txt = w_raw.upper() if (is_emph or cfg.get("upper")) else w_raw
 
-            for r_toks, is_hero_row, r_off in final_rows:
-                rh = p_hero_sz * 1.02 if is_hero_row else p_ctx_sz * 1.02
-                ry_c = int(round(cur_y + rh * 0.5))
-                cur_y += rh + gap_c
-                sz_r = int(round(p_hero_sz if is_hero_row else p_ctx_sz))
-                rw_est = sum(_measure(t["w"], is_main=is_hero_row, custom_sz=sz_r) for t in r_toks) + space_unit_px * max(0, len(r_toks) - 1)
-                fit_c = min(100, max(44, int((width * 0.84 / max(rw_est, 1.0)) * 100)))
+                # Large, punchy single-word sizing — emphasized words pop even larger
+                base_sz = float(hero_sz) * (1.42 if is_emph else 1.16)
+                w_est = _measure(w_txt, is_main=True, custom_sz=base_sz)
+                if w_est > width * 0.84:
+                    base_sz = max(34.0, base_sz * ((width * 0.84) / max(w_est, 1.0)))
+                sz_i = int(round(base_sz))
+                w_final = _measure(w_txt, is_main=True, custom_sz=sz_i)
 
-                fg_tags = []
-                glow_tags = []
-                hero_word_ms = []
-                for wi, wt in enumerate(r_toks):
-                    g_idx = sub_offset + r_off + wi
-                    is_tok_emph = is_hero_row or (g_idx in emph_set)
-                    w_txt = wt["w"].upper() if (is_tok_emph and cfg.get("upper")) else wt["w"]
-                    raw_rel = max(0, int(round((max(ps, float(wt.get("s", ps))) - ps) * 1000)))
-                    r0 = min(max(0, exit_s_p - 120), int(raw_rel * (0.20 if spec.get("flash_strobe") else 0.72))) if wi > 0 or is_hero_row else 0
-                    ex_tag = f"\\t({exit_s_p},{dur_ms_p},0.45,\\alpha&HFF&)" if dur_ms_p > exit_s_p + 40 else ""
+                wt0, wt1 = _fmt_ass_time(ws), _fmt_ass_time(we)
+                wdur_ms = max(90, int(round((we - ws) * 1000)))
 
-                    if is_tok_emph:
-                        s_lo = max(36, int(round(fit_c * (0.82 if anim_kind == "elastic-pop" else (1.16 if anim_kind == "impact-punch" else 0.88)))))
-                        s_pk = int(round(fit_c * (1.09 if anim_kind == "elastic-pop" else (0.97 if anim_kind == "impact-punch" else 1.04))))
-                        t1 = r0 + 135
-                        t2 = min(exit_s_p - 25, t1 + 110)
-                        if t2 > t1 + 25:
-                            anim_t = (
-                                f"\\alpha&HFF&\\fscx{s_lo}\\fscy{s_lo}"
-                                f"\\t({r0},{t1},0.25,\\alpha&H00&\\blur0\\fscx{s_pk}\\fscy{s_pk})"
-                                f"\\t({t1},{t2},0.55,\\fscx{fit_c}\\fscy{fit_c}){ex_tag}"
-                            )
-                        else:
-                            anim_t = f"\\alpha&HFF&\\fscx{s_lo}\\fscy{s_lo}\\t({r0},{min(dur_ms_p - 30, r0 + 120)},0.25,\\alpha&H00&\\blur0\\fscx{fit_c}\\fscy{fit_c}){ex_tag}"
-                        fg_tags.append(f"{{{anim_t}}}{w_txt}")
-                        glow_tags.append(f"{{\\alpha&HFF&\\fscx{fit_c}\\fscy{fit_c}\\t({r0},{t1},0.25,\\1a&H96&\\3a&H8E&\\4a&HFF&){ex_tag}}}{w_txt}")
-                        hero_word_ms.append((r0, t1))
-                    else:
-                        s_ctx0 = max(36, int(round(fit_c * 0.95)))
-                        t1_c = min(dur_ms_p - 40, r0 + 115)
-                        fg_tags.append(
-                            f"{{\\alpha&HFF&\\fscx{s_ctx0}\\fscy{s_ctx0}"
-                            f"\\t({r0},{t1_c},0.26,\\1a&H00&\\blur0\\fscx{fit_c}\\fscy{fit_c}){ex_tag}}}{w_txt}"
-                        )
+                # Elastic Bounce keyframe timings scaled gracefully to word duration
+                t_peak = min(105, max(45, int(wdur_ms * 0.34)))
+                t_dip = min(185, max(t_peak + 30, int(wdur_ms * 0.56)))
+                t_settle = min(245, max(t_dip + 25, int(wdur_ms * 0.74)))
+                is_last_w = (wi == n_sub - 1)
+                ex_tag = f"\\fad(0,{min(80, max(40, wdur_ms // 4))})" if (is_last_w and not cont_after) else ""
 
-                if is_hero_row:
-                    shad_hero = "0" if bg_hex else f"{round(max(1.8, 3.0 * scale_f), 1)}"
-                    if spec.get("glow") and not is_light_bg:
-                        g_bord = round(max(3.5, 6.0 * scale_f), 1)
-                        g_blur = round(max(10.0, 15.0 * scale_f), 1)
-                        g_style = f"\\fn{m_font}\\fs{sz_r}\\b{m_bold}\\i{m_italic}\\fsp{tr_fsp}\\1c{acc_ass}\\3c{acc_ass}\\4c&HFF000000&\\bord{g_bord}\\shad0\\blur{g_blur}\\fscx{fit_c}\\fscy{fit_c}"
-                        events.append(
-                            f"Dialogue: 5,{pt0},{pt1},MainGlow,,0,0,0,,"
-                            f"{{\\an5\\pos({width // 2},{ry_c}){g_style}}}{' '.join(glow_tags)}"
-                        )
-                    _wl_cfg = (card_gfx or {}).get("word_line")
-                    show_ul = (is_light_bg or bool(spec.get("word_line"))) if _wl_cfg is None else bool(_wl_cfg)
-                    if show_ul:
-                        # Clean animated underline anchored strictly beneath the focal hero word itself
-                        uw = max(60, int(rw_est * (fit_c / 100.0) * 0.94))
-                        ux0 = (width - uw) // 2
-                        uy0 = int(ry_c + sz_r * (fit_c / 100.0) * 0.45)
-                        uh = max(3, int(4.2 * scale_f))
-                        r_st = hero_word_ms[0][0] if hero_word_ms else 0
-                        r_en = min(exit_s_p, r_st + 210)
-                        ul_a = "&H18&" if is_light_bg else "&H10&"
-                        ul_ex = f"\\t({exit_s_p},{dur_ms_p},0.45,\\alpha&HFF&)" if dur_ms_p > exit_s_p + 40 else ""
-                        events.append(
-                            f"Dialogue: 5,{pt0},{pt1},Main,,0,0,0,,"
-                            f"{{\\an7\\pos(0,0)\\p1\\1c{acc_ass}\\1a{ul_a}\\bord0\\shad0\\clip({ux0},{uy0},{ux0 + 4},{uy0 + uh})\\t({r_st},{r_en},0.25,\\clip({ux0},{uy0},{ux0 + uw},{uy0 + uh})){ul_ex}}}"
-                            f"m {ux0} {uy0} l {ux0 + uw} {uy0} l {ux0 + uw} {uy0 + uh} l {ux0} {uy0 + uh}{{\\p0}}"
-                        )
-                    row_tag = f"\\fn{m_font}\\fs{sz_r}\\b{m_bold}\\i{m_italic}\\fsp{tr_fsp}\\1c{acc_ass}\\3c&HFF000000&\\4c&H84000000&\\bord0\\shad{shad_hero}\\fscx{fit_c}\\fscy{fit_c}"
-                    events.append(
-                        f"Dialogue: 6,{pt0},{pt1},Main,,0,0,0,,"
-                        f"{{\\an5\\pos({width // 2},{ry_c}){row_tag}}}{' '.join(fg_tags)}"
+                s_start = 52 if is_emph else 62
+                s_peak = 116 if is_emph else 110
+                s_dip = 95 if is_emph else 97
+                if wdur_ms >= 210 and t_settle < wdur_ms - 15:
+                    bounce_tags = (
+                        f"\\fscx{s_start}\\fscy{s_start}\\alpha&H88&"
+                        f"\\t(0,{t_peak},0.22,\\alpha&H00&\\fscx{s_peak}\\fscy{s_peak})"
+                        f"\\t({t_peak},{t_dip},0.55,\\fscx{s_dip}\\fscy{s_dip})"
+                        f"\\t({t_dip},{t_settle},0.65,\\fscx100\\fscy100){ex_tag}"
                     )
                 else:
-                    shad_ctx = "0" if bg_hex else f"{round(max(1.4, 2.4 * scale_f), 1)}"
-                    row_tag = f"\\fn{s_font}\\fs{sz_r}\\b0\\i0\\fsp{tr_fsp}\\1c{fg_ass}\\3c&HFF000000&\\4c&H8C000000&\\bord0\\shad{shad_ctx}\\fscx{fit_c}\\fscy{fit_c}"
-                    events.append(
-                        f"Dialogue: 6,{pt0},{pt1},Small,,0,0,0,,"
-                        f"{{\\an5\\pos({width // 2},{ry_c}){row_tag}}}{' '.join(fg_tags)}"
+                    bounce_tags = (
+                        f"\\fscx{s_start}\\fscy{s_start}\\alpha&H88&"
+                        f"\\t(0,{t_peak},0.25,\\alpha&H00&\\fscx{s_peak}\\fscy{s_peak})"
+                        f"\\t({t_peak},{min(wdur_ms - 10, t_peak + 70)},0.6,\\fscx100\\fscy100){ex_tag}"
                     )
+
+                col_ass = acc_ass if is_emph else fg_ass
+                shad_w = "0" if bg_hex else f"{round(max(2.0, 3.2 * scale_f), 1)}"
+                bord_w = "0" if bg_hex else f"{round(max(1.2, 2.0 * scale_f), 1)}"
+
+                if is_emph and spec.get("glow") and not is_light_bg:
+                    g_bord = round(max(4.0, 6.5 * scale_f), 1)
+                    g_blur = round(max(11.0, 16.0 * scale_f), 1)
+                    events.append(
+                        f"Dialogue: 5,{wt0},{wt1},MainGlow,,0,0,0,,"
+                        f"{{\\an5\\pos({width // 2},{base_cy})\\fn{m_font}\\fs{sz_i}\\b{m_bold}\\i{m_italic}\\fsp{tr_fsp}"
+                        f"\\1c{acc_ass}\\3c{acc_ass}\\4c&HFF000000&\\1a&H94&\\3a&H8A&\\bord{g_bord}\\shad0\\blur{g_blur}"
+                        f"\\fscx{s_start}\\fscy{s_start}\\t(0,{t_peak},0.25,\\fscx100\\fscy100){ex_tag}}}{w_txt}"
+                    )
+
+                if is_emph and show_ul_flag:
+                    uw = max(64, int(w_final * 0.94))
+                    ux0 = (width - uw) // 2
+                    uy0 = int(base_cy + sz_i * 0.46)
+                    uh = max(4, int(5.0 * scale_f))
+                    ul_a = "&H18&" if is_light_bg else "&H10&"
+                    ul_en = min(wdur_ms - 10, max(85, t_dip))
+                    events.append(
+                        f"Dialogue: 5,{wt0},{wt1},Main,,0,0,0,,"
+                        f"{{\\an7\\pos(0,0)\\p1\\1c{acc_ass}\\1a{ul_a}\\bord0\\shad0"
+                        f"\\clip({ux0},{uy0},{ux0 + 6},{uy0 + uh})\\t(0,{ul_en},0.25,\\clip({ux0},{uy0},{ux0 + uw},{uy0 + uh})){ex_tag}}}"
+                        f"m {ux0} {uy0} l {ux0 + uw} {uy0} l {ux0 + uw} {uy0 + uh} l {ux0} {uy0 + uh}{{\\p0}}"
+                    )
+
+                row_tag = (
+                    f"\\fn{m_font if is_emph else s_font}\\fs{sz_i}\\b{m_bold if is_emph else -1}\\i{m_italic if is_emph else 0}"
+                    f"\\fsp{tr_fsp}\\1c{col_ass}\\3c&HFF000000&\\4c&H84000000&\\bord{bord_w}\\shad{shad_w}{bounce_tags}"
+                )
+                events.append(
+                    f"Dialogue: 6,{wt0},{wt1},Main,,0,0,0,,"
+                    f"{{\\an5\\pos({width // 2},{base_cy}){row_tag}}}{w_txt}"
+                )
 
         if spec.get("kind") == "fullscreen_flip":
             if dir_mode == "ltr" or n_w == 1:
@@ -2598,10 +2575,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             bd_fx, bd_idxs, bd_gfx, bd_acc = backdrop_map[cap_idx]
             _cont_b = backdrop_map.get(cap_idx - 1, (None,))[0] == bd_fx
             _cont_a = backdrop_map.get(cap_idx + 1, (None,))[0] == bd_fx
+            # Tighten backdrop end strictly to the last spoken word (+0.05s) so the fullscreen
+            # plate exits immediately when the phrase finishes and NEVER lingers over the face!
+            _last_we = float(words[-1].get("e", cap_e)) if words else cap_e
+            _bd_end = min(next_s, max(cap_s + 0.22, eff_end)) if _cont_a else max(cap_s + 0.22, min(eff_end, _last_we + 0.05))
             _emit_backdrop_card(
                 words,
                 cap_s,
-                eff_end,
+                _bd_end,
                 bd_fx,
                 card_m_set=m_set_all,
                 fx_idxs=bd_idxs,

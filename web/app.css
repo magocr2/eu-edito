@@ -913,16 +913,67 @@ body {
 .pv-motion-card {
   position: absolute; top: 11.5%; left: 50%; transform: translateX(-50%); z-index: 6;
   display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 14px;
-  max-width: 86%; background: rgba(10,16,22,0.90); border: 1.5px solid var(--mc-acc, #FACC15);
+  max-width: 86%; background: rgba(10,16,22,0.92); border: 1.5px solid var(--mc-acc, #FACC15);
   box-shadow: 0 8px 22px rgba(0,0,0,0.55); pointer-events: none;
   animation: pvMcIn 0.24s cubic-bezier(.16,1,.3,1);
 }
 .pv-motion-card img { width: 28px; height: 28px; object-fit: contain; flex-shrink: 0; }
 .pv-motion-card .pmc-txt { display: flex; flex-direction: column; text-align: left; line-height: 1.15; }
 .pv-motion-card strong { font-size: 11.5px; font-weight: 800; color: var(--mc-acc, #FACC15); letter-spacing: -0.01em; }
-.pv-motion-card small { font-size: 9.5px; color: #e2e8f0; opacity: 0.92; }
+.pv-motion-card small { font-size: 9.5px; color: #e2e8f0; opacity: 0.94; font-weight: 600; }
+.pv-motion-card[data-kind="cta"] { border-radius: 999px; background: rgba(7,22,14,0.94); }
+.pv-motion-card[data-kind="cta"] strong { color: #ffffff; }
+.pv-motion-card[data-kind="cta"] small { color: var(--mc-acc, #22C55E); }
+.pv-motion-card[data-kind="alert"] { background: rgba(34,9,13,0.95); border-color: #ef4444; border-top-width: 3px; }
+.pv-motion-card[data-kind="alert"] strong { color: #ffffff; }
+.pv-motion-card[data-kind="alert"] small { color: #fca5a5; }
+.pv-motion-card[data-kind="checklist"] { background: rgba(6,29,20,0.95); border-color: #10b981; }
+.pv-motion-card[data-kind="checklist"] strong { color: #ecfdf5; }
+.pv-motion-card[data-kind="checklist"] small { color: #6ee7b7; }
+.pv-motion-card[data-kind="quote"] { background: rgba(252,253,255,0.96); border-color: var(--mc-acc, #6366F1); border-left: 4px solid var(--mc-acc, #6366F1); }
+.pv-motion-card[data-kind="quote"] strong { color: #0f172a; }
+.pv-motion-card[data-kind="quote"] small { color: #475569; }
+.pv-motion-card[data-kind="notif"] { background: rgba(24,34,49,0.94); border-color: rgba(255,255,255,0.28); border-radius: 16px; }
+.pv-motion-card[data-kind="notif"] strong { color: #ffffff; }
+.pv-motion-card[data-kind="notif"]::after { content: 'agora'; font-size: 8.5px; color: #94a3b8; align-self: flex-start; margin-left: 4px; font-weight: 700; }
+.pv-motion-card[data-kind="step"] .pmc-txt { flex-direction: column-reverse; gap: 2px; }
+.pv-motion-card[data-kind="step"] strong { color: #ffffff; }
+.pv-motion-card[data-kind="step"] small { display: inline-block; align-self: flex-start; background: var(--mc-acc, #FACC15); color: #090d14; padding: 1px 6px; border-radius: 999px; font-size: 8.5px; font-weight: 800; }
 @keyframes pvMcIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .mc-list-icon { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; }
+
+/* ---- v43: Construtor Visual de Cards 3D & Bounce Palavra-por-Palavra em Cenas ---- */
+.mc-builder-form {
+  margin-top: 8px; padding: 10px; border-radius: 12px;
+  background: rgba(6,13,9,0.92); border: 1px solid rgba(34,197,94,0.34);
+}
+.mc-builder-form[hidden] { display: none; }
+.mc-icon-grid {
+  display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px;
+  max-height: 128px; overflow-y: auto; padding: 5px; border-radius: 10px;
+  background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.10);
+}
+.mc-icon-btn {
+  display: flex; align-items: center; justify-content: center; padding: 5px;
+  border-radius: 8px; border: 1.5px solid transparent; background: rgba(255,255,255,0.04); cursor: pointer;
+}
+.mc-icon-btn:hover { background: rgba(255,255,255,0.12); }
+.mc-icon-btn.is-active { background: rgba(34,197,94,0.22); border-color: var(--green-bright); }
+.mc-icon-btn img { width: 24px; height: 24px; object-fit: contain; pointer-events: none; }
+
+.live-overlay.is-bd-bounce-mode { top: 50% !important; transform: translate(-50%, -50%) scale(calc(var(--cap-scale, 1) * var(--cap-fit, 1))) !important; }
+.bfx-bounce-word {
+  display: inline-block; font-weight: 900; line-height: 1.05; text-align: center;
+  animation: bfxWordBounce 0.25s cubic-bezier(.18,1.35,.32,1) both;
+}
+.bfx-bounce-word.is-hero { font-size: 1.48em; }
+.bfx-bounce-word.is-norm { font-size: 1.24em; color: var(--bfx-fg, #ffffff); }
+@keyframes bfxWordBounce {
+  0% { opacity: 0.25; transform: scale(0.54); }
+  52% { opacity: 1; transform: scale(1.15); }
+  78% { opacity: 1; transform: scale(0.96); }
+  100% { opacity: 1; transform: scale(1); }
+}
 
 /* ---- Controles de Transporte do Player Persistente ---- */
 .pv-transport {
