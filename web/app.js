@@ -1005,21 +1005,16 @@ function analyzeCaptionsSmart(captions, autoApply = false) {
       if (sc > 0 && n >= 4 && (i === 1 || i === n - 2)) sc -= 3.5;
       return { i, sc };
     }).sort((a, b) => b.sc - a.sc);
-    let topIndices = [];
-    if (n === 2 && toks.join(' ').length <= 16 && !/[.!?,;]$/.test(toks[0])) {
-      topIndices = [0, 1];
-    } else {
-      topIndices = scored.filter((x) => x.sc >= 3.5).slice(0, 1).map((x) => x.i);
-      if (!topIndices.length && toks.length) topIndices.push(guessDefaultMainIdx(toks));
-      if (topIndices.length === 1 && topIndices[0] > 0) {
-        const prevClean = toks[topIndices[0] - 1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-        const curClean = toks[topIndices[0]].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-        if ((prevClean === 'por' && ['mes', 'dia', 'ano', 'hora', 'semana', 'aqui'].includes(curClean))
-          || (prevClean === 'de' && ['verdade', 'graca', 'gracas', 'fato'].includes(curClean))
-          || (prevClean === 'sem' && ['duvida', 'parar'].includes(curClean))
-          || (prevClean === 'todo' && ['dia', 'mundo'].includes(curClean))) {
-          topIndices = [topIndices[0] - 1, topIndices[0]];
-        }
+    let topIndices = scored.filter((x) => x.sc >= 3.5).slice(0, 1).map((x) => x.i);
+    if (!topIndices.length && toks.length) topIndices.push(guessDefaultMainIdx(toks));
+    if (topIndices.length === 1 && topIndices[0] > 0) {
+      const prevClean = toks[topIndices[0] - 1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+      const curClean = toks[topIndices[0]].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+      if ((prevClean === 'por' && ['mes', 'dia', 'ano', 'hora', 'semana', 'aqui'].includes(curClean))
+        || (prevClean === 'de' && ['verdade', 'graca', 'gracas', 'fato'].includes(curClean))
+        || (prevClean === 'sem' && ['duvida', 'parar'].includes(curClean))
+        || (prevClean === 'todo' && ['dia', 'mundo'].includes(curClean))) {
+        topIndices = [topIndices[0] - 1, topIndices[0]];
       }
     }
     const prevEnd = idx > 0 ? Number(caps[idx - 1].e || 0) : 0;
@@ -2607,6 +2602,7 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
       if (hasScene) return;
       const idxs = Array.isArray(wf.word_indices) && wf.word_indices.length ? wf.word_indices : [0];
       cap.effects = cap.effects || [];
+      const wStart = Number(cap.words?.[idxs[0]]?.s ?? cap.s ?? 0);
       cap.effects.push({
         id: 'aiw_' + Date.now() + '_' + wf.cap_idx,
         _ai: true,
@@ -2616,7 +2612,7 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
         span: 1,
         gfx_cfg: { color: getModelAccentHex(), thickness: 2.2, length: 100, anim_dur: 0.48 },
         accent_color: getModelAccentHex(),
-        start: Number(Number(cap.s || 0).toFixed(2)),
+        start: Number(wStart.toFixed(2)),
         end: Number(Number(cap.e || 0).toFixed(2)),
       });
     });

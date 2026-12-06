@@ -2163,9 +2163,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 ) + eff_sp_px * max(0, len(grp) - 1)
                 grp_w_px = grp_w * (fit_pct / 100.0)
                 cx_m = int(row_left_x + pre_w * (fit_pct / 100.0) + grp_w_px * 0.5)
-                m_start_s = float(f_start) if f_start not in (None, "") else max(cap_s, float(tokens[g0].get("s", cap_s)))
+                tok_s = max(cap_s, float(tokens[g0].get("s", cap_s)))
+                m_start_s = max(tok_s, float(f_start)) if f_start not in (None, "") else tok_s
                 if m_start_s >= cap_e - 0.12:
-                    m_start_s = max(cap_s, cap_e - 0.35)
+                    m_start_s = max(cap_s, min(tok_s, cap_e - 0.30))
                 fx_end_s = max(m_start_s + 0.18, float(cap_e))
                 emit_ass_graphic_fx(
                     events, fx_kind, cx_m, y_row, grp_w_px, inline_m_sz * (fit_pct / 100.0),
@@ -2173,6 +2174,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     max(200, int((fx_end_s - m_start_s) * 1000)),
                     scale_f, f_acc_ass, gfx_cfg=f_cfg,
                 )
+
+        pill_tok_set = set(fx_set) if row_fx in ("pill", "bar", "hand-mark") else set()
+        for ex in (extra_fx_rows or []):
+            if str(ex.get("fx") or "").strip().lower() in ("pill", "bar", "hand-mark"):
+                pill_tok_set |= set(ex.get("local_set") or [])
 
         if fx_set and row_fx not in ("none", ""):
             _emit_fx_for_set(row_fx, fx_set, eff_gfx_cfg, eff_accent_ass)
@@ -2183,9 +2189,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
         # Frosted dark glass plate behind highlighted word(s) when finish_norm == "glass"
         row_lx = safe_x if r_align == "left" else (safe_x - est_w * (fit_pct / 100.0) if r_align == "right" else safe_x - half_w)
-        if m_set and finish_norm == "glass" and row_fx != "pill":
+        glass_m_set = m_set - pill_tok_set
+        if glass_m_set and finish_norm == "glass" and row_fx != "pill":
             m_runs = []
-            for idx_m in sorted(m_set):
+            for idx_m in sorted(glass_m_set):
                 if m_runs and idx_m == m_runs[-1][-1] + 1:
                     m_runs[-1].append(idx_m)
                 else:
@@ -2297,8 +2304,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 s0 = max(38, int(round(fit_pct * 0.96)))
                 w_motion = f"\\pos({tok_cx},{y_row})\\fad({fad_in_w},{out_fad_ms})\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.28,\\fscx{fit_pct}\\fscy{fit_pct})"
 
+            is_on_pill = (idx in pill_tok_set)
+            tok_eff_fx = "pill" if is_on_pill else row_fx
+
             # Soft diffused optical drop-shadow behind text (zero hard outline, crisp readability over bright skin!)
-            if not (is_m and finish_norm == "glass") and row_fx != "pill" and not is_ed_contrast:
+            if not (is_m and finish_norm == "glass") and not is_on_pill and row_fx != "pill" and not is_ed_contrast:
                 cush_sz = inline_m_sz if (is_m or is_c) else s_size
                 cush_fn = ecfg["main_font"] if (is_m or is_c) else ecfg["small_font"]
                 cush_b = (-1 if (is_c and cine_bold) else ecfg["main_bold"]) if (is_m or is_c) else ecfg["small_bold"]
@@ -2314,14 +2324,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 )
 
             # Soft luminous colored aura behind highlight words
-            if (is_m or (is_c and cine_glow)) and use_soft_glow and row_fx != "pill":
-                sw_g = _inline_switch(is_m, is_glow=True, main_sz_override=inline_m_sz, is_cine=is_c, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=row_fx)
+            if (is_m or (is_c and cine_glow)) and use_soft_glow and not is_on_pill and row_fx != "pill":
+                sw_g = _inline_switch(is_m, is_glow=True, main_sz_override=inline_m_sz, is_cine=is_c, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=tok_eff_fx)
                 events.append(
                     f"Dialogue: 1,{wt0s},{t1s},MainGlow,,0,0,0,,"
                     f"{{\\an5{w_motion}{sw_g}\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&}}{txt}"
                 )
 
-            sw_fg = _inline_switch(is_m, is_glow=False, main_sz_override=inline_m_sz, is_cine=is_c, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=row_fx)
+            sw_fg = _inline_switch(is_m, is_glow=False, main_sz_override=inline_m_sz, is_cine=is_c, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=tok_eff_fx)
             layer_id = 3 if is_c else (2 if is_m else 1)
             events.append(
                 f"Dialogue: {layer_id},{wt0s},{t1s},{'Main' if is_m else 'Small'},,0,0,0,,"
