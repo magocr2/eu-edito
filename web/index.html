@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <meta name="theme-color" content="#060b08">
+  <meta name="theme-color" content="#000000" id="metaThemeColor">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Eu Edito">
-  <title>Eu Edito · Editor Profissional de Vídeos</title>
+  <title>Eu Edito · Studio Pro</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
   <link rel="apple-touch-icon" href="/assets/icon.svg">
@@ -20,11 +20,13 @@
         <img src="/assets/icon.svg" alt="Eu Edito" width="36" height="36">
         <div>
           <strong>EU EDITO</strong>
-          <small>EDITOR DE VÍDEOS SIMPLES &amp; PRO</small>
+          <small>STUDIO PRO · LIQUID GLASS</small>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:6px">
-        <button type="button" id="openPrivacyModalBtn" class="sec-badge-btn" title="Segurança, Privacidade &amp; LGPD">🔒 Seguro · LGPD</button>
+      <div class="topbar-actions">
+        <span class="engine-pill" id="engineStatusPill" title="Motor de renderização ativo"><span class="engine-dot"></span>FFmpeg 9 · Motion Pro</span>
+        <button type="button" id="themeToggleBtn" class="theme-toggle-btn" title="Alternar entre Vidro Escuro e Vidro Claro padrão Apple">◐ Claro</button>
+        <button type="button" id="openPrivacyModalBtn" class="sec-badge-btn" title="Segurança, Privacidade &amp; LGPD">🔒 LGPD</button>
         <button type="button" id="installBtn" class="install-pill" hidden>📲 Instalar</button>
       </div>
     </header>
@@ -75,9 +77,9 @@
             <button type="button" id="pvSizeUp" aria-label="Aumentar">A+</button>
           </div>
 
-          <div id="liveOverlay" class="live-overlay style-classic">
-            <div class="row-wrap"><small>só que eu</small></div>
-            <div class="row-wrap"><strong>FARIA DIFERENTE</strong></div>
+          <div id="liveOverlay" class="live-overlay style-apple-glass finish-glass">
+            <div class="row-wrap"><small>design limpo em</small></div>
+            <div class="row-wrap"><strong>vidro puro</strong></div>
           </div>
         </div>
 
@@ -237,82 +239,98 @@
         </div>
 
         <div class="cat-tabs cat-tabs-4" id="catTabs">
-          <button type="button" class="cat-tab is-active" data-cat="traditional">🏛️ Clássicos</button>
-          <button type="button" class="cat-tab" data-cat="dynamic">⚡ Modernos</button>
-          <button type="button" class="cat-tab" data-cat="highlight">✨ Destaques</button>
-          <button type="button" class="cat-tab" data-cat="minimal_cursive"><svg class="tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg> Cursivos</button>
+          <button type="button" class="cat-tab is-active" data-cat="traditional">Apple &amp; Clássicos</button>
+          <button type="button" class="cat-tab" data-cat="dynamic">Dinâmicos</button>
+          <button type="button" class="cat-tab" data-cat="highlight">Cápsulas &amp; Cor</button>
+          <button type="button" class="cat-tab" data-cat="minimal_cursive">Finos &amp; Cursivos</button>
         </div>
 
         <div class="style-grid" id="styleGrid">
-          <!-- Tradicionais -->
-          <button type="button" class="style-pill is-active" data-cat="traditional" data-style="classic">
-            <span class="mini-sample"><small>só que eu</small> <b>FARIA DIFERENTE</b></span>
-            <strong>Impacto Bold</strong><small class="pill-sub">Clássico Original</small>
+          <!-- 1. Apple Studio & Tradicionais (9) -->
+          <button type="button" class="style-pill is-active" data-cat="traditional" data-style="apple-glass">
+            <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">design em</small> <b class="ms-apple-glass">vidro puro</b></span>
+            <strong>Apple Liquid Glass</strong><small class="pill-sub">Vidro fosco + Switzer Pro</small>
+          </button>
+          <button type="button" class="style-pill" data-cat="traditional" data-style="apple-keynote">
+            <span class="mini-sample"><small style="font-family:'JakartaLight',sans-serif">detalhe</small> <b style="font-family:'SwitzerExtraBold',sans-serif;letter-spacing:-0.03em">extraordinário</b></span>
+            <strong>Apple Keynote Pro</strong><small class="pill-sub">Titânio &amp; branco puro</small>
+          </button>
+          <button type="button" class="style-pill" data-cat="traditional" data-style="classic">
+            <span class="mini-sample"><small>só que eu</small> <b style="font-family:'CreatoExtraBold',sans-serif">FARIA DIFERENTE</b></span>
+            <strong>Impacto Bold</strong><small class="pill-sub">Clássico P&amp;B Studio</small>
           </button>
           <button type="button" class="style-pill" data-cat="traditional" data-style="clean-9">
-            <span class="mini-sample"><small>leitura limpa e</small> <b>fluida</b></span>
-            <strong>Minimalista Suave</strong><small class="pill-sub">Leve e limpo</small>
+            <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">leitura limpa e</small> <b>fluida</b></span>
+            <strong>Minimalista Suave</strong><small class="pill-sub">Leve e fluido</small>
           </button>
           <button type="button" class="style-pill" data-cat="traditional" data-style="clean-10">
-            <span class="mini-sample"><small>se eu fosse</small> <b style="color:#a375fa">começar</b></span>
-            <strong>Destaque na Linha</strong><small class="pill-sub">Sempre 1 linha</small>
+            <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">se eu fosse</small> <b style="font-family:'SwitzerBold',sans-serif">começar</b></span>
+            <strong>Destaque na Linha</strong><small class="pill-sub">Sempre 1 linha contínua</small>
           </button>
           <button type="button" class="style-pill" data-cat="traditional" data-style="clean-11">
-            <span class="mini-sample ms-serif"><small>elegância e</small> <i>sofisticação</i></span>
-            <strong>Editorial Garamond</strong><small class="pill-sub">Itálico clássico</small>
+            <span class="mini-sample ms-serif"><small style="font-family:'SwitzerLight',sans-serif">elegância e</small> <i>sofisticação</i></span>
+            <strong>Editorial Garamond</strong><small class="pill-sub">Apple Heritage itálico</small>
           </button>
           <button type="button" class="style-pill" data-cat="traditional" data-style="clean-15">
-            <span class="mini-sample"><small>uma forma de</small> <b>imaginar</b></span>
-            <strong>Entrada e Pausa</strong><small class="pill-sub">Ritmo limpo</small>
+            <span class="mini-sample"><small style="font-family:'JakartaLight',sans-serif">forma de</small> <b style="font-family:'JakartaExtraBold',sans-serif">imaginar</b></span>
+            <strong>Entrada e Pausa</strong><small class="pill-sub">Geométrico limpo</small>
           </button>
           <button type="button" class="style-pill" data-cat="traditional" data-style="clean-lavish">
-            <span class="mini-sample ms-lavish"><small>Essa</small> <b>CAMPANHA</b></span>
-            <strong>Lavish Elegance</strong><small class="pill-sub">Display elegante</small>
+            <span class="mini-sample ms-lavish"><small style="font-family:'MontserratLight',sans-serif">Essa</small> <b>CAMPANHA</b></span>
+            <strong>Lavish Elegance</strong><small class="pill-sub">Sans fina + Couture</small>
           </button>
           <button type="button" class="style-pill" data-cat="traditional" data-style="clean">
-            <span class="mini-sample ms-serif"><i>composição</i> <b>seguidores</b></span>
-            <strong>Composições Brancas</strong><small class="pill-sub">Itálico + médio</small>
+            <span class="mini-sample ms-serif"><i>composição</i> <b style="font-family:'SwitzerBold',sans-serif;font-style:normal;font-size:12.5px">seguidores</b></span>
+            <strong>Composições Brancas</strong><small class="pill-sub">Garamond + Switzer</small>
           </button>
 
-          <!-- Dinâmicas -->
+          <!-- 2. Dinâmicas Pro (10) -->
+          <button type="button" class="style-pill" data-cat="dynamic" data-style="editorial-noir" hidden>
+            <span class="mini-sample"><small style="font-family:'SwitzerExtraLight',sans-serif">narrativa</small> <span class="ms-serif-fine" style="font-size:16px">cinema puro</span></span>
+            <strong>Cinema Noir &amp; Serifa</strong><small class="pill-sub">Apple TV+ Editorial</small>
+          </button>
           <button type="button" class="style-pill" data-cat="dynamic" data-style="editorial-motion" hidden>
             <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif;font-weight:300;letter-spacing:-0.04em">se torne</small> <b style="font-family:'SwitzerBold',sans-serif;font-weight:800;color:#fff;letter-spacing:-0.04em">mais valioso</b></span>
-            <strong>Editorial Dinâmico</strong><small class="pill-sub">Switzer · Rosto/Corpo + Blur/P&amp;B</small>
+            <strong>Editorial Dinâmico</strong><small class="pill-sub">Rosto/Corpo + Blur/P&amp;B</small>
           </button>
           <button type="button" class="style-pill" data-cat="dynamic" data-style="big-word" hidden>
-            <span class="mini-sample"><small>muda</small> <b style="font-size:14px;color:#facc15">TUDO</b></span>
+            <span class="mini-sample"><small>muda</small> <b style="font-size:14.5px;color:#facc15">TUDO</b></span>
             <strong>Big Word</strong><small class="pill-sub">Palavra gigante</small>
           </button>
           <button type="button" class="style-pill" data-cat="dynamic" data-style="editorial-serif" hidden>
-            <span class="mini-sample ms-serif"><small>o vídeo</small> <b>PERFEITO</b></span>
+            <span class="mini-sample ms-serif"><small>o vídeo</small> <b class="ms-ul">PERFEITO</b></span>
             <strong>Editorial Serif</strong><small class="pill-sub">Acima do rosto</small>
           </button>
           <button type="button" class="style-pill" data-cat="dynamic" data-style="layered-type" hidden>
-            <span class="mini-sample"><small>a maioria</small> <b style="color:#ffd66c">COMPARAM</b></span>
+            <span class="mini-sample"><small>a maioria</small> <b style="color:#ffd66c;font-family:'SwitzerExtraBold',sans-serif">COMPARAM</b></span>
             <strong>Contraste Gold</strong><small class="pill-sub">Dourado + escalonado</small>
           </button>
           <button type="button" class="style-pill" data-cat="dynamic" data-style="pink-highlight" hidden>
-            <span class="mini-sample"><small>mas a</small> <b class="ms-bar">verdade</b></span>
-            <strong>Faixa Rosa</strong><small class="pill-sub">Caixa colorida</small>
+            <span class="mini-sample"><small>mas a</small> <b class="ms-bar" style="font-family:'AppleGaramondBold',serif;font-style:italic">verdade</b></span>
+            <strong>Cápsula Editorial</strong><small class="pill-sub">Faixa + Serifa Bold</small>
           </button>
           <button type="button" class="style-pill" data-cat="dynamic" data-style="clean-dynamic" hidden>
-            <span class="mini-sample"><small>clara e</small> <b style="color:#4ade80">direta</b></span>
+            <span class="mini-sample"><small>clara e</small> <b style="font-family:'SwitzerExtraBold',sans-serif">direta</b></span>
             <strong>Clean Dynamic</strong><small class="pill-sub">Educativo &amp; pro</small>
           </button>
           <button type="button" class="style-pill" data-cat="dynamic" data-style="clean-12" hidden>
-            <span class="mini-sample"><small>ritmo</small> <b>EM MOVIMENTO</b></span>
-            <strong>Pop Dinâmico</strong><small class="pill-sub">DM Sans pop</small>
+            <span class="mini-sample"><small>ritmo</small> <b style="font-family:'MontserratExtraBold',sans-serif">MOVIMENTO</b></span>
+            <strong>Keyframe Motion</strong><small class="pill-sub">Pop geométrico</small>
           </button>
           <button type="button" class="style-pill" data-cat="dynamic" data-style="clean-13" hidden>
-            <span class="mini-sample ms-serif"><i>deslize</i> <b>CURIOSIDADE</b></span>
-            <strong>Entrada Lateral</strong><small class="pill-sub">Deslize lateral</small>
+            <span class="mini-sample"><i style="font-family:'CormorantLightItalic',serif;font-size:13px">deslize</i> <b style="font-family:'SwitzerExtraBold',sans-serif">CURIOSIDADE</b></span>
+            <strong>Entrada Lateral</strong><small class="pill-sub">Cormorant + Switzer</small>
           </button>
           <button type="button" class="style-pill" data-cat="dynamic" data-style="oswald-clean" hidden>
             <span class="mini-sample"><small>foco no</small> <b style="color:#38bdf8;font-family:'OswaldBold',sans-serif">RESULTADO</b></span>
             <strong>Oswald Urbano</strong><small class="pill-sub">Fina + condensada</small>
           </button>
 
-          <!-- Destaques -->
+          <!-- 3. Cápsulas & Destaques (5) -->
+          <button type="button" class="style-pill" data-cat="highlight" data-style="studio-pill-mono" hidden>
+            <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">padrão</small> <b class="ms-apple-pill-wb">APPLE PRO</b></span>
+            <strong>Cápsula Branca Apple</strong><small class="pill-sub">P&amp;B invertido de estúdio</small>
+          </button>
           <button type="button" class="style-pill" data-cat="highlight" data-style="highlight-words" hidden>
             <span class="mini-sample"><small>eu</small> <b style="color:#facc15">FARIA DIFERENTE</b></span>
             <strong>Highlight Words</strong><small class="pill-sub">Cor + brilho equilibrado</small>
@@ -323,16 +341,16 @@
           </button>
           <button type="button" class="style-pill" data-cat="highlight" data-style="clean-14" hidden>
             <span class="mini-sample ms-serif"><small>Você</small> <b style="color:#ffdfc4">comemorou</b></span>
-            <strong>Editorial Destaque</strong><small class="pill-sub">Pêssego suave</small>
+            <strong>Editorial Destaque</strong><small class="pill-sub">Champagne suave</small>
           </button>
           <button type="button" class="style-pill" data-cat="highlight" data-style="anton-impact" hidden>
             <span class="mini-sample"><small>isolar o</small> <b style="color:#facc15;font-family:'Anton',sans-serif">IMPACTO</b></span>
             <strong>Anton Punch</strong><small class="pill-sub">Ultra impacto</small>
           </button>
 
-          <!-- Finos, Leves & Cursivos -->
+          <!-- 4. Finos, Leves & Cursivos (8) -->
           <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-cursive" hidden>
-            <span class="mini-sample"><small>em</small> <span class="ms-cursive" style="color:#fff">harmonia</span></span>
+            <span class="mini-sample"><small>em</small> <span class="ms-cursive" style="color:#fff;font-family:'Allura',cursive">harmonia</span></span>
             <strong>Cursiva Fina Leve</strong><small class="pill-sub">Montserrat + Allura</small>
           </button>
           <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-vibes" hidden>
@@ -340,11 +358,11 @@
             <strong>Caligrafia Dourada</strong><small class="pill-sub">Outfit fina + Great Vibes</small>
           </button>
           <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-alex" hidden>
-            <span class="mini-sample"><small>sua</small> <span class="ms-cursive" style="color:#a7f3d0">história</span></span>
+            <span class="mini-sample"><small>sua</small> <span class="ms-cursive" style="color:#a7f3d0;font-family:'AlexBrush',cursive">história</span></span>
             <strong>Manuscrito Elegante</strong><small class="pill-sub">Jakarta fina + Alex Brush</small>
           </button>
           <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="paris-editorial" hidden>
-            <span class="mini-sample"><small>momento</small> <span class="ms-cursive" style="color:#f9a8d4">único</span></span>
+            <span class="mini-sample"><small>momento</small> <span class="ms-cursive" style="color:#f9a8d4;font-family:'Parisienne',cursive">único</span></span>
             <strong>Paris Light</strong><small class="pill-sub">Cormorant + Parisienne</small>
           </button>
           <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="script-pop" hidden>
@@ -352,7 +370,7 @@
             <strong>Cursiva Dinâmica</strong><small class="pill-sub">Poppins fina + Dancing</small>
           </button>
           <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="caveat-casual" hidden>
-            <span class="mini-sample"><small>anota</small> <b style="color:#facc15;font-family:'CaveatBold',cursive">esse segredo</b></span>
+            <span class="mini-sample"><small>anota</small> <b style="color:#facc15;font-family:'CaveatBold',cursive;font-size:14px">esse segredo</b></span>
             <strong>Notas à Mão</strong><small class="pill-sub">Montserrat + Caveat</small>
           </button>
           <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="instrument-chic" hidden>
@@ -370,23 +388,32 @@
           <div class="row-2">
             <div class="field">
               <span class="color-head"><label for="customColorToggle">Cor do destaque</label><input type="checkbox" id="customColorToggle" checked></span>
-              <input type="color" id="accentColor" value="#22C55E" aria-label="Cor de destaque">
+              <input type="color" id="accentColor" value="#FFFFFF" aria-label="Cor de destaque">
+              <div class="s3-swatch-bar" id="s3Swatches" aria-label="Paleta rápida de destaque">
+                <button type="button" class="s3-swatch is-active" data-col="#FFFFFF" style="background:#FFFFFF" title="Branco Puro Apple"></button>
+                <button type="button" class="s3-swatch" data-col="#D2D2D7" style="background:#D2D2D7" title="Prata Titânio"></button>
+                <button type="button" class="s3-swatch" data-col="#FACC15" style="background:#FACC15" title="Ouro Studio"></button>
+                <button type="button" class="s3-swatch" data-col="#34D399" style="background:#34D399" title="Esmeralda"></button>
+                <button type="button" class="s3-swatch" data-col="#38BDF8" style="background:#38BDF8" title="Azul Pro"></button>
+                <button type="button" class="s3-swatch" data-col="#F472B6" style="background:#F472B6" title="Rosa Editorial"></button>
+              </div>
             </div>
             <div class="field">
-              <label for="textColor">Cor do texto</label>
-              <input type="color" id="textColor" value="#FFFFFF" aria-label="Cor texto base">
+              <label for="textColor">Cor do texto de apoio</label>
+              <input type="color" id="textColor" value="#E5E5EA" aria-label="Cor texto base">
+              <small style="font-size:10px;color:var(--muted);margin-top:2px">Prata suave destaca o branco puro sem poluir</small>
             </div>
           </div>
           <div class="row-2" style="margin-top:8px">
             <label class="field"><span>Altura na tela (<b id="posYVal">74%</b>)</span><input type="range" id="posY" min="14" max="86" value="74"></label>
             <label class="field"><span>Tamanho (<b id="capScaleVal">100%</b>)</span><input type="range" id="capScale" min="65" max="135" step="5" value="100"></label>
           </div>
-          <span class="res-label" style="margin-top:10px">Visibilidade &amp; Acabamento do Destaque (evita brilho estourado)</span>
+          <span class="res-label" style="margin-top:10px">Acabamento Óptico do Destaque</span>
           <div class="res-grid" id="finishGrid" style="grid-template-columns:repeat(4,1fr)">
-            <button type="button" class="res-pill is-active" data-finish="balanced"><strong>✨ Equilibrado</strong><small>Brilho seguro</small></button>
-            <button type="button" class="res-pill" data-finish="glass"><strong>🧊 Placa Fosca</strong><small>Fundo vidro</small></button>
-            <button type="button" class="res-pill" data-finish="crisp3d"><strong>💎 3D Nítido</strong><small>Sem estourar</small></button>
-            <button type="button" class="res-pill" data-finish="neon"><strong>🌟 Neon</strong><small>Mais aura</small></button>
+            <button type="button" class="res-pill" data-finish="balanced"><strong>Equilibrado</strong><small>Sombra suave</small></button>
+            <button type="button" class="res-pill is-active" data-finish="glass"><strong>Liquid Glass</strong><small>Vidro Apple</small></button>
+            <button type="button" class="res-pill" data-finish="crisp3d"><strong>3D Nítido</strong><small>Relevo limpo</small></button>
+            <button type="button" class="res-pill" data-finish="neon"><strong>Halo</strong><small>Luz difusa</small></button>
           </div>
           <label class="toggle-row" style="margin-top:10px">
             <div><strong>🪄 Auto-Ornar Fontes &amp; Encaixe</strong><small>Ajusta o melhor encaixe de fontes conforme as falas do vídeo</small></div>
@@ -734,7 +761,7 @@
           <div>
             <span class="quiz-q-tag">Passo Final (5 de 5)</span>
             <h2>Tudo pronto! Como quer baixar?</h2>
-            <small class="step-sub">Confira o resumo e toque no botão verde abaixo para gerar.</small>
+            <small class="step-sub">Confira o resumo e toque no botão principal abaixo para gerar.</small>
           </div>
         </div>
 
@@ -905,7 +932,7 @@
           <button type="button" id="closeSaveModalBtn" class="pwa-close-x" aria-label="Voltar ao app">✕ Voltar</button>
         </div>
         <video id="saveModalPlayer" controls playsinline preload="metadata"></video>
-        <p class="pwa-modal-hint">No celular/app instalado, toque no botão verde abaixo para <b>Salvar Vídeo</b> ou enviar no <b>WhatsApp</b> — depois toque em <b>✕ Voltar</b> para continuar no app.</p>
+        <p class="pwa-modal-hint">No celular/app instalado, toque no botão principal abaixo para <b>Salvar Vídeo</b> ou enviar no <b>WhatsApp</b> — depois toque em <b>✕ Voltar</b> para continuar no app.</p>
         <button type="button" id="modalShareBtn" class="primary-btn download-btn">📤 Salvar na Galeria / WhatsApp</button>
         <button type="button" id="modalBlobDlBtn" class="secondary-btn download-btn">⬇ Baixar Arquivo (.mp4)</button>
         <button type="button" id="modalBackBtn2" class="secondary-btn download-btn">← Voltar para o Editor</button>

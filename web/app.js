@@ -21,9 +21,9 @@ let selectedFiles = []; // [{ file, name, sizeMB, duration, thumbUrl }]
 let currentTakeRanges = [];
 let currentKeepRanges = [];
 let appendVideoMode = false;
-let selectedStyle = 'classic';
+let selectedStyle = 'apple-glass';
 let selectedAlign = 'center';
-let selectedFinish = 'balanced';
+let selectedFinish = 'glass';
 let selectedFx = 'auto';
 let draftFx = 'underline';
 let isDraftFxPreviewing = false;
@@ -187,10 +187,36 @@ function updateResTagDisplay() {
   if ($('resTag')) $('resTag').textContent = label;
 }
 
+/* --- Apple Dark / Light Liquid Glass Theme Switcher --- */
+function applyAppTheme(theme) {
+  const mode = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = mode;
+  const meta = $('metaThemeColor');
+  if (meta) meta.setAttribute('content', mode === 'light' ? '#f5f5f7' : '#000000');
+  const btn = $('themeToggleBtn');
+  if (btn) btn.textContent = mode === 'light' ? '◑ Escuro' : '◐ Claro';
+  try { localStorage.setItem('eu_edito_theme', mode); } catch {}
+}
+(() => {
+  let saved = 'dark';
+  try { saved = localStorage.getItem('eu_edito_theme') || 'dark'; } catch {}
+  applyAppTheme(saved);
+})();
+$('themeToggleBtn')?.addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  applyAppTheme(next);
+});
+
 fetch('/api/hardware').then((r) => r.json()).then((hw) => {
   if (hw && hw.max_export_res) {
     maxExportRes = hw.max_export_res;
     updateResTagDisplay();
+  }
+  const ep = $('engineStatusPill');
+  if (ep && hw) {
+    const ff = hw.ffmpeg_major ? `FFmpeg ${hw.ffmpeg_major}` : 'FFmpeg Pro';
+    const mp = hw.hyperframes_ready ? ' · Motion Pro' : '';
+    ep.innerHTML = `<span class="engine-dot"></span>${ff}${mp}`;
   }
 }).catch(() => {});
 
@@ -541,19 +567,45 @@ function bindCategoryTabs(tabsId, gridId, attrName) {
 bindCategoryTabs('catTabs', 'styleGrid', 'cat');
 bindCategoryTabs('gfxCatTabs', 'highlightFxGrid', 'gcat');
 
+function syncS3SwatchesUI(colHex) {
+  const norm = String(colHex || '').trim().toUpperCase();
+  $('s3Swatches')?.querySelectorAll('.s3-swatch').forEach((s) => {
+    s.classList.toggle('is-active', (s.dataset.col || '').toUpperCase() === norm);
+  });
+}
+
 $('styleGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
   btn.addEventListener('click', () => {
     $('styleGrid').querySelectorAll('.style-pill').forEach((b) => b.classList.remove('is-active'));
     btn.classList.add('is-active');
     selectedStyle = btn.dataset.style;
+    if ($('fontSelect')) $('fontSelect').value = '';
+    if ($('smallFontSelect')) $('smallFontSelect').value = '';
     const def = PV.STYLE_DEFAULTS[selectedStyle];
     if (def) {
       if ($('accentColor')) $('accentColor').value = def.accent;
+      syncS3SwatchesUI(def.accent);
+      if ($('textColor') && def.textCol) $('textColor').value = def.textCol;
+      if (def.finish) {
+        selectedFinish = def.finish;
+        $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.finish === selectedFinish));
+      }
       if ($('gfxColor')) $('gfxColor').value = def.accent;
       $('gfxSwatches')?.querySelectorAll('.swatch-btn').forEach((s) => s.classList.toggle('is-active', s.dataset.col?.toUpperCase() === (def.accent || '').toUpperCase()));
       if ($('posY')) $('posY').value = String(def.posY);
     }
     syncOverlay(true); markDirtyAfterRender();
+  });
+});
+
+$('s3Swatches')?.querySelectorAll('.s3-swatch').forEach((sw) => {
+  sw.addEventListener('click', () => {
+    const col = sw.dataset.col || '#FFFFFF';
+    if ($('customColorToggle')) $('customColorToggle').checked = true;
+    if ($('accentColor')) { $('accentColor').disabled = false; $('accentColor').value = col; }
+    syncS3SwatchesUI(col);
+    syncOverlay(true);
+    markDirtyAfterRender();
   });
 });
 
@@ -618,6 +670,17 @@ $('pickHarmonyPairBtn')?.addEventListener('click', () => {
     if ($('smallFontSelect')) $('smallFontSelect').value = best.small;
     if ($('fontSelect')) $('fontSelect').value = best.main;
     selectedFinish = best.finish || 'balanced';
+    const defB = PV.STYLE_DEFAULTS[selectedStyle];
+    if (defB) {
+      if ($('accentColor')) $('accentColor').value = defB.accent || '#FFFFFF';
+      syncS3SwatchesUI(defB.accent || '#FFFFFF');
+      if ($('textColor') && defB.textCol) $('textColor').value = defB.textCol;
+    }
+    const activePill = $('styleGrid')?.querySelector(`.style-pill[data-style="${selectedStyle}"]`);
+    if (activePill?.dataset?.cat) {
+      document.querySelectorAll('#catTabs .cat-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.cat === activePill.dataset.cat));
+      document.querySelectorAll('#styleGrid .style-pill').forEach((sp) => { sp.hidden = (sp.dataset.cat !== activePill.dataset.cat); });
+    }
     $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.finish === selectedFinish));
     $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
     syncOverlay(true); markDirtyAfterRender();
@@ -632,11 +695,13 @@ $('pickHarmonyPairBtn')?.addEventListener('click', () => {
 ].forEach((id) => {
   $(id)?.addEventListener('input', () => {
     if (id === 'customColorToggle' && $('accentColor')) $('accentColor').disabled = !$('customColorToggle').checked;
+    if (id === 'accentColor' && $('accentColor')) syncS3SwatchesUI($('accentColor').value);
     syncOverlay(id.startsWith('gfx'), false);
     if (id.startsWith('gfx') && typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
     markDirtyAfterRender();
   });
   $(id)?.addEventListener('change', () => {
+    if (id === 'accentColor' && $('accentColor')) syncS3SwatchesUI($('accentColor').value);
     syncOverlay(id.startsWith('gfx'), false);
     if (id.startsWith('gfx') && typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
     markDirtyAfterRender();
@@ -1483,13 +1548,16 @@ async function runOneClickPipeline(chosenPreset = null) {
     if (chosenPreset) {
       applyPresetObj(chosenPreset);
     } else {
-      selectedStyle = 'highlight-words';
+      selectedStyle = 'apple-glass';
       selectedLines = 2;
-      selectedFinish = 'balanced';
-      if ($('accentColor')) $('accentColor').value = '#FACC15';
+      selectedFinish = 'glass';
+      if ($('accentColor')) $('accentColor').value = '#FFFFFF';
+      syncS3SwatchesUI('#FFFFFF');
+      if ($('textColor')) $('textColor').value = '#E5E5EA';
       if ($('customColorToggle')) $('customColorToggle').checked = true;
-      if ($('posY')) $('posY').value = String(PV.STYLE_DEFAULTS['highlight-words']?.posY ?? 74);
+      if ($('posY')) $('posY').value = String(PV.STYLE_DEFAULTS['apple-glass']?.posY ?? 74);
       $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
+      $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.finish === selectedFinish));
       $('linesGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.lines || 3) === selectedLines));
       syncOverlay(true);
     }
@@ -1519,14 +1587,19 @@ async function runOneClickPipeline(chosenPreset = null) {
         if (chosenPreset) {
           applyPresetObj(chosenPreset);
         } else if ($('smartHarmonyToggle')?.checked ?? true) {
-          const harm = PV.pickSmartHarmonyForCaptions(freshCaps, 'highlight-words');
+          const harm = PV.pickSmartHarmonyForCaptions(freshCaps, 'apple-glass');
           if (harm) {
             selectedStyle = harm.style;
             selectedFinish = harm.finish || 'balanced';
             if ($('smallFontSelect')) $('smallFontSelect').value = harm.small;
             if ($('fontSelect')) $('fontSelect').value = harm.main;
             const defHarm = PV.STYLE_DEFAULTS[selectedStyle];
-            if (defHarm && $('posY')) $('posY').value = String(defHarm.posY ?? 74);
+            if (defHarm) {
+              if ($('posY')) $('posY').value = String(defHarm.posY ?? 74);
+              if ($('accentColor')) $('accentColor').value = defHarm.accent || '#FFFFFF';
+              syncS3SwatchesUI(defHarm.accent || '#FFFFFF');
+              if ($('textColor') && defHarm.textCol) $('textColor').value = defHarm.textCol;
+            }
             const activePill = $('styleGrid')?.querySelector(`.style-pill[data-style="${selectedStyle}"]`);
             if (activePill?.dataset?.cat) {
               document.querySelectorAll('#catTabs .cat-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.cat === activePill.dataset.cat));
@@ -2881,6 +2954,25 @@ async function purgeAllMyServerData() {
 $('purgeNowBtn')?.addEventListener('click', purgeAllMyServerData);
 $('footerPurgeBtn')?.addEventListener('click', purgeAllMyServerData);
 $('modalPurgeBtn')?.addEventListener('click', purgeAllMyServerData);
+
+/* --- Desktop Studio Keyboard Transport Shortcuts (Space = Play/Pause, Arrows = -2s/+2s) --- */
+document.addEventListener('keydown', (e) => {
+  const tag = (e.target?.tagName || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+  const vid = $('previewVideo');
+  if (!vid || vid.hidden || !vid.src) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (vid.paused) vid.play?.().catch(() => {});
+    else vid.pause?.();
+  } else if (e.code === 'ArrowLeft') {
+    e.preventDefault();
+    vid.currentTime = Math.max(0, (vid.currentTime || 0) - 2);
+  } else if (e.code === 'ArrowRight') {
+    e.preventDefault();
+    vid.currentTime = Math.min(vid.duration || 9999, (vid.currentTime || 0) + 2);
+  }
+});
 
 applyCoverIdeaForTemplate(selectedCoverTemplate, false);
 renderPresetsUI();

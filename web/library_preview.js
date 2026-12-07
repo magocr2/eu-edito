@@ -4,6 +4,8 @@
  */
 (function (global) {
   const EXAMPLES = {
+    'apple-glass': '<small>design limpo em</small><strong>vidro puro</strong>',
+    'apple-keynote': '<small>cada detalhe</small><strong>extraordinário</strong>',
     'classic': '<small>só que eu</small><strong>FARIA DIFERENTE</strong>',
     'clean-9': '<small>leitura limpa e</small><strong>fluida</strong>',
     'clean-10': '<small>se eu fosse</small><strong>começar</strong>',
@@ -11,6 +13,7 @@
     'clean-15': '<small>uma forma de</small><strong>imaginar</strong>',
     'clean-lavish': '<small>Essa</small><strong>CAMPANHA</strong>',
     'clean': '<small>composição</small><strong>seguidores</strong>',
+    'editorial-noir': '<small>narrativa de</small><strong>cinema puro</strong>',
     'big-word': '<small>o segredo que muda</small><strong>TUDO</strong><small>na edição</small>',
     'editorial-serif': '<small>deixar cada vídeo</small><strong>PERFEITO</strong><small>acima do rosto</small>',
     'layered-type': '<small>a maioria</small><strong>COMPARAM</strong><small>apenas o preço</small>',
@@ -19,6 +22,7 @@
     'clean-dynamic': '<small>explicação clara e</small><strong>direta</strong><small>na tela</small>',
     'clean-12': '<small>ritmo</small><strong>EM MOVIMENTO</strong>',
     'clean-13': '<small>deslize</small><strong>POR CURIOSIDADE</strong>',
+    'studio-pill-mono': '<small>padrão</small><strong>APPLE PRO</strong>',
     'highlight-words': '<small>só que eu</small><strong>FARIA DIFERENTE</strong><small>agora mesmo</small>',
     'model-07': '<small>disputar a</small><strong>ATENÇÃO</strong>',
     'clean-14': '<small>Você</small><strong>comemorou</strong>',
@@ -35,34 +39,38 @@
   };
 
   const STYLE_DEFAULTS = {
-    'classic': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', posY: 74, upper: true },
-    'clean-9': { fx: 'none', animIn: 'fade-in', accent: '#FFFFFF', posY: 74, upper: false, layout: 'fluido' },
-    'clean-10': { fx: 'none', animIn: 'slide-up', accent: '#A375FA', posY: 76, upper: false, layout: 'fluido' },
-    'clean-11': { fx: 'none', animIn: 'none', accent: '#FFFFFF', posY: 74, upper: false },
-    'clean-15': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', posY: 74, upper: false },
-    'clean-lavish': { fx: 'none', animIn: 'slide-left', accent: '#FFFFFF', posY: 74, upper: true },
-    'clean': { fx: 'none', animIn: 'slide-left', accent: '#FFFFFF', posY: 74, upper: false },
-    'big-word': { fx: 'none', animIn: 'scale-in', accent: '#FACC15', posY: 32, upper: true },
-    'editorial-serif': { fx: 'underline', animIn: 'reveal', accent: '#FFFFFF', posY: 24, upper: true },
-    'layered-type': { fx: 'none', animIn: 'stagger', accent: '#FFD66C', posY: 54, upper: true },
-    'pink-highlight': { fx: 'pill', animIn: 'slide-right', accent: '#F472B6', posY: 72, upper: false },
-    'editorial-motion': { fx: 'none', animIn: 'blur-fade', accent: '#FFFFFF', posY: 56, upper: false, faceTrack: true, autoContrastCut: true, autoBlurFocus: true },
-    'clean-dynamic': { fx: 'none', animIn: 'fade-in', accent: '#22C55E', posY: 74, upper: false },
-    'clean-12': { fx: 'none', animIn: 'pop', accent: '#FFFFFF', posY: 74, upper: true },
-    'clean-13': { fx: 'none', animIn: 'slide-left', accent: '#FFFFFF', posY: 74, upper: true },
-    'highlight-words': { fx: 'none', animIn: 'pop', accent: '#FACC15', posY: 74, upper: true },
-    'model-07': { fx: 'none', animIn: 'pop', accent: '#FFD66C', posY: 74, upper: true },
-    'clean-14': { fx: 'none', animIn: 'pop', accent: '#FFDFC4', posY: 74, upper: false },
-    'thin-cursive': { fx: 'none', animIn: 'fade-in', accent: '#FFFFFF', posY: 74, upper: false },
-    'thin-vibes': { fx: 'none', animIn: 'fade-in', accent: '#FDE68A', posY: 74, upper: false },
-    'thin-alex': { fx: 'none', animIn: 'slide-up', accent: '#A7F3D0', posY: 74, upper: false },
-    'paris-editorial': { fx: 'none', animIn: 'fade-in', accent: '#F9A8D4', posY: 74, upper: false },
-    'script-pop': { fx: 'none', animIn: 'pop', accent: '#4ADE80', posY: 74, upper: false },
-    'caveat-casual': { fx: 'none', animIn: 'pop', accent: '#FACC15', posY: 74, upper: false },
-    'instrument-chic': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', posY: 74, upper: false },
-    'playfair-lux': { fx: 'none', animIn: 'scale-in', accent: '#FDE047', posY: 74, upper: false },
-    'anton-impact': { fx: 'none', animIn: 'pop', accent: '#FACC15', posY: 74, upper: true },
-    'oswald-clean': { fx: 'none', animIn: 'slide-up', accent: '#38BDF8', posY: 74, upper: true },
+    'apple-glass': { fx: 'none', animIn: 'blur-fade', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'glass', posY: 74, upper: false },
+    'apple-keynote': { fx: 'none', animIn: 'scale-in', accent: '#FFFFFF', textCol: '#D2D2D7', finish: 'balanced', posY: 74, upper: false },
+    'classic': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', textCol: '#F5F5F7', finish: 'balanced', posY: 74, upper: true },
+    'clean-9': { fx: 'none', animIn: 'fade-in', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: false, layout: 'fluido' },
+    'clean-10': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', textCol: '#D2D2D7', finish: 'balanced', posY: 76, upper: false, layout: 'fluido' },
+    'clean-11': { fx: 'none', animIn: 'blur-fade', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: false },
+    'clean-15': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: false },
+    'clean-lavish': { fx: 'none', animIn: 'slide-left', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: true },
+    'clean': { fx: 'none', animIn: 'slide-left', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: false },
+    'editorial-noir': { fx: 'none', animIn: 'blur-fade', accent: '#FFFFFF', textCol: '#D2D2D7', finish: 'balanced', posY: 72, upper: false },
+    'big-word': { fx: 'none', animIn: 'scale-in', accent: '#FACC15', textCol: '#E5E5EA', finish: 'balanced', posY: 32, upper: true },
+    'editorial-serif': { fx: 'underline', animIn: 'reveal', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 24, upper: true },
+    'layered-type': { fx: 'none', animIn: 'stagger', accent: '#FFD66C', textCol: '#E5E5EA', finish: 'balanced', posY: 54, upper: true },
+    'pink-highlight': { fx: 'pill', animIn: 'slide-right', accent: '#F472B6', textCol: '#F5F5F7', finish: 'balanced', posY: 72, upper: false },
+    'editorial-motion': { fx: 'none', animIn: 'blur-fade', accent: '#FFFFFF', textCol: '#FFFFFF', finish: 'balanced', posY: 56, upper: false, faceTrack: true, autoContrastCut: true, autoBlurFocus: true },
+    'clean-dynamic': { fx: 'none', animIn: 'fade-in', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: false },
+    'clean-12': { fx: 'none', animIn: 'pop', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: true },
+    'clean-13': { fx: 'none', animIn: 'slide-left', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: true },
+    'studio-pill-mono': { fx: 'pill', animIn: 'pop', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: true },
+    'highlight-words': { fx: 'none', animIn: 'pop', accent: '#FACC15', textCol: '#FFFFFF', finish: 'balanced', posY: 74, upper: true },
+    'model-07': { fx: 'none', animIn: 'pop', accent: '#FFD66C', textCol: '#FFFFFF', finish: 'balanced', posY: 74, upper: true },
+    'clean-14': { fx: 'none', animIn: 'pop', accent: '#FFDFC4', textCol: '#FFFFFF', finish: 'balanced', posY: 74, upper: false },
+    'thin-cursive': { fx: 'none', animIn: 'fade-in', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: false },
+    'thin-vibes': { fx: 'none', animIn: 'fade-in', accent: '#FDE68A', textCol: '#FFFFFF', finish: 'balanced', posY: 74, upper: false },
+    'thin-alex': { fx: 'none', animIn: 'slide-up', accent: '#A7F3D0', textCol: '#FFFFFF', finish: 'balanced', posY: 74, upper: false },
+    'paris-editorial': { fx: 'none', animIn: 'fade-in', accent: '#F9A8D4', textCol: '#FFFFFF', finish: 'balanced', posY: 74, upper: false },
+    'script-pop': { fx: 'none', animIn: 'pop', accent: '#4ADE80', textCol: '#FFFFFF', finish: 'balanced', posY: 74, upper: false },
+    'caveat-casual': { fx: 'none', animIn: 'pop', accent: '#FACC15', textCol: '#FFFFFF', finish: 'balanced', posY: 74, upper: false },
+    'instrument-chic': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: false },
+    'playfair-lux': { fx: 'none', animIn: 'scale-in', accent: '#FDE047', textCol: '#FFFFFF', finish: 'balanced', posY: 74, upper: false },
+    'anton-impact': { fx: 'none', animIn: 'pop', accent: '#FACC15', textCol: '#FFFFFF', finish: 'balanced', posY: 74, upper: true },
+    'oswald-clean': { fx: 'none', animIn: 'slide-up', accent: '#38BDF8', textCol: '#FFFFFF', finish: 'balanced', posY: 74, upper: true },
   };
 
   const BACKDROP_FX = {
@@ -137,13 +145,13 @@
   };
 
   const HARMONY_PAIRS = [
-    { name: 'Editorial Fino + Instrument Serif', style: 'instrument-chic', small: 'outfit-extralight', main: 'instrument-serif', finish: 'crisp3d', tag: 'short_or_long' },
+    { name: 'Apple Liquid Glass (Switzer Pro)', style: 'apple-glass', small: 'switzer-light', main: 'switzer-bold', finish: 'glass', tag: 'apple_glass' },
+    { name: 'Apple Keynote Pro (Titânio & Branco)', style: 'apple-keynote', small: 'jakarta-light', main: 'switzer-extrabold', finish: 'balanced', tag: 'auto' },
+    { name: 'Cinema Noir & Instrument Serif', style: 'editorial-noir', small: 'switzer-extralight', main: 'instrument-serif', finish: 'balanced', tag: 'short_or_long' },
+    { name: 'Cápsula Branca Apple P&B', style: 'studio-pill-mono', small: 'switzer-light', main: 'switzer-extrabold', finish: 'balanced', tag: 'viral' },
     { name: 'Montserrat Fina + Playfair Luxo', style: 'playfair-lux', small: 'montserrat-light', main: 'playfair-bold-italic', finish: 'balanced', tag: 'balanced' },
     { name: 'Outfit Ultrafina + Caligrafia Leve', style: 'thin-vibes', small: 'outfit-extralight', main: 'great-vibes', finish: 'crisp3d', tag: 'short_hl' },
-    { name: 'Poppins Leve + Cursiva Dinâmica', style: 'script-pop', small: 'poppins-light', main: 'dancing-script', finish: 'balanced', tag: 'dynamic' },
     { name: 'Jakarta Light + Oswald Urbano', style: 'oswald-clean', small: 'jakarta-light', main: 'oswald', finish: 'balanced', tag: 'punch' },
-    { name: 'Cormorant Light + Anton Punch', style: 'anton-impact', small: 'outfit-extralight', main: 'anton', finish: 'glass', tag: 'viral' },
-    { name: 'Creato Leve + Creato ExtraBold', style: 'highlight-words', small: 'creato-light', main: 'montserrat-extrabold', finish: 'balanced', tag: 'auto' },
   ];
 
   function pickSmartHarmonyForCaptions(captions, preferredStyle = '') {
@@ -160,11 +168,11 @@
       avgWords = totW / caps.length;
     }
     if (preferredStyle && ['thin-vibes', 'thin-cursive', 'thin-alex', 'paris-editorial'].includes(preferredStyle) && maxHlLen >= 10) {
-      return HARMONY_PAIRS[0]; // Automaticamente troca caligrafia muito ornada em palavra longa por serif fina altamente legível
+      return HARMONY_PAIRS[2]; // Troca caligrafia muito ornada em palavra longa por serif editorial altamente legível
     }
-    if (avgWords <= 3.6 && maxHlLen <= 8) return HARMONY_PAIRS[3];
-    if (maxHlLen >= 10) return HARMONY_PAIRS[0];
-    return HARMONY_PAIRS[6];
+    if (avgWords <= 3.6 && maxHlLen <= 8) return HARMONY_PAIRS[0];
+    if (maxHlLen >= 10) return HARMONY_PAIRS[2];
+    return HARMONY_PAIRS[1];
   }
 
   function keyFramesForAnim(kind, dir, intensity) {
@@ -360,6 +368,25 @@
     };
 
     if (fxKind === 'pill' || fxKind === 'bar' || fxKind === 'hand-mark') {
+      const hex = String(col || '#FFFFFF').trim().replace('#', '');
+      let lum = 1.0;
+      if (hex.length === 6) {
+        const r = parseInt(hex.slice(0, 2), 16) / 255;
+        const g = parseInt(hex.slice(2, 4), 16) / 255;
+        const b = parseInt(hex.slice(4, 6), 16) / 255;
+        if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+          lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+      }
+      if (lum > 0.68) {
+        mainNode.classList.add('is-light-pill');
+        mainNode.style.setProperty('color', '#0A0A0C', 'important');
+        mainNode.style.setProperty('text-shadow', 'none', 'important');
+      } else {
+        mainNode.classList.remove('is-light-pill');
+        mainNode.style.setProperty('color', '#FFFFFF', 'important');
+        mainNode.style.setProperty('text-shadow', '0 1px 4px rgba(0,0,0,0.45)', 'important');
+      }
       const bg = document.createElement('span');
       bg.className = 'hl-bar-bg' + (fxKind === 'hand-mark' ? ' is-hand' : '');
       bg.style.background = col;

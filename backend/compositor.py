@@ -275,16 +275,23 @@ def emit_ass_graphic_fx(
         )
 
     if fx_kind in ("pill", "bar", "hand-mark"):
-        bw = max(84, int((box_w + 34 * scale_f) * len_mult))
-        bh = max(36, int(box_h * (1.06 if fx_kind == "hand-mark" else 1.14)))
-        rx = max(6, min(22, int(bh * 0.25)))
+        bw = max(86, int((box_w + 38 * scale_f) * len_mult))
+        bh = max(38, int(box_h * (1.06 if fx_kind == "hand-mark" else 1.16)))
+        rx = max(8, min(26, int(bh * (0.20 if fx_kind == "hand-mark" else 0.34))))
         x0, y0 = int(cx - bw // 2), int(cy_adj - bh // 2)
         rot = "\\frz-2" if fx_kind == "hand-mark" else ""
-        alpha = "&H26&" if fx_kind == "hand-mark" else "&H12&"
+        alpha = "&H24&" if fx_kind == "hand-mark" else "&H0A&"
         path = (
             f"m {rx} 0 l {bw - rx} 0 b {bw} 0 {bw} {rx} {bw} {rx} "
             f"l {bw} {bh - rx} b {bw} {bh} {bw - rx} {bh} {bw - rx} {bh} "
             f"l {rx} {bh} b 0 {bh} 0 {bh - rx} 0 {bh - rx} l 0 {rx} b 0 0 {rx} 0 {rx} 0"
+        )
+        # Soft spatial elevation shadow under the capsule so white/gold pills pop over bright clothes or walls
+        sh_y = y0 + max(2, int(3 * scale_f))
+        events.append(
+            f"Dialogue: 0,{t0s},{t1s},Main,,0,0,0,,"
+            f"{{\\an7\\pos({x0},{sh_y}){rot}\\p1\\1c&H000000&\\1a&H96&\\bord0\\shad0\\blur{round(max(4.5, 6.5 * scale_f), 1)}"
+            f"\\clip({x0 - 8},{y0 - 8},{x0 + 6},{y0 + bh + 12})\\t(0,{draw_ms},0.28,\\clip({x0 - 8},{y0 - 8},{x0 + bw + 8},{y0 + bh + 12})){ex_t}}}{path}{{\\p0}}"
         )
         events.append(
             f"Dialogue: 0,{t0s},{t1s},Main,,0,0,0,,"

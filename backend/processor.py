@@ -1776,12 +1776,21 @@ def generate_ass(
         except Exception:
             return 0.7
 
+    def _ass_bgr_luminance(ass_c):
+        raw = re.sub(r"[^0-9A-Fa-f]", "", str(ass_c or ""))
+        if len(raw) >= 6:
+            bb, gg, rr = int(raw[-6:-4], 16) / 255.0, int(raw[-4:-2], 16) / 255.0, int(raw[-2:], 16) / 255.0
+            return 0.2126 * rr + 0.7152 * gg + 0.0722 * bb
+        return 1.0
+
     text_ass = _hex_to_ass_bgr((text_color or "").strip() or cfg.get("default_color", "#FFFFFF"))
     chosen_hex = (accent_hex or "").strip() or cfg["default_accent"]
     accent_ass = _hex_to_ass_bgr(chosen_hex)
     has_color_accent = chosen_hex.upper() not in ("#FFFFFF", "FFFFFF")
     lum = _hex_luminance(chosen_hex)
-    finish_norm = (highlight_finish or "balanced").strip().lower()
+    finish_norm = (highlight_finish or cfg.get("default_finish") or "balanced").strip().lower()
+    if finish_norm == "auto":
+        finish_norm = (cfg.get("default_finish") or "balanced").strip().lower()
 
     # Clean optical separation: relies on soft diffused ambient cushion / glass plate / neon halo
     # instead of heavy black borders around letters
@@ -2124,7 +2133,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         s_lo = max(84, int(target_scale * 0.95))
         return f"{pos_tag}\\fscx{s_lo}\\fscy{s_lo}\\t(0,{in_ms},0.24,\\fscx{target_scale}\\fscy{target_scale}){exit_tag}"
 
-    def _inline_switch(is_main_tok, is_glow=False, main_sz_override=None, is_cine=False, eff_cfg=None, eff_acc_ass=None, eff_fx=None):
+    def _inline_switch(is_main_tok, is_glow=False, main_sz_override=None, is_cine=False, eff_cfg=None, eff_acc_ass=None, eff_fx=None, pill_bg_ass=None):
         ecfg = eff_cfg or cfg
         eacc = eff_acc_ass or accent_ass
         efx = eff_fx or active_fx
@@ -2136,16 +2145,22 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             gbl = cine_glow_blur if (is_cine and cine_glow) else glow_blur
             gc = cine_fg_ass if is_cine else eacc
             return f"\\fn{ecfg['main_font']}\\fs{msz}\\b{ecfg['main_bold']}\\i{ecfg['main_italic']}\\1c{gc}\\3c{gc}\\4c&HFF000000&\\bord{gb}\\shad0\\blur{gbl}"
+        is_light_pill = (efx == "pill") and (_ass_bgr_luminance(pill_bg_ass or eacc) > 0.68)
+        pill_ink = "&H000C0A0A&" if is_light_pill else "&H00FFFFFF&"
         if is_main_tok or is_cine:
             base_sz = main_sz_override or (m_size if is_main_tok else int(s_size * (cine_sc_pct / 100.0)))
-            fg_c = "&H00FFFFFF&" if efx == "pill" else (cine_fg_ass if is_cine else eacc)
+            fg_c = pill_ink if efx == "pill" else (cine_fg_ass if is_cine else eacc)
             b_flag = -1 if (is_cine and cine_bold) else ecfg["main_bold"]
-            mb = 0 if (efx == "pill" or is_ed_contrast or finish_norm == "glass") else round(max(0.7, 0.90 * scale_f), 1)
+            mb = 0 if (efx == "pill" or is_ed_contrast or finish_norm == "glass") else round(max(0.65, 0.88 * scale_f), 1)
+            sh_m = 0 if (efx == "pill" and is_light_pill) else (round(0.8 * scale_f, 1) if efx == "pill" else main_shadow)
             c3 = "&HFF000000&" if is_ed_contrast else "&H6E000000&"
-            return f"\\fn{ecfg['main_font']}\\fs{base_sz}\\b{b_flag}\\i{ecfg['main_italic']}\\1c{fg_c}\\3c{c3}\\4c&H4C000000&\\bord{mb}\\shad{main_shadow}\\blur0.3"
+            return f"\\fn{ecfg['main_font']}\\fs{base_sz}\\b{b_flag}\\i{ecfg['main_italic']}\\1c{fg_c}\\3c{c3}\\4c&H4C000000&\\bord{mb}\\shad{sh_m}\\blur0.25"
+        if efx == "pill":
+            sh_s = 0 if is_light_pill else round(0.8 * scale_f, 1)
+            return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b-1\\i{ecfg['small_italic']}\\1c{pill_ink}\\3c&H6E000000&\\4c&H50000000&\\bord0\\shad{sh_s}\\blur0.2"
         c3_s = "&HFF000000&" if is_ed_contrast else "&H74000000&"
-        sb = 0 if is_ed_contrast else round(max(0.65, 0.85 * scale_f), 1)
-        return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b{ecfg['small_bold']}\\i{ecfg['small_italic']}\\1c{text_ass}\\3c{c3_s}\\4c&H50000000&\\bord{sb}\\shad{shadow}\\blur0.3"
+        sb = 0 if is_ed_contrast else round(max(0.60, 0.82 * scale_f), 1)
+        return f"\\fn{ecfg['small_font']}\\fs{s_size}\\b{ecfg['small_bold']}\\i{ecfg['small_italic']}\\1c{text_ass}\\3c{c3_s}\\4c&H50000000&\\bord{sb}\\shad{shadow}\\blur0.25"
 
     def _emit_mixed_line(tokens, x_center, y_row, cap_s, cap_e, t0s, t1s, main_local_set=None, inline_main_scale=1.0, row_fx="none", cine_local_set=None, fx_local_set=None, card_gfx_cfg=None, card_accent_ass=None, card_in_anim=None, card_out_anim=None, card_cfg=None, extra_fx_rows=None, row_align=None, max_w_override=None, block_reveal=False):
         if not tokens:
@@ -2163,9 +2178,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         dur_ms = max(120, int(round((cap_e - cap_s) * 1000)))
         max_w = float(max_w_override) if max_w_override else (width * 0.86)
         inline_m_sz = max(s_size + 4, int(m_size * inline_main_scale)) if has_main else m_size
-        need_wide_gap = has_main and len(tokens) > 1 and row_fx in ("circle", "circle-open", "circle-ring", "hand-circle", "pill", "hand-mark")
+        _WIDE_GAP_FX = ("circle", "circle-open", "circle-ring", "hand-circle", "pill", "bar", "hand-mark", "box-draw", "brackets", "glow-neon")
+        has_extra_wide = any(str(ex.get("fx") or "").strip().lower() in _WIDE_GAP_FX for ex in (extra_fx_rows or []))
+        need_wide_gap = len(tokens) > 1 and (
+            (has_main and finish_norm == "glass")
+            or (has_main and row_fx in _WIDE_GAP_FX)
+            or has_extra_wide
+        )
         join_sp = "  " if need_wide_gap else " "
-        eff_sp_px = space_unit_px * (2.0 if need_wide_gap else 1.0)
+        eff_sp_px = max(space_unit_px * 2.8, 36.0 * scale_f) if need_wide_gap else space_unit_px
         def _row_width(main_sz):
             tw = 0.0
             for idx, w in enumerate(tokens):
@@ -2234,9 +2255,19 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 )
 
         pill_tok_set = set(fx_set) if row_fx in ("pill", "bar", "hand-mark") else set()
+        pill_col_map = {}
+        if row_fx in ("pill", "bar", "hand-mark"):
+            _rc_hex = ((eff_gfx_cfg or {}).get("color") or "").strip()
+            _rc_ass = _hex_to_ass_bgr(_rc_hex) if _rc_hex else eff_accent_ass
+            for _pi in fx_set:
+                pill_col_map[_pi] = _rc_ass
         for ex in (extra_fx_rows or []):
             if str(ex.get("fx") or "").strip().lower() in ("pill", "bar", "hand-mark"):
-                pill_tok_set |= set(ex.get("local_set") or [])
+                _ex_hex = ((ex.get("gfx_cfg") or {}).get("color") or ex.get("accent_color") or "").strip()
+                _ex_ass = _hex_to_ass_bgr(_ex_hex) if _ex_hex else eff_accent_ass
+                for _pi in (ex.get("local_set") or []):
+                    pill_tok_set.add(_pi)
+                    pill_col_map[_pi] = _ex_ass
 
         if fx_set and row_fx not in ("none", ""):
             _emit_fx_for_set(row_fx, fx_set, eff_gfx_cfg, eff_accent_ass)
@@ -2245,7 +2276,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             ex_cfg = {**(eff_gfx_cfg or {}), **(ex.get("gfx_cfg") or {})} if (eff_gfx_cfg or ex.get("gfx_cfg")) else None
             _emit_fx_for_set(ex["fx"], ex["local_set"], ex_cfg, ex_acc, ex.get("start"), ex.get("end"))
 
-        # Frosted dark glass plate behind highlighted word(s) when finish_norm == "glass"
+        # Dual-layer Apple Liquid Glass capsule behind highlighted word(s) when finish_norm == "glass"
         row_lx = safe_x if r_align == "left" else (safe_x - est_w * (fit_pct / 100.0) if r_align == "right" else safe_x - half_w)
         glass_m_set = m_set - pill_tok_set
         if glass_m_set and finish_norm == "glass" and row_fx != "pill":
@@ -2255,7 +2286,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     m_runs[-1].append(idx_m)
                 else:
                     m_runs.append([idx_m])
-            pad_x, pad_y = int(16 * scale_f), int(5 * scale_f)
+            pad_x, pad_y = int(16 * scale_f), int(6 * scale_f)
             g_exit_dur = min(130, max(75, int(dur_ms * 0.12)))
             for grp_run in m_runs:
                 r0 = grp_run[0]
@@ -2267,19 +2298,25 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     _measure(tokens[j]["w"].upper() if ecfg["upper"] else tokens[j]["w"], is_main=True, custom_sz=inline_m_sz)
                     for j in grp_run
                 ) + eff_sp_px * max(0, len(grp_run) - 1)
-                gw = max(68, int(grp_gw * (fit_pct / 100.0) + pad_x * 2))
-                gh = max(34, int(inline_m_sz * (fit_pct / 100.0) * 0.88 + pad_y * 2))
+                gw = max(72, int(grp_gw * (fit_pct / 100.0) + pad_x * 2))
+                gh = max(38, int(inline_m_sz * (fit_pct / 100.0) * 0.90 + pad_y * 2))
                 gx0 = int(row_lx + pre_gw * (fit_pct / 100.0) - pad_x)
-                gy0 = int(y_row - gh // 2 + inline_m_sz * (fit_pct / 100.0) * 0.03)
-                rx_g = max(12, min(22, int(gh * 0.26)))
+                gy0 = int(y_row - gh // 2 + inline_m_sz * (fit_pct / 100.0) * 0.02)
+                rx_g = max(14, min(26, int(gh * 0.34)))
                 gpath = f"m {rx_g} 0 l {gw - rx_g} 0 b {gw} 0 {gw} {rx_g} {gw} {rx_g} l {gw} {gh - rx_g} b {gw} {gh} {gw - rx_g} {gh} {gw - rx_g} {gh} l {rx_g} {gh} b 0 {gh} 0 {gh - rx_g} 0 {gh - rx_g} l 0 {rx_g} b 0 0 {rx_g} 0 {rx_g} 0"
                 gs_t = cap_s if block_reveal else max(cap_s, min(cap_e - 0.14, float(tokens[r0].get("s", cap_s))))
                 gt0s = _fmt_ass_time(gs_t)
                 g_fad_out = g_exit_dur if out_anim != "none" else 0
-                g_fad_in = 0 if in_anim == "none" else 65
+                g_fad_in = 0 if in_anim == "none" else 70
+                # Soft floating ambient drop shadow beneath the frosted glass capsule
                 events.append(
                     f"Dialogue: 0,{gt0s},{t1s},Main,,0,0,0,,"
-                    f"{{\\an7\\pos({gx0},{gy0})\\fad({g_fad_in},{g_fad_out})\\p1\\1c&H0A0F0C&\\3c{eff_accent_ass}\\1a&H28&\\3a&H78&\\bord1.4\\shad0\\blur0.6}}{gpath}{{\\p0}}"
+                    f"{{\\an7\\pos({gx0},{gy0 + max(2, int(4 * scale_f))})\\fad({g_fad_in},{g_fad_out})\\p1\\1c&H000000&\\1a&H8A&\\bord0\\shad0\\blur{round(max(6.0, 8.5 * scale_f), 1)}}}{gpath}{{\\p0}}"
+                )
+                # Neutral smoked obsidian Apple glass body + crisp white specular hairline rim
+                events.append(
+                    f"Dialogue: 0,{gt0s},{t1s},Main,,0,0,0,,"
+                    f"{{\\an7\\pos({gx0},{gy0})\\fad({g_fad_in},{g_fad_out})\\p1\\1c&H1A1818&\\3c&HFFFFFF&\\1a&H34&\\3a&H9E&\\bord{round(max(1.0, 1.3 * scale_f), 1)}\\shad0\\blur0.5}}{gpath}{{\\p0}}"
                 )
 
         # Emit EACH WORD as its own positioned Dialogue event starting at its EXACT spoken timestamp!
@@ -2389,7 +2426,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     f"{{\\an5{w_motion}{sw_g}\\1a{glow_alpha}\\3a{glow_bord_alpha}\\4a&HFF&}}{txt}"
                 )
 
-            sw_fg = _inline_switch(is_m, is_glow=False, main_sz_override=inline_m_sz, is_cine=is_c, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=tok_eff_fx)
+            sw_fg = _inline_switch(is_m, is_glow=False, main_sz_override=inline_m_sz, is_cine=is_c, eff_cfg=ecfg, eff_acc_ass=eff_accent_ass, eff_fx=tok_eff_fx, pill_bg_ass=pill_col_map.get(idx))
             layer_id = 3 if is_c else (2 if is_m else 1)
             events.append(
                 f"Dialogue: {layer_id},{wt0s},{t1s},{'Main' if is_m else 'Small'},,0,0,0,,"
@@ -2895,9 +2932,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if all_card_fxs & _wrap_fx_names:
             fx_extra = int(m_size * 0.30)
         elif all_card_fxs & _bar_fx_names:
-            fx_extra = int(m_size * 0.16)
+            fx_extra = int(m_size * 0.22)
         else:
             fx_extra = 0
+        if finish_norm == "glass":
+            fx_extra = max(fx_extra, int(m_size * 0.24))
 
         # Manual line breaks using '|' or newline
         if "|" in raw_text or "\n" in raw_text:
