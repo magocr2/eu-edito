@@ -11,9 +11,13 @@ powered by HeyGen's `hyperframes` CLI + FFmpeg 9.1 in Hybrid Studio Mode:
 """
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
+import tempfile
+import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -22,6 +26,10 @@ FONTS_DIR = BASE_DIR / "fonts"
 NODE_MODULES_DIR = BASE_DIR / "node_modules"
 HF_CLI_MJS = NODE_MODULES_DIR / "hyperframes" / "bin" / "hyperframes.mjs"
 GSAP_MIN_JS = NODE_MODULES_DIR / "gsap" / "dist" / "gsap.min.js"
+
+LAST_HF_ERROR = ""
+_SELFTEST_LOCK = threading.Lock()
+_SELFTEST_CACHE = None
 
 HYPERFRAMES_SCENE_SPECS = {
     "hf-money-odometer": {
@@ -562,6 +570,74 @@ def _build_composition_html(duration: float) -> str:
 """
 
 
+def _classify_hf_error(err_text: str, timed_out: bool = False) -> str:
+    if timed_out:
+        return "timeout"
+    txt = err_text or ""
+    if re.search(r"chrom|browser|sandbox|libnss|lib.*\.so", txt, re.I):
+        return "browser_launch"
+    if re.search(r"ffmpeg|ffprobe|avcodec|x264|yuv420p", txt, re.I):
+        return "ffmpeg"
+    return "other"
+
+
+def get_selftest_status():
+    return dict(_SELFTEST_CACHE) if isinstance(_SELFTEST_CACHE, dict) else None
+
+
+def run_hyperframes_selftest(ffmpeg_bin: str = "") -> dict:
+    """Render a 1.2s probe scene to verify Node + Chromium + FFmpeg work in this container."""
+    global _SELFTEST_CACHE
+    with _SELFTEST_LOCK:
+        if isinstance(_SELFTEST_CACHE, dict):
+            return dict(_SELFTEST_CACHE)
+
+        t0 = time.monotonic()
+        if not ffmpeg_bin:
+            ffmpeg_bin = shutil.which("ffmpeg") or ""
+            if not ffmpeg_bin:
+                try:
+                    from processor import find_ffmpeg
+                    ffmpeg_bin, _ = find_ffmpeg()
+                except Exception:
+                    ffmpeg_bin = ""
+
+        ok = False
+        if is_hyperframes_available():
+            try:
+                with tempfile.TemporaryDirectory(prefix="hf_selftest_") as tmp_dir:
+                    tmp_path = Path(tmp_dir)
+                    out_mp4 = tmp_path / "selftest.mp4"
+                    fake_cap = {
+                        "text": "teste rápido",
+                        "words": [
+                            {"w": "teste", "s": 0.1, "e": 0.5},
+                            {"w": "rápido", "s": 0.5, "e": 1.0},
+                        ],
+                    }
+                    ok = render_hyperframes_scene_clip(
+                        cap=fake_cap,
+                        fx_id="hf-editorial-highlight",
+                        cs=0.0,
+                        ce=1.2,
+                        out_mp4=out_mp4,
+                        work_parent=tmp_path,
+                        ffmpeg_bin=ffmpeg_bin,
+                    )
+            except Exception as exc:
+                global LAST_HF_ERROR
+                LAST_HF_ERROR = _classify_hf_error(str(exc))
+                ok = False
+        else:
+            LAST_HF_ERROR = "other"
+
+        secs = round(time.monotonic() - t0, 2)
+        cat = "" if ok else (LAST_HF_ERROR or "other")
+        _SELFTEST_CACHE = {"ok": bool(ok), "category": cat, "secs": secs}
+        print(f"[HyperFrames] selftest ok={ok} category={cat or 'none'} secs={secs}")
+        return dict(_SELFTEST_CACHE)
+
+
 def render_hyperframes_scene_clip(
     cap: dict,
     fx_id: str,
@@ -573,10 +649,13 @@ def render_hyperframes_scene_clip(
     accent_hex: str = "",
 ) -> bool:
     """Render a deterministic 30fps MP4 scene clip using HeyGen HyperFrames CLI + FFmpeg 9.1."""
+    global LAST_HF_ERROR
     if not is_hyperframes_available():
+        LAST_HF_ERROR = "other"
         return False
     node_exe = shutil.which("node")
     if not node_exe:
+        LAST_HF_ERROR = "other"
         return False
 
     work_dir = Path(work_parent) / f"_hf_{uuid.uuid4().hex[:8]}"
@@ -600,13 +679,45 @@ def render_hyperframes_scene_clip(
         if ffmpeg_bin and Path(ffmpeg_bin).exists():
             ff_dir = str(Path(ffmpeg_bin).resolve().parent)
             env["PATH"] = ff_dir + os.pathsep + env.get("PATH", "")
-        if not env.get("HYPERFRAMES_BROWSER_PATH"):
+
+        browser_path = env.get("HYPERFRAMES_BROWSER_PATH") or env.get("PUPPETEER_EXECUTABLE_PATH") or ""
+        if not browser_path:
             for cand in ("/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"):
                 if Path(cand).exists():
-                    env["HYPERFRAMES_BROWSER_PATH"] = cand
+                    browser_path = cand
                     break
+        if browser_path:
+            env["HYPERFRAMES_BROWSER_PATH"] = browser_path
+            env["PUPPETEER_EXECUTABLE_PATH"] = browser_path
+
+        if platform.system() == "Linux":
+            env["HYPERFRAMES_CHROME_SANDBOX"] = "0"
+        env["CONTAINER"] = "true"
         env["HYPERFRAMES_RENDER_LOCK"] = "off"
         env["PRODUCER_LOW_MEMORY_MODE"] = "true"
+
+        default_cache = (
+            "/tmp/hf_cache_hyperframes"
+            if os.name == "posix"
+            else str(Path(tempfile.gettempdir()) / "hf_cache_hyperframes")
+        )
+        cache_dir = env.get("HYPERFRAMES_CACHE_DIR") or default_cache
+        os.makedirs(cache_dir, mode=0o700, exist_ok=True)
+        try:
+            os.chmod(cache_dir, 0o700)
+        except Exception:
+            pass
+        env["HYPERFRAMES_CACHE_DIR"] = cache_dir
+
+        home_val = env.get("HOME") or ""
+        if not home_val or not os.access(home_val, os.W_OK):
+            home_dir = "/tmp/hf_home" if os.name == "posix" else str(Path(tempfile.gettempdir()) / "hf_home")
+            os.makedirs(home_dir, mode=0o700, exist_ok=True)
+            try:
+                os.chmod(home_dir, 0o700)
+            except Exception:
+                pass
+            env["HOME"] = home_dir
 
         cmd = [
             node_exe,
@@ -616,15 +727,28 @@ def render_hyperframes_scene_clip(
             "--no-browser-gpu",
             "--page-motion-blur", "off",
             "--frames-cache-dir", "off",
-            "--quiet",
             "-q", "looks",
             "--variables-file", str(vars_path),
             "-o", str(out_mp4),
             str(work_dir),
         ]
-        res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=95)
-        return res.returncode == 0 and Path(out_mp4).exists() and Path(out_mp4).stat().st_size > 1024
+        timeout_s = min(240, max(150, int(dur * 60)))
+        res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout_s)
+        ok = res.returncode == 0 and Path(out_mp4).exists() and Path(out_mp4).stat().st_size > 1024
+        if ok:
+            LAST_HF_ERROR = ""
+            return True
+        raw_log = ((res.stderr or "") + "\n" + (res.stdout or "")).strip()
+        tail = raw_log[-1200:]
+        LAST_HF_ERROR = _classify_hf_error(raw_log)
+        print(f"[HyperFrames] render failed rc={res.returncode} fx={fx_id}: {tail}")
+        return False
+    except subprocess.TimeoutExpired:
+        LAST_HF_ERROR = "timeout"
+        print(f"[HyperFrames] render failed rc=timeout fx={fx_id}: exceeded timeout")
+        return False
     except Exception as exc:
+        LAST_HF_ERROR = _classify_hf_error(str(exc))
         print(f"[HyperFrames] Scene '{fx_id}' fallback to ASS plate: {exc}")
         return False
     finally:

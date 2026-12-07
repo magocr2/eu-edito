@@ -32,11 +32,20 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PORT=8090 \
     HF_HOME=/tmp/hf_cache \
     HYPERFRAMES_BROWSER_PATH=/usr/bin/chromium \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
+    HYPERFRAMES_CHROME_SANDBOX=0 \
+    HYPERFRAMES_CACHE_DIR=/tmp/hf_cache_hyperframes \
+    CONTAINER=true \
     PRODUCER_LOW_MEMORY_MODE=true \
     HYPERFRAMES_RENDER_LOCK=off
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    chromium fontconfig fonts-liberation libglib2.0-0 libgl1 libgomp1 ca-certificates && \
+    chromium \
+    libgbm1 libnss3 libatk-bridge2.0-0 libdrm2 libxcomposite1 \
+    libxdamage1 libxrandr2 libcups2 libasound2 libpangocairo-1.0-0 \
+    libxshmfence1 libgtk-3-0 \
+    fontconfig fonts-liberation fonts-noto-core fonts-noto-color-emoji fonts-dejavu-core \
+    libglib2.0-0 libgl1 libgomp1 ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=ffmpeg9 /extracted/bin/ffmpeg /usr/local/bin/ffmpeg
@@ -55,7 +64,8 @@ COPY fonts ./fonts
 COPY assets ./assets
 
 RUN mkdir -p /usr/share/fonts/eu-edito && cp -r ./fonts/* /usr/share/fonts/eu-edito/ && fc-cache -fv && \
-    ffmpeg -version | head -n 2 && node -v
+    ffmpeg -version | head -n 2 && node -v && \
+    (chromium --headless=new --no-sandbox --disable-gpu --dump-dom about:blank >/dev/null 2>&1 && echo CHROMIUM_OK || echo CHROMIUM_FAIL)
 
 EXPOSE 8090
 CMD ["python", "backend/server.py"]

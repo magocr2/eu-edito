@@ -93,6 +93,17 @@ HW_PROFILE["max_export_res"] = "4k"
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 
+
+def _run_hf_selftest_bg():
+    try:
+        from hyperframes_studio import run_hyperframes_selftest
+        run_hyperframes_selftest()
+    except Exception:
+        pass
+
+
+threading.Thread(target=_run_hf_selftest_bg, daemon=True, name="hf-selftest").start()
+
 # Render queue: the economic server (0.5 GB RAM) renders ONE video at a
 # time; extra renders wait their turn instead of fighting over memory.
 _RENDER_SEM = threading.Semaphore(1)
@@ -229,13 +240,19 @@ def health():
 
 @app.route("/api/hardware")
 def api_hardware():
-    from hyperframes_studio import is_hyperframes_available
+    from hyperframes_studio import get_selftest_status, is_hyperframes_available
+    st = get_selftest_status()
+    hf_ready = bool(st["ok"]) if st is not None else is_hyperframes_available()
     # Expose only safe UI flags — never leak host CPU/RAM architecture specs
     return jsonify({
         "max_export_res": HW_PROFILE.get("max_export_res", "4k"),
         "ttl_hours": _TTL_HOURS,
         "ffmpeg_major": HW_PROFILE.get("ffmpeg_major", 9),
-        "hyperframes_ready": is_hyperframes_available(),
+        "hyperframes_ready": hf_ready,
+        "hyperframes_selftest": (
+            {"ok": bool(st["ok"]), "category": str(st.get("category") or "")}
+            if st is not None else None
+        ),
         "ai_providers": {
             "groq": bool((os.environ.get("GROQ_API_KEY") or "").strip()),
             "gemini": bool((os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()),
