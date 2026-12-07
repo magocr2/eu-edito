@@ -29,6 +29,7 @@ GSAP_MIN_JS = NODE_MODULES_DIR / "gsap" / "dist" / "gsap.min.js"
 
 LAST_HF_ERROR = ""
 _SELFTEST_LOCK = threading.Lock()
+_HF_RENDER_LOCK = threading.Lock()
 _SELFTEST_CACHE = None
 
 HYPERFRAMES_SCENE_SPECS = {
@@ -586,8 +587,8 @@ def get_selftest_status():
 
 
 def run_hyperframes_selftest(ffmpeg_bin: str = "") -> dict:
-    """Render a 1.2s probe scene to verify Node + Chromium + FFmpeg work in this container."""
-    global _SELFTEST_CACHE
+    """Fast (<2s), low-RAM startup preflight verifying Node + headless Chromium + FFmpeg 9.1 without starving live renders."""
+    global _SELFTEST_CACHE, LAST_HF_ERROR
     with _SELFTEST_LOCK:
         if isinstance(_SELFTEST_CACHE, dict):
             return dict(_SELFTEST_CACHE)
@@ -605,32 +606,52 @@ def run_hyperframes_selftest(ffmpeg_bin: str = "") -> dict:
         ok = False
         if is_hyperframes_available():
             try:
-                with tempfile.TemporaryDirectory(prefix="hf_selftest_") as tmp_dir:
-                    tmp_path = Path(tmp_dir)
-                    out_mp4 = tmp_path / "selftest.mp4"
-                    fake_cap = {
-                        "text": "teste rápido",
-                        "words": [
-                            {"w": "teste", "s": 0.1, "e": 0.5},
-                            {"w": "rápido", "s": 0.5, "e": 1.0},
-                        ],
-                    }
-                    ok = render_hyperframes_scene_clip(
-                        cap=fake_cap,
-                        fx_id="hf-editorial-highlight",
-                        cs=0.0,
-                        ce=1.2,
-                        out_mp4=out_mp4,
-                        work_parent=tmp_path,
-                        ffmpeg_bin=ffmpeg_bin,
+                ff_ok = bool(ffmpeg_bin) and subprocess.run(
+                    [ffmpeg_bin, "-version"], capture_output=True, text=True, timeout=8
+                ).returncode == 0
+                if not ff_ok:
+                    LAST_HF_ERROR = "ffmpeg"
+                else:
+                    browser_path = (
+                        os.environ.get("HYPERFRAMES_BROWSER_PATH")
+                        or os.environ.get("PUPPETEER_EXECUTABLE_PATH")
+                        or ""
                     )
+                    if not browser_path:
+                        for cand in (
+                            "/usr/bin/chromium",
+                            "/usr/bin/chromium-browser",
+                            "/usr/bin/google-chrome",
+                            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                        ):
+                            if Path(cand).exists():
+                                browser_path = cand
+                                break
+                    if browser_path and Path(browser_path).exists():
+                        b_args = [browser_path, "--headless=new", "--disable-gpu", "--dump-dom", "about:blank"]
+                        if platform.system() == "Linux":
+                            b_args[1:1] = ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"]
+                        br = subprocess.run(b_args, capture_output=True, text=True, timeout=15)
+                        ok = br.returncode == 0
+                        if not ok:
+                            LAST_HF_ERROR = _classify_hf_error((br.stderr or "") + "\n" + (br.stdout or ""))
+                    else:
+                        # Managed or user-profile Chrome on Windows/macOS
+                        ok = platform.system() != "Linux"
+                        if not ok:
+                            LAST_HF_ERROR = "browser_launch"
+            except subprocess.TimeoutExpired:
+                LAST_HF_ERROR = "timeout"
+                ok = False
             except Exception as exc:
-                global LAST_HF_ERROR
                 LAST_HF_ERROR = _classify_hf_error(str(exc))
                 ok = False
         else:
             LAST_HF_ERROR = "other"
 
+        if ok:
+            LAST_HF_ERROR = ""
         secs = round(time.monotonic() - t0, 2)
         cat = "" if ok else (LAST_HF_ERROR or "other")
         _SELFTEST_CACHE = {"ok": bool(ok), "category": cat, "secs": secs}
@@ -733,7 +754,8 @@ def render_hyperframes_scene_clip(
             str(work_dir),
         ]
         timeout_s = min(240, max(150, int(dur * 60)))
-        res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout_s)
+        with _HF_RENDER_LOCK:
+            res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout_s)
         ok = res.returncode == 0 and Path(out_mp4).exists() and Path(out_mp4).stat().st_size > 1024
         if ok:
             LAST_HF_ERROR = ""

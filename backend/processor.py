@@ -2276,9 +2276,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             ex_cfg = {**(eff_gfx_cfg or {}), **(ex.get("gfx_cfg") or {})} if (eff_gfx_cfg or ex.get("gfx_cfg")) else None
             _emit_fx_for_set(ex["fx"], ex["local_set"], ex_cfg, ex_acc, ex.get("start"), ex.get("end"))
 
+        _WRAP_ONLY_FX = ("circle", "circle-open", "circle-ring", "hand-circle", "box-draw", "brackets", "cam-frame", "glow-neon")
+        wrap_tok_set = set(fx_set) if row_fx in _WRAP_ONLY_FX else set()
+        for ex in (extra_fx_rows or []):
+            if str(ex.get("fx") or "").strip().lower() in _WRAP_ONLY_FX:
+                wrap_tok_set |= set(ex.get("local_set") or [])
+
         # Dual-layer Apple Liquid Glass capsule behind highlighted word(s) when finish_norm == "glass"
+        # (automatically skipped on tokens that already carry a pill or a circle/frame graphic FX so frames never double-stack!)
         row_lx = safe_x if r_align == "left" else (safe_x - est_w * (fit_pct / 100.0) if r_align == "right" else safe_x - half_w)
-        glass_m_set = m_set - pill_tok_set
+        glass_m_set = m_set - pill_tok_set - wrap_tok_set
         if glass_m_set and finish_norm == "glass" and row_fx != "pill":
             m_runs = []
             for idx_m in sorted(glass_m_set):
