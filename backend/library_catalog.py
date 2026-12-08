@@ -7,7 +7,7 @@ Combines ALL 11 original recovered styles + ALL 6 new styles cleanly into catego
 """
 
 CAPTION_CATEGORIES = [
-    {"id": "traditional", "name": "Apple & Clássicos", "desc": "Monocromáticos, vidro fosco e alta leitura"},
+    {"id": "traditional", "name": "Clássicos & Vidro", "desc": "Monocromáticos, vidro fosco e alta leitura"},
     {"id": "dynamic", "name": "Dinâmicas Pro", "desc": "Tipografia de impacto, cinema e movimento"},
     {"id": "highlight", "name": "Cápsulas & Destaques", "desc": "Ênfase por contraste P&B, cor e escala"},
     {"id": "minimal_cursive", "name": "Finos & Cursivos", "desc": "Fontes finas, editoriais e caligráficas"},
@@ -15,14 +15,14 @@ CAPTION_CATEGORIES = [
 
 CAPTION_MODELS = {
     # =====================================================================
-    # 1. APPLE STUDIO & CLÁSSICOS (Monocromáticos, Liquid Glass & Pro)
+    # 1. CLÁSSICOS & VIDRO FOSCO (Monocromáticos, Translúcidos & Pro)
     # =====================================================================
-    "apple-glass": {
-        "id": "apple-glass",
+    "frosted-glass": {
+        "id": "frosted-glass",
         "layout": "empilhado",
         "category": "traditional",
-        "name": "Apple Liquid Glass",
-        "tag": "Novo · Vidro Fosco Pro",
+        "name": "Vidro Fosco Pro",
+        "tag": "Novo · Translúcido Pro",
         "small_font": "Switzer Light",
         "small_file": "Switzer-Light.ttf",
         "small_size": 50,
@@ -44,12 +44,12 @@ CAPTION_MODELS = {
         "default_pos_y": 74,
         "preview_sample": "<small>design limpo em</small><strong>vidro puro</strong>",
     },
-    "apple-keynote": {
-        "id": "apple-keynote",
+    "titanium-pro": {
+        "id": "titanium-pro",
         "layout": "empilhado",
         "category": "traditional",
-        "name": "Apple Keynote Pro",
-        "tag": "Novo · Titânio & Branco",
+        "name": "Titânio & Branco",
+        "tag": "Novo · Contraste Puro",
         "small_font": "Plus Jakarta Sans Light",
         "small_file": "PlusJakartaSans-Light.ttf",
         "small_size": 48,
@@ -99,10 +99,10 @@ CAPTION_MODELS = {
     },
     "clean-9": {
         "id": "clean-9",
-        "layout": "fluido",
+        "layout": "empilhado",
         "category": "traditional",
         "name": "Minimalista Suave",
-        "tag": "Clean · Fluido Leve",
+        "tag": "Clean · Suave Leve",
         "small_font": "Switzer Light",
         "small_file": "Switzer-Light.ttf",
         "small_size": 52,
@@ -125,7 +125,7 @@ CAPTION_MODELS = {
     },
     "clean-10": {
         "id": "clean-10",
-        "layout": "fluido",
+        "layout": "empilhado",
         "category": "traditional",
         "name": "Destaque Inline",
         "tag": "Clean · 1 Linha Pro",
@@ -147,7 +147,8 @@ CAPTION_MODELS = {
         "default_anim_in": "slide-up",
         "default_anim_out": "fade-out",
         "default_pos_y": 76,
-        "force_single_line": True,
+        "default_max_lines": 1,
+        "force_single_line": False,
         "preview_sample": "<small>se eu fosse</small><strong>começar</strong>",
     },
     "clean-11": {
@@ -155,7 +156,7 @@ CAPTION_MODELS = {
         "layout": "empilhado",
         "category": "traditional",
         "name": "Editorial Garamond",
-        "tag": "Apple Heritage · Serifa",
+        "tag": "Clássico · Serifa Itálico",
         "small_font": "Switzer Light",
         "small_file": "Switzer-Light.ttf",
         "small_size": 50,
@@ -260,7 +261,7 @@ CAPTION_MODELS = {
         "layout": "empilhado",
         "category": "dynamic",
         "name": "Cinema Noir & Serifa",
-        "tag": "Novo · Apple TV+ Editorial",
+        "tag": "Novo · Cinema Editorial",
         "small_font": "Switzer ExtraLight",
         "small_file": "Switzer-Extralight.ttf",
         "small_size": 48,
@@ -497,7 +498,7 @@ CAPTION_MODELS = {
         "id": "studio-pill-mono",
         "layout": "empilhado",
         "category": "highlight",
-        "name": "Cápsula Branca Apple",
+        "name": "Cápsula Branca P&B",
         "tag": "Novo · P&B Invertido",
         "small_font": "Switzer Light",
         "small_file": "Switzer-Light.ttf",
@@ -517,7 +518,7 @@ CAPTION_MODELS = {
         "default_anim_in": "pop",
         "default_anim_out": "fade-out",
         "default_pos_y": 74,
-        "preview_sample": "<small>padrão</small><strong>APPLE PRO</strong>",
+        "preview_sample": "<small>padrão</small><strong>STUDIO PRO</strong>",
     },
     "highlight-words": {
         "id": "highlight-words",
@@ -675,7 +676,7 @@ CAPTION_MODELS = {
     },
     "paris-editorial": {
         "id": "paris-editorial",
-        "layout": "fluido",
+        "layout": "empilhado",
         "category": "minimal_cursive",
         "name": "Paris Light",
         "tag": "Novo · Poético Fino",
@@ -750,7 +751,7 @@ CAPTION_MODELS = {
     },
     "instrument-chic": {
         "id": "instrument-chic",
-        "layout": "fluido",
+        "layout": "empilhado",
         "category": "minimal_cursive",
         "name": "Vogue Editorial",
         "tag": "Novo · Alta Moda",
@@ -775,7 +776,7 @@ CAPTION_MODELS = {
     },
     "playfair-lux": {
         "id": "playfair-lux",
-        "layout": "fluido",
+        "layout": "empilhado",
         "category": "minimal_cursive",
         "name": "Revista Luxo",
         "tag": "Novo · Serif Fina+Bold",
@@ -850,8 +851,10 @@ CAPTION_MODELS = {
     },
 }
 
-# Aliases so v8/legacy IDs resolve cleanly to their closest counterpart without failing
+# Aliases so legacy IDs resolve cleanly to their authoritative counterpart without failing
 LEGACY_STYLE_ALIASES = {
+    "apple-glass": "frosted-glass",
+    "apple-keynote": "titanium-pro",
     "kinetic-tracking": "big-word",
     "kinetic-clip": "pink-highlight",
     "kinetic-blurgrid": "editorial-serif",
@@ -951,19 +954,32 @@ BACKDROP_FX_SPECS = {
         "anim": "impact-punch",
     },
     "contrast-flash": {
-        "kind": "fullscreen_flip",
-        "bg1": "#050505",
-        "fg1": "#F4F4F5",
-        "acc1": "#FFFFFF",
-        "bg2": "#F7F6F2",
-        "fg2": "#18181B",
-        "acc2": "#050505",
+        "kind": "fullscreen",
+        "bg1": "#050507",
+        "fg1": "#D4D4D8",
+        "accent": "#FFFFFF",
+        "edge": "#1F1F24",
         "small_font": "Switzer Extralight",
         "main_font": "Switzer Bold",
         "main_bold": -1,
         "main_italic": 0,
         "main_scale": 1.52,
         "glow": True,
+        "word_line": False,
+        "anim": "elastic-pop",
+    },
+    "contrast-white": {
+        "kind": "fullscreen",
+        "bg1": "#F7F7F8",
+        "fg1": "#3F3F46",
+        "accent": "#09090B",
+        "edge": "#E4E4E7",
+        "small_font": "Switzer Light",
+        "main_font": "Switzer Bold",
+        "main_bold": -1,
+        "main_italic": 0,
+        "main_scale": 1.52,
+        "glow": False,
         "word_line": False,
         "anim": "elastic-pop",
     },
@@ -1057,7 +1073,7 @@ BACKDROP_FX_SPECS = {
         "word_line": True,
         "anim": "blur-pop",
     },
-    # --- HyperFrames Motion Pro Scenes (with ASS fallback metadata) ---
+    # --- HyperFrames Motion Pro Scenes (16 Specialist Studio Scenes with ASS fallback metadata) ---
     "hf-money-odometer": {
         "kind": "hyperframes",
         "fallback_plate": "obsidian-gold",
@@ -1080,13 +1096,57 @@ BACKDROP_FX_SPECS = {
         "word_line": True,
         "anim": "elastic-pop",
     },
-    "hf-search-spotlight": {
+    "hf-kpi-ring": {
         "kind": "hyperframes",
         "fallback_plate": "sapphire-tech",
-        "bg1": "#040A18",
-        "fg1": "#F0F7FF",
+        "bg1": "#050A14",
+        "fg1": "#F4F4F5",
         "accent": "#38BDF8",
-        "edge": "#0F3170",
+        "edge": "#12345E",
+        "glow": True,
+        "word_line": True,
+        "anim": "elastic-pop",
+    },
+    "hf-roi-multiplier": {
+        "kind": "hyperframes",
+        "fallback_plate": "obsidian-gold",
+        "bg1": "#08090C",
+        "fg1": "#F5F3EE",
+        "accent": "#FACC15",
+        "edge": "#3E3010",
+        "glow": True,
+        "word_line": True,
+        "anim": "elastic-pop",
+    },
+    "hf-versus-split": {
+        "kind": "hyperframes",
+        "fallback_plate": "contrast-flash",
+        "bg1": "#06070A",
+        "fg1": "#F4F4F5",
+        "accent": "#22C55E",
+        "edge": "#1F242D",
+        "glow": True,
+        "word_line": True,
+        "anim": "elastic-pop",
+    },
+    "hf-myth-truth": {
+        "kind": "hyperframes",
+        "fallback_plate": "emerald-win",
+        "bg1": "#07090D",
+        "fg1": "#F4F4F5",
+        "accent": "#10B981",
+        "edge": "#163B2C",
+        "glow": True,
+        "word_line": True,
+        "anim": "elastic-pop",
+    },
+    "hf-timeline-steps": {
+        "kind": "hyperframes",
+        "fallback_plate": "sapphire-tech",
+        "bg1": "#050914",
+        "fg1": "#F0F7FF",
+        "accent": "#60A5FA",
+        "edge": "#173264",
         "glow": True,
         "word_line": True,
         "anim": "elastic-pop",
@@ -1102,16 +1162,49 @@ BACKDROP_FX_SPECS = {
         "word_line": True,
         "anim": "elastic-pop",
     },
-    "hf-alert-pulse": {
+    "hf-search-spotlight": {
         "kind": "hyperframes",
-        "fallback_plate": "crimson-alert",
-        "bg1": "#0D0305",
-        "fg1": "#FFF1F2",
-        "accent": "#EF4444",
-        "edge": "#5A0D18",
+        "fallback_plate": "sapphire-tech",
+        "bg1": "#040A18",
+        "fg1": "#F0F7FF",
+        "accent": "#38BDF8",
+        "edge": "#0F3170",
         "glow": True,
         "word_line": True,
         "anim": "elastic-pop",
+    },
+    "hf-chat-notification": {
+        "kind": "hyperframes",
+        "fallback_plate": "violet-dream",
+        "bg1": "#090712",
+        "fg1": "#F8FAFC",
+        "accent": "#A78BFA",
+        "edge": "#31205E",
+        "glow": True,
+        "word_line": True,
+        "anim": "elastic-pop",
+    },
+    "hf-kinetic-shutters": {
+        "kind": "hyperframes",
+        "fallback_plate": "contrast-flash",
+        "bg1": "#050507",
+        "fg1": "#E5E5EA",
+        "accent": "#FFFFFF",
+        "edge": "#27272A",
+        "glow": True,
+        "word_line": False,
+        "anim": "elastic-pop",
+    },
+    "hf-quote-editorial": {
+        "kind": "hyperframes",
+        "fallback_plate": "contrast-flash",
+        "bg1": "#070709",
+        "fg1": "#E5E5EA",
+        "accent": "#FFFFFF",
+        "edge": "#27272A",
+        "glow": False,
+        "word_line": True,
+        "anim": "blur-pop",
     },
     "hf-editorial-highlight": {
         "kind": "hyperframes",
@@ -1124,6 +1217,39 @@ BACKDROP_FX_SPECS = {
         "word_line": True,
         "anim": "blur-pop",
     },
+    "hf-alert-pulse": {
+        "kind": "hyperframes",
+        "fallback_plate": "crimson-alert",
+        "bg1": "#0D0305",
+        "fg1": "#FFF1F2",
+        "accent": "#EF4444",
+        "edge": "#5A0D18",
+        "glow": True,
+        "word_line": True,
+        "anim": "elastic-pop",
+    },
+    "hf-focus-frame": {
+        "kind": "hyperframes",
+        "fallback_plate": "contrast-flash",
+        "bg1": "#060709",
+        "fg1": "#E5E5EA",
+        "accent": "#F5F5F7",
+        "edge": "#27272A",
+        "glow": True,
+        "word_line": True,
+        "anim": "elastic-pop",
+    },
+    "hf-launchpad-cta": {
+        "kind": "hyperframes",
+        "fallback_plate": "emerald-win",
+        "bg1": "#04110B",
+        "fg1": "#F4F4F5",
+        "accent": "#22C55E",
+        "edge": "#114A2F",
+        "glow": True,
+        "word_line": True,
+        "anim": "elastic-pop",
+    },
 }
 
 GRAPHIC_CATEGORIES = [
@@ -1132,7 +1258,7 @@ GRAPHIC_CATEGORIES = [
     {"id": "handdrawn", "name": "Desenhados à Mão"},
     {"id": "arrows", "name": "Setas e Direcionadores"},
     {"id": "backdrops", "name": "Cenas & Emoções"},
-    {"id": "hyperframes", "name": "Motion Pro (HyperFrames)"},
+    {"id": "hyperframes", "name": "Motion Pro"},
 ]
 
 GRAPHIC_EFFECTS = [
@@ -1145,8 +1271,8 @@ GRAPHIC_EFFECTS = [
     {"id": "underline-glow", "category": "lines", "name": "Sublinhado Neon", "desc": "Linha fina com brilho na palavra"},
     {"id": "top-bar-line", "category": "lines", "name": "Linha Superior", "desc": "Traço editorial acima da palavra"},
     {"id": "pill", "category": "lines", "name": "Faixa Colorida", "desc": "Barra arredondada por trás"},
-    {"id": "strike", "category": "lines", "name": "Riscado Fino", "desc": "Linha atravessando a palavra"},
-    {"id": "strike-diag", "category": "lines", "name": "Risco Diagonal", "desc": "Traço diagonal dinâmico"},
+    {"id": "strike", "category": "lines", "name": "Riscado Fino", "desc": "Linha centralizada atravessando a palavra"},
+    {"id": "strike-diag", "category": "lines", "name": "Risco Diagonal", "desc": "Traço diagonal centralizado"},
     # --- Categoria B: Circulares e Caixas ---
     {"id": "circle", "category": "circles", "name": "Círculo Animado (360°)", "desc": "Órbita oval completa animada"},
     {"id": "circle-open", "category": "circles", "name": "Círculo Aberto", "desc": "Arco aberto moderno"},
@@ -1163,21 +1289,32 @@ GRAPHIC_EFFECTS = [
     {"id": "arrow-curved", "category": "arrows", "name": "Seta Curva", "desc": "Aponta em curva suave"},
     {"id": "arrow-straight", "category": "arrows", "name": "Seta Reta", "desc": "Traço reto direcional"},
     {"id": "arrow-angled", "category": "arrows", "name": "Seta Angular", "desc": "Conector em 90° desenhado"},
-    # --- Categoria E: Cenas, Desfoque, Câmera & Emoções ---
-    {"id": "contrast-flash", "category": "backdrops", "name": "Clímax P&B", "desc": "Tela cheia Preto/Branco alternado"},
+    # --- Categoria E: Cenas & Emoções (P&B Preto Puro ou Branco Puro + Paletas) ---
+    {"id": "contrast-flash", "category": "backdrops", "name": "Cena P&B Preta", "desc": "Tela toda preta com destaque branco puro"},
+    {"id": "contrast-white", "category": "backdrops", "name": "Cena P&B Branca", "desc": "Tela toda branca com destaque preto puro"},
     {"id": "obsidian-gold", "category": "backdrops", "name": "Impacto Dourado", "desc": "Fundo escuro profundo com palavra dourada"},
     {"id": "crimson-alert", "category": "backdrops", "name": "Alerta & Urgência", "desc": "Fundo dramático vermelho escuro para avisos fortes"},
     {"id": "emerald-win", "category": "backdrops", "name": "Virada & Conquista", "desc": "Fundo esmeralda escuro para resultados"},
     {"id": "sapphire-tech", "category": "backdrops", "name": "Azul Profundo", "desc": "Fundo azul tech com sublinhado ciano na palavra"},
     {"id": "violet-dream", "category": "backdrops", "name": "Roxo Neon", "desc": "Fundo roxo escuro com palavra neon pink"},
     {"id": "editorial-paper", "category": "backdrops", "name": "Papel Editorial", "desc": "Fundo claro editorial elegante com serifa"},
-    # --- Categoria F: Motion Pro (HyperFrames Engine) ---
+    # --- Categoria F: Motion Pro (16 Cenas Profissionais de Motion Design) ---
     {"id": "hf-money-odometer", "category": "hyperframes", "name": "Odômetro R$ / Meta", "desc": "Contador subindo até o valor falado + curva viva"},
-    {"id": "hf-growth-chart", "category": "hyperframes", "name": "Gráfico de Alta", "desc": "Barras animadas subindo no ritmo da fala"},
-    {"id": "hf-search-spotlight", "category": "hyperframes", "name": "Busca Animada", "desc": "Barra de pesquisa digitando a fala ao vivo"},
-    {"id": "hf-checklist-steps", "category": "hyperframes", "name": "Checklist Verificada", "desc": "Passos com check animado sincronizado à voz"},
-    {"id": "hf-alert-pulse", "category": "hyperframes", "name": "Alerta Radar", "desc": "Alerta crítico de alta retenção para erros e avisos"},
-    {"id": "hf-editorial-highlight", "category": "hyperframes", "name": "Grifo de Revista", "desc": "Papel de revista com marca-texto riscando a palavra"},
+    {"id": "hf-growth-chart", "category": "hyperframes", "name": "Gráfico de Alta", "desc": "Barras e linha de tendência subindo no ritmo da voz"},
+    {"id": "hf-kpi-ring", "category": "hyperframes", "name": "Anel de Performance %", "desc": "Medidor circular de precisão animando a meta"},
+    {"id": "hf-roi-multiplier", "category": "hyperframes", "name": "Multiplicador de Escala", "desc": "Salto visual de escala antes → depois em destaque"},
+    {"id": "hf-versus-split", "category": "hyperframes", "name": "Antes × Depois", "desc": "Painel dividido comparando o comum vs o diferencial"},
+    {"id": "hf-myth-truth", "category": "hyperframes", "name": "Mito × Verdade", "desc": "Risca o erro comum e revela a verdade com impacto"},
+    {"id": "hf-timeline-steps", "category": "hyperframes", "name": "Linha do Tempo", "desc": "Trilha conectada iluminando as etapas da fala"},
+    {"id": "hf-checklist-steps", "category": "hyperframes", "name": "Checklist Verificada", "desc": "Lista de execução com checks vetoriais em sequência"},
+    {"id": "hf-search-spotlight", "category": "hyperframes", "name": "Busca em Destaque", "desc": "Spotlight digitando o tema falado ao vivo"},
+    {"id": "hf-chat-notification", "category": "hyperframes", "name": "Notificação Viva", "desc": "Banner glass flutuante exibindo mensagem-chave"},
+    {"id": "hf-kinetic-shutters", "category": "hyperframes", "name": "Tipografia Cinética", "desc": "Pôster tipográfico monocromático com revelação em máscara"},
+    {"id": "hf-quote-editorial", "category": "hyperframes", "name": "Citação de Autoridade", "desc": "Quadro editorial refinado com aspas e tese central"},
+    {"id": "hf-editorial-highlight", "category": "hyperframes", "name": "Grifo de Revista", "desc": "Recorte de revista com marca-texto vivo na frase"},
+    {"id": "hf-alert-pulse", "category": "hyperframes", "name": "Alerta Crítico", "desc": "Ondas de radar e escudo vetorial para pontos críticos"},
+    {"id": "hf-focus-frame", "category": "hyperframes", "name": "Mira & HUD Óptico", "desc": "Visor de precisão travando o foco na ideia central"},
+    {"id": "hf-launchpad-cta", "category": "hyperframes", "name": "Botão CTA + Clique", "desc": "Cursor clicando no botão de ação com onda luminosa"},
 ]
 
 ANIMATION_PRESETS = [
@@ -1239,9 +1376,9 @@ COMPOSITION_MODELS = [
 
 def resolve_caption_model(style_id: str) -> dict:
     """Resolve current or legacy caption style ID to authoritative model dict."""
-    sid = (style_id or "classic").strip().lower()
+    sid = (style_id or "frosted-glass").strip().lower()
     mapped = LEGACY_STYLE_ALIASES.get(sid, sid)
-    return dict(CAPTION_MODELS.get(mapped, CAPTION_MODELS["classic"]))
+    return dict(CAPTION_MODELS.get(mapped, CAPTION_MODELS["frosted-glass"]))
 
 
 def get_public_library() -> dict:

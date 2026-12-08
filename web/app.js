@@ -21,7 +21,12 @@ let selectedFiles = []; // [{ file, name, sizeMB, duration, thumbUrl }]
 let currentTakeRanges = [];
 let currentKeepRanges = [];
 let appendVideoMode = false;
-let selectedStyle = 'apple-glass';
+const LEGACY_STYLE_MAP = { 'apple-glass': 'frosted-glass', 'apple-keynote': 'titanium-pro' };
+function normStyleId(sid) {
+  const s = (sid || 'frosted-glass').trim();
+  return LEGACY_STYLE_MAP[s] || s;
+}
+let selectedStyle = 'frosted-glass';
 let selectedAlign = 'center';
 let selectedFinish = 'glass';
 let selectedFx = 'auto';
@@ -59,17 +64,27 @@ const FX_LABELS = {
   'cam-frame': 'Mira Foco', 'box-draw': 'Moldura', 'brackets': 'Colchetes',
   'hand-circle': 'Círculo à Mão', 'hand-underline': 'Caneta Fina', 'hand-mark': 'Marca-Texto', 'glow-neon': 'Moldura Neon',
   'arrow-curved': 'Seta Curva', 'arrow-straight': 'Seta Reta', 'arrow-angled': 'Seta Angular',
-  'blur-focus': 'Desfoque Cinema', 'contrast-flash': 'Clímax P&B', 'spotlight-dim': 'Holofote Escuro',
+  'blur-focus': 'Desfoque Cinema', 'contrast-flash': 'Cena P&B Preta', 'contrast-white': 'Cena P&B Branca', 'spotlight-dim': 'Holofote Escuro',
   'duotone-noir': 'Cinema P&B + Cor', 'freeze-zoom': 'Zoom Impacto', 'glitch-shift': 'Glitch RGB',
   'flash-impact': 'Flash Viral', 'obsidian-gold': 'Impacto Dourado', 'crimson-alert': 'Alerta & Urgência',
   'emerald-win': 'Virada & Conquista', 'sapphire-tech': 'Azul Profundo', 'violet-dream': 'Roxo Neon',
   'editorial-paper': 'Papel Editorial',
   'hf-money-odometer': 'Odômetro R$ (Motion Pro)',
   'hf-growth-chart': 'Gráfico de Alta (Motion Pro)',
-  'hf-search-spotlight': 'Busca Animada (Motion Pro)',
-  'hf-checklist-steps': 'Checklist Pro (Motion Pro)',
-  'hf-alert-pulse': 'Alerta Radar (Motion Pro)',
+  'hf-kpi-ring': 'Anel Performance % (Motion Pro)',
+  'hf-roi-multiplier': 'Multiplicador Escala (Motion Pro)',
+  'hf-versus-split': 'Antes × Depois (Motion Pro)',
+  'hf-myth-truth': 'Mito × Verdade (Motion Pro)',
+  'hf-timeline-steps': 'Linha do Tempo (Motion Pro)',
+  'hf-checklist-steps': 'Checklist Verificada (Motion Pro)',
+  'hf-search-spotlight': 'Busca em Destaque (Motion Pro)',
+  'hf-chat-notification': 'Notificação Viva (Motion Pro)',
+  'hf-kinetic-shutters': 'Tipografia Cinética (Motion Pro)',
+  'hf-quote-editorial': 'Citação Autoridade (Motion Pro)',
   'hf-editorial-highlight': 'Grifo de Revista (Motion Pro)',
+  'hf-alert-pulse': 'Alerta Crítico (Motion Pro)',
+  'hf-focus-frame': 'Mira & HUD Óptico (Motion Pro)',
+  'hf-launchpad-cta': 'Botão CTA + Clique (Motion Pro)',
 };
 let _activePreviewBlobUrl = '';
 function setPreviewVideoSrcSafe(srcUrl, isBlob = false) {
@@ -98,9 +113,18 @@ function getModelAccentHex() {
 function syncGfxWordLineField(fxId, savedWordLine = null) {
   const field = $('gfxWordLineField'), toggle = $('gfxWordLineToggle');
   const bSpec = PV.BACKDROP_FX?.[fxId];
-  if (field) field.hidden = !bSpec;
-  if (toggle && bSpec) {
+  if (field) field.hidden = !bSpec || !!bSpec.hf;
+  if (toggle && bSpec && !bSpec.hf) {
     toggle.checked = (typeof savedWordLine === 'boolean') ? savedWordLine : !!(bSpec.lightBg || bSpec.wordLine);
+  }
+  const pbRow = $('pbThemeRow');
+  if (pbRow) {
+    const isPb = (fxId === 'contrast-flash' || fxId === 'contrast-white');
+    pbRow.hidden = !isPb;
+    if (isPb) {
+      const activeTheme = (fxId === 'contrast-white') ? 'white' : 'black';
+      pbRow.querySelectorAll('[data-pbtheme]').forEach((b) => b.classList.toggle('is-active', b.dataset.pbtheme === activeTheme));
+    }
   }
 }
 
@@ -187,7 +211,7 @@ function updateResTagDisplay() {
   if ($('resTag')) $('resTag').textContent = label;
 }
 
-/* --- Apple Dark / Light Liquid Glass Theme Switcher --- */
+/* --- Dark / Light Frosted Glass Theme Switcher --- */
 function applyAppTheme(theme) {
   const mode = theme === 'light' ? 'light' : 'dark';
   document.documentElement.dataset.theme = mode;
@@ -263,11 +287,11 @@ function readCineConfig() {
 function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   const ov = $('liveOverlay');
   if (!ov) return;
-  const isClean10 = (selectedStyle === 'clean-10');
-  const lineMode = isClean10 ? 1 : selectedLines;
+  selectedStyle = normStyleId(selectedStyle);
+  const lineMode = selectedLines;
   $('linesGrid')?.querySelectorAll('.res-pill').forEach((b) => {
     const l = Number(b.dataset.lines || 3);
-    b.disabled = isClean10 && l !== 1;
+    b.disabled = false;
     b.classList.toggle('is-active', l === lineMode);
   });
 
@@ -318,20 +342,21 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
     : null;
   const effLineMode = bdInfo ? Math.min(2, lineMode) : lineMode;
   const bdSpecCur = bdInfo ? PV.BACKDROP_FX?.[bdInfo.fx] : null;
-  if (activeCap && bdSpecCur?.hf && typeof PV.renderHyperFramesPreview === 'function') {
-    PV.renderHyperFramesPreview(ov, activeCap, bdInfo.fx, accentCol);
+  const isHfCur = Boolean(bdSpecCur?.hf && typeof PV.renderHyperFramesPreview === 'function');
+  const gfxCfg = readGfxConfig();
+  ov.classList.remove('is-hf-preview');
+  if (isHfCur) {
+    PV.renderHyperFramesPreview(ov, activeCap, bdInfo.fx, accentCol, gfxCfg);
   } else if (activeCap) {
     ov.innerHTML = PV.buildCaptionHtmlFromData(activeCap, selectedStyle, upper, effLineMode, curPlayT, overrideMainIdxs, Boolean(bdInfo));
   } else {
-    ov.innerHTML = PV.EXAMPLES[selectedStyle] || PV.EXAMPLES.classic;
+    ov.innerHTML = PV.EXAMPLES[selectedStyle] || PV.EXAMPLES['frosted-glass'] || PV.EXAMPLES.classic;
   }
 
-  const gfxCfg = readGfxConfig();
-
-  // 1) Aplica efeitos individuais salvos APENAS nas palavras-alvo deste card
+  // 1) Aplica efeitos individuais salvos APENAS nas palavras-alvo deste card (exceto quando for cena Motion Pro)
   const capEffects = activeCap?.effects || [];
   let hasInjectedCustom = false;
-  if (activeCap && capEffects.length) {
+  if (!isHfCur && activeCap && capEffects.length) {
     capEffects.forEach((ef) => {
       const idxs = ef.fx_indices || [];
       if (!idxs.length) return;
@@ -343,7 +368,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
     });
   }
   // 2) Prévia temporária na Etapa 4 só quando o usuário clicou em um card de efeito ou em "Ver animação"
-  if (currentStep === 4 && isDraftFxPreviewing && draftFx && draftFx !== 'none') {
+  if (!isHfCur && currentStep === 4 && isDraftFxPreviewing && draftFx && draftFx !== 'none') {
     const fxSel = typeof getFxSelection === 'function' ? getFxSelection() : null;
     const w0 = fxSel?.wordIndices?.[0];
     const targetNode = (w0 != null ? ov.querySelector(`[data-widx="${w0}"]`) : null) || ov.querySelector('strong') || ov.querySelector('small');
@@ -353,7 +378,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
     }
   }
   // 3) Caso contrário, aplica apenas o efeito nativo do modelo (se houver)
-  if (!hasInjectedCustom && modelDefFx !== 'none') {
+  if (!isHfCur && !hasInjectedCustom && modelDefFx !== 'none') {
     ov.querySelectorAll('strong').forEach((mn, i) => {
       if (i === 0) PV.injectGraphicEffect(mn, modelDefFx, gfxCfg, accentCol);
     });
@@ -398,7 +423,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   ov.style.removeProperty('--cap-fit');
 
   const frame = $('previewWrap');
-  if (frame && frame.clientWidth) {
+  if (!isHfCur && frame && frame.clientWidth) {
     let availW = frame.clientWidth * 0.90;
     if (isDynMotion && !bdInfo && activeCap?.dyn_pos) {
       const dp = activeCap.dyn_pos;
@@ -578,11 +603,15 @@ $('styleGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
   btn.addEventListener('click', () => {
     $('styleGrid').querySelectorAll('.style-pill').forEach((b) => b.classList.remove('is-active'));
     btn.classList.add('is-active');
-    selectedStyle = btn.dataset.style;
+    selectedStyle = normStyleId(btn.dataset.style);
     if ($('fontSelect')) $('fontSelect').value = '';
     if ($('smallFontSelect')) $('smallFontSelect').value = '';
     const def = PV.STYLE_DEFAULTS[selectedStyle];
     if (def) {
+      if (def.defaultLines) {
+        selectedLines = Number(def.defaultLines);
+        $('linesGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.lines || 3) === selectedLines));
+      }
       if ($('accentColor')) $('accentColor').value = def.accent;
       syncS3SwatchesUI(def.accent);
       if ($('textColor') && def.textCol) $('textColor').value = def.textCol;
@@ -1168,6 +1197,7 @@ async function tryResumeSavedJob() {
       if ($('liveOverlay')) $('liveOverlay').hidden = true;
       $('downloadMp4').href = st.video_url + '?dl=1'; $('downloadMp4').download = `eu-edito-${currentJobId || 'pronto'}.mp4`;
       if (st.srt_url) { $('downloadSrt').href = st.srt_url; $('downloadSrt').download = `eu-edito-${currentJobId || 'pronto'}.srt`; }
+      if (isMobileOrStandalonePWA()) { ensureCachedVideoFile().catch(() => {}); }
       if ($('shareBtn')) $('shareBtn').hidden = !(navigator.share || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
       if ($('transcriptText')) $('transcriptText').textContent = st.transcript || '';
       if ($('statsRow') && st.stats) $('statsRow').innerHTML = `<div class="stat-pill"><strong>${st.stats.resolution}</strong><small>Qualidade</small></div><div class="stat-pill"><strong>${st.stats.duration}s</strong><small>Duração</small></div><div class="stat-pill"><strong>${st.stats.removed_seconds}s</strong><small>Cortados</small></div>`;
@@ -1526,6 +1556,7 @@ async function pollRenderCompletion() {
       clearVideoVfxClasses();
       $('downloadMp4').href = st.video_url + '?dl=1'; $('downloadMp4').download = `eu-edito-${currentJobId || 'pronto'}.mp4`;
       $('downloadSrt').href = st.srt_url; $('downloadSrt').download = `eu-edito-${currentJobId || 'pronto'}.srt`;
+      if (isMobileOrStandalonePWA()) { ensureCachedVideoFile().catch(() => {}); }
       $('shareBtn').hidden = !(navigator.share || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
       $('transcriptText').textContent = st.transcript || '';
       $('statsRow').innerHTML = `<div class="stat-pill"><strong>${st.stats.resolution}</strong><small>Qualidade</small></div><div class="stat-pill"><strong>${st.stats.duration}s</strong><small>Duração</small></div><div class="stat-pill"><strong>${st.stats.removed_seconds}s</strong><small>Cortados</small></div>`;
@@ -1548,14 +1579,14 @@ async function runOneClickPipeline(chosenPreset = null) {
     if (chosenPreset) {
       applyPresetObj(chosenPreset);
     } else {
-      selectedStyle = 'apple-glass';
+      selectedStyle = 'frosted-glass';
       selectedLines = 2;
       selectedFinish = 'glass';
       if ($('accentColor')) $('accentColor').value = '#FFFFFF';
       syncS3SwatchesUI('#FFFFFF');
       if ($('textColor')) $('textColor').value = '#E5E5EA';
       if ($('customColorToggle')) $('customColorToggle').checked = true;
-      if ($('posY')) $('posY').value = String(PV.STYLE_DEFAULTS['apple-glass']?.posY ?? 74);
+      if ($('posY')) $('posY').value = String(PV.STYLE_DEFAULTS['frosted-glass']?.posY ?? 74);
       $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
       $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.finish === selectedFinish));
       $('linesGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.lines || 3) === selectedLines));
@@ -1587,7 +1618,7 @@ async function runOneClickPipeline(chosenPreset = null) {
         if (chosenPreset) {
           applyPresetObj(chosenPreset);
         } else if ($('smartHarmonyToggle')?.checked ?? true) {
-          const harm = PV.pickSmartHarmonyForCaptions(freshCaps, 'apple-glass');
+          const harm = PV.pickSmartHarmonyForCaptions(freshCaps, 'frosted-glass');
           if (harm) {
             selectedStyle = harm.style;
             selectedFinish = harm.finish || 'balanced';
@@ -1806,16 +1837,18 @@ function renderFxMiniPreview() {
   const capWordsLen = (cap?.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean).length;
   const isSameCap = (cap === currentCaptions[fxSel?.cardIdx]);
   const ovrMain = (bSpec && isSameCap && scopeVal === 'word' && fxSel?.wordIndices?.length && fxSel.wordIndices.length < capWordsLen) ? fxSel.wordIndices : null;
-  if (bSpec?.hf && typeof PV.renderHyperFramesPreview === 'function') {
-    PV.renderHyperFramesPreview(mini, cap, draftFx, accentCol);
+  const isMiniHf = Boolean(bSpec?.hf && typeof PV.renderHyperFramesPreview === 'function');
+  mini.classList.remove('is-hf-preview');
+  if (isMiniHf) {
+    PV.renderHyperFramesPreview(mini, cap, draftFx, accentCol, readGfxConfig());
   } else if (cap) {
     mini.innerHTML = PV.buildCaptionHtmlFromData(cap, selectedStyle, upper, selectedLines, null, ovrMain);
   } else {
-    mini.innerHTML = PV.EXAMPLES[selectedStyle] || PV.EXAMPLES.classic;
+    mini.innerHTML = PV.EXAMPLES[selectedStyle] || PV.EXAMPLES['frosted-glass'] || PV.EXAMPLES.classic;
   }
-  if (bSpec && typeof PV.animateBackdropStage === 'function') {
+  if (bSpec && !isMiniHf && typeof PV.animateBackdropStage === 'function') {
     PV.animateBackdropStage(mini, bSpec.anim || 'elastic-pop', cap, Number($('animDur')?.value || 0.34));
-  } else {
+  } else if (!isMiniHf) {
     const gfxCfg = readGfxConfig();
     const w0 = fxSel?.wordIndices?.[0];
     const targetNode = (w0 != null ? mini.querySelector(`[data-widx="${w0}"]`) : null) || mini.querySelector('strong') || mini.querySelector('small');
@@ -2200,20 +2233,15 @@ async function handleShareOrSaveVideo() {
 }
 
 $('downloadMp4')?.addEventListener('click', async (e) => {
-  e.preventDefault();
-  if (!lastVideoUrl) return;
+  if (!lastVideoUrl) { e.preventDefault(); return; }
   if (isMobileOrStandalonePWA()) {
+    e.preventDefault();
     // Abre modal in-app com X Voltar ANTES de acionar compartilhamento nativo, evitando tela branca presa em PWA
     openPwaSaveModal();
     await handleShareOrSaveVideo();
     return;
   }
-  try {
-    const { blob } = await ensureCachedVideoFile();
-    triggerSafeBlobDownload(blob, `eu-edito-${currentJobId || 'pronto'}.mp4`);
-  } catch {
-    openPwaSaveModal();
-  }
+  // Desktop: deixa o navegador iniciar o download HTTP nativo (?dl=1 com Content-Disposition: attachment) instantaneamente em 0ms!
 });
 $('shareBtn')?.addEventListener('click', async () => {
   openPwaSaveModal();
@@ -2310,7 +2338,7 @@ function collectCurrentPreset(name) {
 function applyPresetObj(p) {
   if (!p) return;
   activePresetId = p.id || '';
-  selectedStyle = p.style || 'classic';
+  selectedStyle = normStyleId(p.style || 'frosted-glass');
   selectedFinish = p.finish || 'balanced';
   selectedLines = Number(p.lines || 2);
   selectedAlign = p.align || 'center';
@@ -2635,7 +2663,33 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
     }));
     if (!res.ok) throw new Error(res.error || 'Falha no Modo Diretor IA');
 
-    // 1) Aplicar refinamentos de palavras-chave / correções seguras
+    // 0) Adaptar estilo visual, acabamento, cor de destaque e animação ao conteúdo real deste vídeo
+    if (res.recommended_style && PV.STYLE_DEFAULTS[normStyleId(res.recommended_style)]) {
+      selectedStyle = normStyleId(res.recommended_style);
+      const stDef = PV.STYLE_DEFAULTS[selectedStyle];
+      if (stDef?.posY && $('posY')) $('posY').value = String(stDef.posY);
+      if (stDef?.textCol && $('textColor')) $('textColor').value = stDef.textCol;
+      const pillBtn = $('styleGrid')?.querySelector(`.style-pill[data-style="${selectedStyle}"]`);
+      if (pillBtn?.dataset?.cat) {
+        document.querySelectorAll('#catTabs .cat-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.cat === pillBtn.dataset.cat));
+        document.querySelectorAll('#styleGrid .style-pill').forEach((sp) => { sp.hidden = (sp.dataset.cat !== pillBtn.dataset.cat); });
+      }
+      $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
+    }
+    if (res.recommended_finish) {
+      const fin = res.recommended_finish === 'crisp' ? 'crisp3d' : res.recommended_finish;
+      if (['balanced', 'glass', 'crisp3d', 'neon'].includes(fin)) {
+        selectedFinish = fin;
+        $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.finish === selectedFinish));
+      }
+    }
+    if (res.recommended_accent && /^#[0-9A-Fa-f]{6}$/.test(res.recommended_accent)) {
+      if ($('customColorToggle')) $('customColorToggle').checked = true;
+      if ($('accentColor')) { $('accentColor').disabled = false; $('accentColor').value = res.recommended_accent; }
+      syncS3SwatchesUI(res.recommended_accent);
+    }
+
+    // 1) Aplicar refinamentos semânticos de destaque (1 palavra, expressão composta ou frase inteira)
     (res.highlight_fixes || []).forEach((hf) => {
       const cap = currentCaptions[hf.cap_idx];
       if (!cap || cap.cut) return;
@@ -2652,7 +2706,7 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
       }
     });
 
-    // 2) Aplicar cenas de clímax recomendadas (1 ou máx 2 linhas com Bounce por palavra)
+    // 2) Aplicar cenas P&B e Motion Pro contextuais com textos derivados da fala real
     const bMap = PV.BACKDROP_FX || {};
     currentCaptions.forEach((c) => {
       if (Array.isArray(c.effects)) c.effects = c.effects.filter((ef) => !ef._ai);
@@ -2660,17 +2714,28 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
     const picks = res.scene_picks || [];
     picks.forEach((sp) => {
       const cap = currentCaptions[sp.cap_idx];
-      if (!cap || cap.cut || !bMap[sp.fx]) return;
+      const fxChosen = (sp.fx === 'contrast-flash' && sp.pb_theme === 'white') ? 'contrast-white' : sp.fx;
+      if (!cap || cap.cut || !bMap[fxChosen]) return;
       const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
       cap.effects = (cap.effects || []).filter((ef) => !bMap[ef.fx]);
       cap.effects.push({
         id: 'ai_' + Date.now() + '_' + sp.cap_idx,
         _ai: true,
-        fx: sp.fx,
+        fx: fxChosen,
         fx_indices: toks.map((_, i) => i),
         scope: sp.scope === 'scene' ? 'scene' : 'phrase',
         span: sp.scope === 'scene' ? Math.max(2, Number(sp.span || 2)) : 1,
-        gfx_cfg: { color: getModelAccentHex(), word_line: true },
+        gfx_cfg: {
+          color: getModelAccentHex(),
+          word_line: true,
+          kicker: sp.kicker || '',
+          headline: sp.headline || '',
+          subtext: sp.subtext || '',
+          compare_left: sp.compare_left || '',
+          compare_right: sp.compare_right || '',
+          step_items: Array.isArray(sp.step_items) ? sp.step_items : [],
+          pb_theme: sp.pb_theme || (fxChosen === 'contrast-white' ? 'white' : (fxChosen === 'contrast-flash' ? 'black' : '')),
+        },
         accent_color: getModelAccentHex(),
         start: Number(Number(cap.s || 0).toFixed(2)),
         end: Number(Number(cap.e || 0).toFixed(2)),
@@ -2974,6 +3039,70 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+/* --- Subetapas da Etapa 3 (Legenda) e Etapa 4 (Efeitos & Preferência P&B) --- */
+const S3_SUBSTEPS = [
+  { id: 'models', nextLbl: 'Próximo ajuste: Cores & Altura →' },
+  { id: 'colors', nextLbl: 'Próximo ajuste: Fontes & Espaços →' },
+  { id: 'fonts', nextLbl: 'Próximo ajuste: Animação →' },
+  { id: 'anim', nextLbl: 'Ir para Etapa 4: Efeitos & Motion →' },
+];
+let activeS3Sub = 'models';
+function setStep3Substep(subId) {
+  const idx = S3_SUBSTEPS.findIndex((s) => s.id === subId);
+  const chosen = idx >= 0 ? S3_SUBSTEPS[idx] : S3_SUBSTEPS[0];
+  const cIdx = idx >= 0 ? idx : 0;
+  activeS3Sub = chosen.id;
+  document.querySelectorAll('#s3SubstepTabs .substep-tab').forEach((t) => {
+    t.classList.toggle('is-active', t.dataset.s3sub === activeS3Sub);
+  });
+  document.querySelectorAll('[data-s3pane]').forEach((p) => {
+    p.hidden = p.dataset.s3pane !== activeS3Sub;
+  });
+  if ($('s3PrevSubBtn')) $('s3PrevSubBtn').hidden = (cIdx === 0);
+  if ($('s3NextSubBtn')) $('s3NextSubBtn').textContent = chosen.nextLbl;
+}
+document.querySelectorAll('#s3SubstepTabs .substep-tab').forEach((tab) => {
+  tab.addEventListener('click', () => setStep3Substep(tab.dataset.s3sub));
+});
+$('s3PrevSubBtn')?.addEventListener('click', () => {
+  const i = S3_SUBSTEPS.findIndex((s) => s.id === activeS3Sub);
+  if (i > 0) setStep3Substep(S3_SUBSTEPS[i - 1].id);
+});
+$('s3NextSubBtn')?.addEventListener('click', () => {
+  const i = S3_SUBSTEPS.findIndex((s) => s.id === activeS3Sub);
+  if (i >= 0 && i < S3_SUBSTEPS.length - 1) setStep3Substep(S3_SUBSTEPS[i + 1].id);
+  else goToStep(4);
+});
+
+function setStep4Substep(subId) {
+  const target = subId === 'props' ? 'props' : 'pick';
+  document.querySelectorAll('#s4SubstepTabs .substep-tab').forEach((t) => {
+    t.classList.toggle('is-active', t.dataset.s4sub === target);
+  });
+  document.querySelectorAll('[data-s4pane]').forEach((p) => {
+    p.hidden = p.dataset.s4pane !== target;
+  });
+}
+document.querySelectorAll('#s4SubstepTabs .substep-tab').forEach((tab) => {
+  tab.addEventListener('click', () => setStep4Substep(tab.dataset.s4sub));
+});
+
+$('pbThemeRow')?.querySelectorAll('[data-pbtheme]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const theme = btn.dataset.pbtheme === 'white' ? 'white' : 'black';
+    draftFx = theme === 'white' ? 'contrast-white' : 'contrast-flash';
+    $('highlightFxGrid')?.querySelectorAll('.style-pill').forEach((p) => {
+      p.classList.toggle('is-active', p.dataset.fx === draftFx);
+    });
+    syncGfxWordLineField(draftFx);
+    isDraftFxPreviewing = true;
+    syncOverlay(true);
+    if (typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
+  });
+});
+
+setStep3Substep('models');
+setStep4Substep('pick');
 applyCoverIdeaForTemplate(selectedCoverTemplate, false);
 renderPresetsUI();
 syncVideoFilterClasses();

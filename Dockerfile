@@ -15,12 +15,16 @@ RUN ARCH="$(uname -m)" && \
     tar -xf ffmpeg.tar.xz -C /extracted --strip-components=1
 
 # =====================================================================
-# Stage 2: Node 22 LTS + HyperFrames 0.10.15 + GSAP (Apache-2.0)
+# Stage 2: Node 22 LTS + HyperFrames 0.10.15 + GSAP + Pinned Headless Shell
 # =====================================================================
 FROM node:22-bookworm-slim AS node_deps
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN npm install --omit=dev --no-audit --no-fund
+RUN npm install --omit=dev --no-audit --no-fund && \
+    mkdir -p /opt/hf_browser && \
+    (HYPERFRAMES_CACHE_DIR=/opt/hf_browser npx hyperframes browser ensure || true) && \
+    chmod -R a+rX /opt/hf_browser
 
 # =====================================================================
 # Stage 3: Production Runtime (Python 3.11 + FFmpeg 9.1 + HyperFrames)
@@ -51,6 +55,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=ffmpeg9 /extracted/bin/ffmpeg /usr/local/bin/ffmpeg
 COPY --from=ffmpeg9 /extracted/bin/ffprobe /usr/local/bin/ffprobe
 COPY --from=node_deps /usr/local/bin/node /usr/local/bin/node
+COPY --from=node_deps /opt/hf_browser /opt/hf_browser
 
 WORKDIR /app
 COPY requirements.txt .

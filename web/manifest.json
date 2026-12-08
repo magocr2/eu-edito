@@ -1,7 +1,7 @@
 {
   "name": "Eu Edito",
   "short_name": "Eu Edito",
-  "description": "Estúdio Pro de edição de vídeos: legendas Apple Glass, Motion Pro e exportação Full HD / 4K.",
+  "description": "Estúdio Pro de edição de vídeos: legendas dinâmicas, Motion Pro e exportação Full HD / 4K.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#000000",

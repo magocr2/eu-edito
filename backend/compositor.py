@@ -255,7 +255,7 @@ def emit_ass_graphic_fx(
     fx_color = _hex_to_ass_bgr(raw_col) if raw_col else default_accent_ass
     thick_px = max(1.2, float(cfg.get("thickness") or 2.2)) * scale_f
     len_mult = max(0.55, min(1.40, float(cfg.get("length_pct") or cfg.get("size_pct") or 100) / 100.0))
-    draw_ms = max(220, min(1100, int(float(cfg.get("dur") or 0.58) * 1000)))
+    draw_ms = min(max(180, min(1100, int(float(cfg.get("dur") or 0.36) * 1000))), max(130, int(dur_ms * 0.62)))
     anim_out = (cfg.get("anim_out") or "fade-out").lower()
     dy_off = int(float(cfg.get("pos_offset_y") or 0) * scale_f)
     cy_adj = cy + dy_off
@@ -360,19 +360,24 @@ def emit_ass_graphic_fx(
 
     if fx_kind in ("strike", "strike-diag", "cross-x", "slash-double"):
         bw = max(78, int((box_w + 24 * scale_f) * len_mult))
-        lh = max(2, int(round(thick_px * 0.80)))
+        lh = max(4, int(round(max(thick_px * 1.45, box_h * 0.048))))
+        is_upper_txt = bool(cfg.get("_is_upper"))
+        # Optical glyph center relative to libass \an5 cell center:
+        # uppercase cap-height sits ~+0.03*box_h below cell midpoint; lowercase x-height body sits ~+0.115*box_h below.
+        strike_cy = cy_adj + box_h * (0.032 if is_upper_txt else 0.115)
         if fx_kind == "cross-x":
-            x0, y0 = int(cx - bw // 2), int(cy_adj)
+            x0, y0 = int(cx - bw // 2), int(round(strike_cy))
             _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag="\\frz-16", pad_y=36)
             _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "rtl", rot_tag="\\frz16", pad_y=36)
         elif fx_kind == "slash-double":
             x0 = int(cx - bw // 2)
-            _emit_line_clip(bw, lh, x0, int(cy_adj - box_h * 0.10), f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag="\\frz-8", pad_y=28)
-            _emit_line_clip(bw, lh, x0, int(cy_adj + box_h * 0.14), f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag="\\frz-8", pad_y=28)
+            _emit_line_clip(bw, lh, x0, int(round(strike_cy - box_h * 0.10)), f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag="\\frz-8", pad_y=30)
+            _emit_line_clip(bw, lh, x0, int(round(strike_cy + box_h * 0.10)), f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag="\\frz-8", pad_y=30)
         else:
             is_diag = (fx_kind == "strike-diag") or ((cfg.get("angle") or "horizontal").lower() == "diagonal")
-            x0, y0 = int(cx - bw // 2), int(cy_adj + (0 if is_diag else box_h * 0.04))
-            _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag=("\\frz-8" if is_diag else ""), pad_y=(28 if is_diag else 6))
+            x0 = int(cx - bw // 2)
+            y0 = int(round(strike_cy if is_diag else (strike_cy - lh * 0.5)))
+            _emit_line_clip(bw, lh, x0, y0, f"m 0 0 l {bw} 0 l {bw} {lh} l 0 {lh}", "ltr", rot_tag=("\\frz-8" if is_diag else ""), pad_y=(32 if is_diag else 8))
         return
 
     if fx_kind in ("box-draw", "brackets", "cam-frame", "glow-neon"):

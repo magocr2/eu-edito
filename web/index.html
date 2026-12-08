@@ -20,12 +20,12 @@
         <img src="/assets/icon.svg" alt="Eu Edito" width="36" height="36">
         <div>
           <strong>EU EDITO</strong>
-          <small>STUDIO PRO · LIQUID GLASS</small>
+          <small>STUDIO PRO</small>
         </div>
       </div>
       <div class="topbar-actions">
         <span class="engine-pill" id="engineStatusPill" title="Motor de renderização ativo"><span class="engine-dot"></span>FFmpeg 9 · Motion Pro</span>
-        <button type="button" id="themeToggleBtn" class="theme-toggle-btn" title="Alternar entre Vidro Escuro e Vidro Claro padrão Apple">◐ Claro</button>
+        <button type="button" id="themeToggleBtn" class="theme-toggle-btn" title="Alternar entre Tema Escuro e Tema Claro">◐ Claro</button>
         <button type="button" id="openPrivacyModalBtn" class="sec-badge-btn" title="Segurança, Privacidade &amp; LGPD">🔒 LGPD</button>
         <button type="button" id="installBtn" class="install-pill" hidden>📲 Instalar</button>
       </div>
@@ -77,7 +77,7 @@
             <button type="button" id="pvSizeUp" aria-label="Aumentar">A+</button>
           </div>
 
-          <div id="liveOverlay" class="live-overlay style-apple-glass finish-glass">
+          <div id="liveOverlay" class="live-overlay style-frosted-glass finish-glass">
             <div class="row-wrap"><small>design limpo em</small></div>
             <div class="row-wrap"><strong>vidro puro</strong></div>
           </div>
@@ -209,241 +209,250 @@
         </div>
       </section>
 
-      <!-- ETAPA 3: Modelo Geral de Legendas -->
+      <!-- ETAPA 3: Modelo Geral de Legendas (Organizado em 4 Subetapas logo abaixo da Prévia) -->
       <section class="card wizard-step" data-step="3" hidden>
-        <div class="quiz-q-head">
+        <div class="quiz-q-head quiz-q-head-compact">
           <div class="quiz-q-icon">💬</div>
           <div>
-            <span class="quiz-q-tag">Pergunta 3 de 5</span>
-            <h2>Qual estilo de legenda combina com seu vídeo?</h2>
-            <small class="step-sub">Toque em um modelo e veja ao vivo no vídeo ao lado.</small>
+            <span class="quiz-q-tag">Etapa 3 de 5 · Legendas</span>
+            <h2>Personalize sua legenda vendo a prévia acima</h2>
+            <small class="step-sub">Navegue pelas 4 subetapas sem precisar rolar a tela para cima e para baixo.</small>
           </div>
         </div>
 
-        <!-- Meus Estilos Salvos (Presets 1-Toque) -->
-        <div id="presetsPanel" class="presets-panel">
-          <div class="presets-head">
-            <span class="guide-title">⭐ Meus Estilos (Presets)</span>
-            <small class="presets-hint">Salve seu estilo e use em 1 toque (inclusive no Automático)</small>
-          </div>
-          <div id="presetsList" class="presets-list"></div>
-          <button type="button" id="openPresetSaveBtn" class="secondary-btn preset-open-btn">＋ Salvar este estilo atual</button>
-          <div id="presetSaveForm" class="preset-save-form" hidden>
-            <label for="presetNameInput" class="preset-form-label">Nome do novo estilo:</label>
-            <input type="text" id="presetNameInput" class="preset-name-input" placeholder="Ex: Reels Podcast" maxlength="32">
-            <div class="preset-form-actions">
-              <button type="button" id="savePresetBtn" class="primary-btn preset-save-btn">✓ Salvar Estilo</button>
-              <button type="button" id="cancelPresetSaveBtn" class="secondary-btn preset-cancel-btn">Cancelar</button>
+        <!-- SUBETAPAS DA LEGENDA (1. Legenda & Linhas | 2. Cores & Acabamento | 3. Fontes & Espaços | 4. Animação) -->
+        <div class="substep-tabs" id="s3SubstepTabs" role="tablist" aria-label="Subetapas da legenda">
+          <button type="button" class="substep-tab is-active" data-s3sub="models"><span>1</span>Legenda &amp; Linhas</button>
+          <button type="button" class="substep-tab" data-s3sub="colors"><span>2</span>Cores &amp; Altura</button>
+          <button type="button" class="substep-tab" data-s3sub="fonts"><span>3</span>Fontes &amp; Espaços</button>
+          <button type="button" class="substep-tab" data-s3sub="anim"><span>4</span>Animação</button>
+        </div>
+
+        <!-- SUBETAPA 3.1: Modelo de Legenda & Quantidade de Linhas + Presets -->
+        <div class="substep-pane" data-s3pane="models">
+          <div class="guide-box" style="margin-bottom:10px;padding:11px 13px">
+            <span class="res-label" style="margin-top:0">Quantas linhas por vez? (Destaque isolado, sem palavras soltas)</span>
+            <div class="res-grid" id="linesGrid">
+              <button type="button" class="res-pill" data-lines="1"><strong>1 linha</strong><small>Rápida</small></button>
+              <button type="button" class="res-pill" data-lines="2"><strong>2 linhas</strong><small>Equilibrada</small></button>
+              <button type="button" class="res-pill is-active" data-lines="3"><strong>2 ou 3 linhas</strong><small>Editorial</small></button>
             </div>
           </div>
-        </div>
 
-        <div class="cat-tabs cat-tabs-4" id="catTabs">
-          <button type="button" class="cat-tab is-active" data-cat="traditional">Apple &amp; Clássicos</button>
-          <button type="button" class="cat-tab" data-cat="dynamic">Dinâmicos</button>
-          <button type="button" class="cat-tab" data-cat="highlight">Cápsulas &amp; Cor</button>
-          <button type="button" class="cat-tab" data-cat="minimal_cursive">Finos &amp; Cursivos</button>
-        </div>
+          <div class="cat-tabs cat-tabs-4" id="catTabs">
+            <button type="button" class="cat-tab is-active" data-cat="traditional">Clássicos &amp; Vidro</button>
+            <button type="button" class="cat-tab" data-cat="dynamic">Dinâmicos</button>
+            <button type="button" class="cat-tab" data-cat="highlight">Cápsulas &amp; Cor</button>
+            <button type="button" class="cat-tab" data-cat="minimal_cursive">Finos &amp; Cursivos</button>
+          </div>
 
-        <div class="style-grid" id="styleGrid">
-          <!-- 1. Apple Studio & Tradicionais (9) -->
-          <button type="button" class="style-pill is-active" data-cat="traditional" data-style="apple-glass">
-            <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">design em</small> <b class="ms-apple-glass">vidro puro</b></span>
-            <strong>Apple Liquid Glass</strong><small class="pill-sub">Vidro fosco + Switzer Pro</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="traditional" data-style="apple-keynote">
-            <span class="mini-sample"><small style="font-family:'JakartaLight',sans-serif">detalhe</small> <b style="font-family:'SwitzerExtraBold',sans-serif;letter-spacing:-0.03em">extraordinário</b></span>
-            <strong>Apple Keynote Pro</strong><small class="pill-sub">Titânio &amp; branco puro</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="traditional" data-style="classic">
-            <span class="mini-sample"><small>só que eu</small> <b style="font-family:'CreatoExtraBold',sans-serif">FARIA DIFERENTE</b></span>
-            <strong>Impacto Bold</strong><small class="pill-sub">Clássico P&amp;B Studio</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="traditional" data-style="clean-9">
-            <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">leitura limpa e</small> <b>fluida</b></span>
-            <strong>Minimalista Suave</strong><small class="pill-sub">Leve e fluido</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="traditional" data-style="clean-10">
-            <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">se eu fosse</small> <b style="font-family:'SwitzerBold',sans-serif">começar</b></span>
-            <strong>Destaque na Linha</strong><small class="pill-sub">Sempre 1 linha contínua</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="traditional" data-style="clean-11">
-            <span class="mini-sample ms-serif"><small style="font-family:'SwitzerLight',sans-serif">elegância e</small> <i>sofisticação</i></span>
-            <strong>Editorial Garamond</strong><small class="pill-sub">Apple Heritage itálico</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="traditional" data-style="clean-15">
-            <span class="mini-sample"><small style="font-family:'JakartaLight',sans-serif">forma de</small> <b style="font-family:'JakartaExtraBold',sans-serif">imaginar</b></span>
-            <strong>Entrada e Pausa</strong><small class="pill-sub">Geométrico limpo</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="traditional" data-style="clean-lavish">
-            <span class="mini-sample ms-lavish"><small style="font-family:'MontserratLight',sans-serif">Essa</small> <b>CAMPANHA</b></span>
-            <strong>Lavish Elegance</strong><small class="pill-sub">Sans fina + Couture</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="traditional" data-style="clean">
-            <span class="mini-sample ms-serif"><i>composição</i> <b style="font-family:'SwitzerBold',sans-serif;font-style:normal;font-size:12.5px">seguidores</b></span>
-            <strong>Composições Brancas</strong><small class="pill-sub">Garamond + Switzer</small>
-          </button>
+          <div class="style-grid is-compact-scroll" id="styleGrid">
+            <!-- 1. Clássicos & Vidro Fosco (9) -->
+            <button type="button" class="style-pill is-active" data-cat="traditional" data-style="frosted-glass">
+              <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">design em</small> <b class="ms-frosted-glass">vidro puro</b></span>
+              <strong>Vidro Fosco Pro</strong><small class="pill-sub">Translúcido + Switzer</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="traditional" data-style="titanium-pro">
+              <span class="mini-sample"><small style="font-family:'JakartaLight',sans-serif">detalhe</small> <b style="font-family:'SwitzerExtraBold',sans-serif;letter-spacing:-0.03em">extraordinário</b></span>
+              <strong>Titânio &amp; Branco</strong><small class="pill-sub">Contraste limpo P&amp;B</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="traditional" data-style="classic">
+              <span class="mini-sample"><small>só que eu</small> <b style="font-family:'CreatoExtraBold',sans-serif">FARIA DIFERENTE</b></span>
+              <strong>Impacto Bold</strong><small class="pill-sub">Clássico P&amp;B Studio</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="traditional" data-style="clean-9">
+              <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">leitura limpa e</small> <b>fluida</b></span>
+              <strong>Minimalista Suave</strong><small class="pill-sub">Leve e equilibrado</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="traditional" data-style="clean-10">
+              <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">se eu fosse</small> <b style="font-family:'SwitzerBold',sans-serif">começar</b></span>
+              <strong>Destaque na Linha</strong><small class="pill-sub">1 linha contínua</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="traditional" data-style="clean-11">
+              <span class="mini-sample ms-serif"><small style="font-family:'SwitzerLight',sans-serif">elegância e</small> <i>sofisticação</i></span>
+              <strong>Editorial Garamond</strong><small class="pill-sub">Clássico Serifa itálico</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="traditional" data-style="clean-15">
+              <span class="mini-sample"><small style="font-family:'JakartaLight',sans-serif">forma de</small> <b style="font-family:'JakartaExtraBold',sans-serif">imaginar</b></span>
+              <strong>Entrada e Pausa</strong><small class="pill-sub">Geométrico limpo</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="traditional" data-style="clean-lavish">
+              <span class="mini-sample ms-lavish"><small style="font-family:'MontserratLight',sans-serif">toda essa</small> <b>CAMPANHA</b></span>
+              <strong>Lavish Elegance</strong><small class="pill-sub">Sans fina + Couture</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="traditional" data-style="clean">
+              <span class="mini-sample ms-serif"><i>composição</i> <b style="font-family:'SwitzerBold',sans-serif;font-style:normal;font-size:12.5px">seguidores</b></span>
+              <strong>Composições Brancas</strong><small class="pill-sub">Garamond + Switzer</small>
+            </button>
 
-          <!-- 2. Dinâmicas Pro (10) -->
-          <button type="button" class="style-pill" data-cat="dynamic" data-style="editorial-noir" hidden>
-            <span class="mini-sample"><small style="font-family:'SwitzerExtraLight',sans-serif">narrativa</small> <span class="ms-serif-fine" style="font-size:16px">cinema puro</span></span>
-            <strong>Cinema Noir &amp; Serifa</strong><small class="pill-sub">Apple TV+ Editorial</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="dynamic" data-style="editorial-motion" hidden>
-            <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif;font-weight:300;letter-spacing:-0.04em">se torne</small> <b style="font-family:'SwitzerBold',sans-serif;font-weight:800;color:#fff;letter-spacing:-0.04em">mais valioso</b></span>
-            <strong>Editorial Dinâmico</strong><small class="pill-sub">Rosto/Corpo + Blur/P&amp;B</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="dynamic" data-style="big-word" hidden>
-            <span class="mini-sample"><small>muda</small> <b style="font-size:14.5px;color:#facc15">TUDO</b></span>
-            <strong>Big Word</strong><small class="pill-sub">Palavra gigante</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="dynamic" data-style="editorial-serif" hidden>
-            <span class="mini-sample ms-serif"><small>o vídeo</small> <b class="ms-ul">PERFEITO</b></span>
-            <strong>Editorial Serif</strong><small class="pill-sub">Acima do rosto</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="dynamic" data-style="layered-type" hidden>
-            <span class="mini-sample"><small>a maioria</small> <b style="color:#ffd66c;font-family:'SwitzerExtraBold',sans-serif">COMPARAM</b></span>
-            <strong>Contraste Gold</strong><small class="pill-sub">Dourado + escalonado</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="dynamic" data-style="pink-highlight" hidden>
-            <span class="mini-sample"><small>mas a</small> <b class="ms-bar" style="font-family:'AppleGaramondBold',serif;font-style:italic">verdade</b></span>
-            <strong>Cápsula Editorial</strong><small class="pill-sub">Faixa + Serifa Bold</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="dynamic" data-style="clean-dynamic" hidden>
-            <span class="mini-sample"><small>clara e</small> <b style="font-family:'SwitzerExtraBold',sans-serif">direta</b></span>
-            <strong>Clean Dynamic</strong><small class="pill-sub">Educativo &amp; pro</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="dynamic" data-style="clean-12" hidden>
-            <span class="mini-sample"><small>ritmo</small> <b style="font-family:'MontserratExtraBold',sans-serif">MOVIMENTO</b></span>
-            <strong>Keyframe Motion</strong><small class="pill-sub">Pop geométrico</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="dynamic" data-style="clean-13" hidden>
-            <span class="mini-sample"><i style="font-family:'CormorantLightItalic',serif;font-size:13px">deslize</i> <b style="font-family:'SwitzerExtraBold',sans-serif">CURIOSIDADE</b></span>
-            <strong>Entrada Lateral</strong><small class="pill-sub">Cormorant + Switzer</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="dynamic" data-style="oswald-clean" hidden>
-            <span class="mini-sample"><small>foco no</small> <b style="color:#38bdf8;font-family:'OswaldBold',sans-serif">RESULTADO</b></span>
-            <strong>Oswald Urbano</strong><small class="pill-sub">Fina + condensada</small>
-          </button>
+            <!-- 2. Dinâmicas Pro (10) -->
+            <button type="button" class="style-pill" data-cat="dynamic" data-style="editorial-noir" hidden>
+              <span class="mini-sample"><small style="font-family:'SwitzerExtraLight',sans-serif">narrativa</small> <span class="ms-serif-fine" style="font-size:16px">cinema puro</span></span>
+              <strong>Cinema Noir &amp; Serifa</strong><small class="pill-sub">Cinema Editorial</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="dynamic" data-style="editorial-motion" hidden>
+              <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif;font-weight:300;letter-spacing:-0.04em">se torne</small> <b style="font-family:'SwitzerBold',sans-serif;font-weight:800;color:#fff;letter-spacing:-0.04em">mais valioso</b></span>
+              <strong>Editorial Dinâmico</strong><small class="pill-sub">Rosto/Corpo + P&amp;B</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="dynamic" data-style="big-word" hidden>
+              <span class="mini-sample"><small>muda</small> <b style="font-size:14.5px;color:#facc15">TUDO</b></span>
+              <strong>Big Word</strong><small class="pill-sub">Palavra gigante</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="dynamic" data-style="editorial-serif" hidden>
+              <span class="mini-sample ms-serif"><small>o vídeo</small> <b class="ms-ul">PERFEITO</b></span>
+              <strong>Editorial Serif</strong><small class="pill-sub">Acima do rosto</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="dynamic" data-style="layered-type" hidden>
+              <span class="mini-sample"><small>quase todos</small> <b style="color:#ffd66c;font-family:'SwitzerExtraBold',sans-serif">COMPARAM</b></span>
+              <strong>Contraste Gold</strong><small class="pill-sub">Dourado + escalonado</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="dynamic" data-style="pink-highlight" hidden>
+              <span class="mini-sample"><small>mas a</small> <b class="ms-bar" style="font-family:'AppleGaramondBold',serif;font-style:italic">verdade</b></span>
+              <strong>Cápsula Editorial</strong><small class="pill-sub">Faixa + Serifa Bold</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="dynamic" data-style="clean-dynamic" hidden>
+              <span class="mini-sample"><small>clara e</small> <b style="font-family:'SwitzerExtraBold',sans-serif">direta</b></span>
+              <strong>Clean Dynamic</strong><small class="pill-sub">Educativo &amp; pro</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="dynamic" data-style="clean-12" hidden>
+              <span class="mini-sample"><small>mais ritmo</small> <b style="font-family:'MontserratExtraBold',sans-serif">MOVIMENTO</b></span>
+              <strong>Keyframe Motion</strong><small class="pill-sub">Pop geométrico</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="dynamic" data-style="clean-13" hidden>
+              <span class="mini-sample"><i style="font-family:'CormorantLightItalic',serif;font-size:13px">deslizam</i> <b style="font-family:'SwitzerExtraBold',sans-serif">CURIOSIDADE</b></span>
+              <strong>Entrada Lateral</strong><small class="pill-sub">Cormorant + Switzer</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="dynamic" data-style="oswald-clean" hidden>
+              <span class="mini-sample"><small>foco no</small> <b style="color:#38bdf8;font-family:'OswaldBold',sans-serif">RESULTADO</b></span>
+              <strong>Oswald Urbano</strong><small class="pill-sub">Fina + condensada</small>
+            </button>
 
-          <!-- 3. Cápsulas & Destaques (5) -->
-          <button type="button" class="style-pill" data-cat="highlight" data-style="studio-pill-mono" hidden>
-            <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">padrão</small> <b class="ms-apple-pill-wb">APPLE PRO</b></span>
-            <strong>Cápsula Branca Apple</strong><small class="pill-sub">P&amp;B invertido de estúdio</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="highlight" data-style="highlight-words" hidden>
-            <span class="mini-sample"><small>eu</small> <b style="color:#facc15">FARIA DIFERENTE</b></span>
-            <strong>Highlight Words</strong><small class="pill-sub">Cor + brilho equilibrado</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="highlight" data-style="model-07" hidden>
-            <span class="mini-sample ms-serif"><small>disputar a</small> <b style="color:#ffd66c">ATENÇÃO</b></span>
-            <strong>Foco Neon Serif</strong><small class="pill-sub">Garamond brilho</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="highlight" data-style="clean-14" hidden>
-            <span class="mini-sample ms-serif"><small>Você</small> <b style="color:#ffdfc4">comemorou</b></span>
-            <strong>Editorial Destaque</strong><small class="pill-sub">Champagne suave</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="highlight" data-style="anton-impact" hidden>
-            <span class="mini-sample"><small>isolar o</small> <b style="color:#facc15;font-family:'Anton',sans-serif">IMPACTO</b></span>
-            <strong>Anton Punch</strong><small class="pill-sub">Ultra impacto</small>
-          </button>
+            <!-- 3. Cápsulas & Destaques (5) -->
+            <button type="button" class="style-pill" data-cat="highlight" data-style="studio-pill-mono" hidden>
+              <span class="mini-sample"><small style="font-family:'SwitzerLight',sans-serif">padrão</small> <b class="ms-mono-pill-wb">STUDIO PRO</b></span>
+              <strong>Cápsula Branca P&amp;B</strong><small class="pill-sub">P&amp;B invertido de estúdio</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="highlight" data-style="highlight-words" hidden>
+              <span class="mini-sample"><small>só que eu</small> <b style="color:#facc15">FARIA DIFERENTE</b></span>
+              <strong>Highlight Words</strong><small class="pill-sub">Cor + brilho equilibrado</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="highlight" data-style="model-07" hidden>
+              <span class="mini-sample ms-serif"><small>disputar toda</small> <b style="color:#ffd66c">ATENÇÃO</b></span>
+              <strong>Foco Neon Serif</strong><small class="pill-sub">Serifa + brilho</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="highlight" data-style="clean-14" hidden>
+              <span class="mini-sample ms-serif"><small>quando você</small> <b style="color:#ffdfc4">comemorou</b></span>
+              <strong>Editorial Destaque</strong><small class="pill-sub">Champagne suave</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="highlight" data-style="anton-impact" hidden>
+              <span class="mini-sample"><small>isolar todo</small> <b style="color:#facc15;font-family:'Anton',sans-serif">IMPACTO</b></span>
+              <strong>Anton Punch</strong><small class="pill-sub">Ultra impacto</small>
+            </button>
 
-          <!-- 4. Finos, Leves & Cursivos (8) -->
-          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-cursive" hidden>
-            <span class="mini-sample"><small>em</small> <span class="ms-cursive" style="color:#fff;font-family:'Allura',cursive">harmonia</span></span>
-            <strong>Cursiva Fina Leve</strong><small class="pill-sub">Montserrat + Allura</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-vibes" hidden>
-            <span class="mini-sample"><small>toque</small> <span class="ms-cursive">especial</span></span>
-            <strong>Caligrafia Dourada</strong><small class="pill-sub">Outfit fina + Great Vibes</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-alex" hidden>
-            <span class="mini-sample"><small>sua</small> <span class="ms-cursive" style="color:#a7f3d0;font-family:'AlexBrush',cursive">história</span></span>
-            <strong>Manuscrito Elegante</strong><small class="pill-sub">Jakarta fina + Alex Brush</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="paris-editorial" hidden>
-            <span class="mini-sample"><small>momento</small> <span class="ms-cursive" style="color:#f9a8d4;font-family:'Parisienne',cursive">único</span></span>
-            <strong>Paris Light</strong><small class="pill-sub">Cormorant + Parisienne</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="script-pop" hidden>
-            <span class="mini-sample"><small>algo</small> <span class="ms-cursive" style="color:#4ade80;font-family:'DancingScript',cursive">incrível</span></span>
-            <strong>Cursiva Dinâmica</strong><small class="pill-sub">Poppins fina + Dancing</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="caveat-casual" hidden>
-            <span class="mini-sample"><small>anota</small> <b style="color:#facc15;font-family:'CaveatBold',cursive;font-size:14px">esse segredo</b></span>
-            <strong>Notas à Mão</strong><small class="pill-sub">Montserrat + Caveat</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="instrument-chic" hidden>
-            <span class="mini-sample"><small>estética</small> <span class="ms-serif-fine">refinada</span></span>
-            <strong>Vogue Editorial</strong><small class="pill-sub">Outfit fina + Instrument</small>
-          </button>
-          <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="playfair-lux" hidden>
-            <span class="mini-sample"><small>poder da</small> <b style="color:#fde047;font-family:'PlayfairBoldItalic',serif">decisão</b></span>
-            <strong>Revista Luxo</strong><small class="pill-sub">Montserrat + Playfair</small>
-          </button>
-        </div>
+            <!-- 4. Finos, Leves & Cursivos (8) -->
+            <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-cursive" hidden>
+              <span class="mini-sample"><small>tudo em</small> <span class="ms-cursive" style="color:#fff;font-family:'Allura',cursive">harmonia</span></span>
+              <strong>Cursiva Fina Leve</strong><small class="pill-sub">Montserrat + Allura</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-vibes" hidden>
+              <span class="mini-sample"><small>um toque</small> <span class="ms-cursive">especial</span></span>
+              <strong>Caligrafia Dourada</strong><small class="pill-sub">Outfit fina + Great Vibes</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="thin-alex" hidden>
+              <span class="mini-sample"><small>toda sua</small> <span class="ms-cursive" style="color:#a7f3d0;font-family:'AlexBrush',cursive">história</span></span>
+              <strong>Manuscrito Elegante</strong><small class="pill-sub">Jakarta fina + Alex Brush</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="paris-editorial" hidden>
+              <span class="mini-sample"><small>um momento</small> <span class="ms-cursive" style="color:#f9a8d4;font-family:'Parisienne',cursive">único</span></span>
+              <strong>Paris Light</strong><small class="pill-sub">Cormorant + Parisienne</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="script-pop" hidden>
+              <span class="mini-sample"><small>algo bem</small> <span class="ms-cursive" style="color:#4ade80;font-family:'DancingScript',cursive">incrível</span></span>
+              <strong>Cursiva Dinâmica</strong><small class="pill-sub">Poppins fina + Dancing</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="caveat-casual" hidden>
+              <span class="mini-sample"><small>anota já</small> <b style="color:#facc15;font-family:'CaveatBold',cursive;font-size:14px">esse segredo</b></span>
+              <strong>Notas à Mão</strong><small class="pill-sub">Montserrat + Caveat</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="instrument-chic" hidden>
+              <span class="mini-sample"><small>uma estética</small> <span class="ms-serif-fine">refinada</span></span>
+              <strong>Vogue Editorial</strong><small class="pill-sub">Outfit fina + Instrument</small>
+            </button>
+            <button type="button" class="style-pill" data-cat="minimal_cursive" data-style="playfair-lux" hidden>
+              <span class="mini-sample"><small>o poder da</small> <b style="color:#fde047;font-family:'PlayfairBoldItalic',serif">decisão</b></span>
+              <strong>Revista Luxo</strong><small class="pill-sub">Montserrat + Playfair</small>
+            </button>
+          </div>
 
-        <!-- Controles simples e essenciais -->
-        <div class="guide-box">
-          <div class="row-2">
-            <div class="field">
-              <span class="color-head"><label for="customColorToggle">Cor do destaque</label><input type="checkbox" id="customColorToggle" checked></span>
-              <input type="color" id="accentColor" value="#FFFFFF" aria-label="Cor de destaque">
-              <div class="s3-swatch-bar" id="s3Swatches" aria-label="Paleta rápida de destaque">
-                <button type="button" class="s3-swatch is-active" data-col="#FFFFFF" style="background:#FFFFFF" title="Branco Puro Apple"></button>
-                <button type="button" class="s3-swatch" data-col="#D2D2D7" style="background:#D2D2D7" title="Prata Titânio"></button>
-                <button type="button" class="s3-swatch" data-col="#FACC15" style="background:#FACC15" title="Ouro Studio"></button>
-                <button type="button" class="s3-swatch" data-col="#34D399" style="background:#34D399" title="Esmeralda"></button>
-                <button type="button" class="s3-swatch" data-col="#38BDF8" style="background:#38BDF8" title="Azul Pro"></button>
-                <button type="button" class="s3-swatch" data-col="#F472B6" style="background:#F472B6" title="Rosa Editorial"></button>
+          <!-- Meus Estilos Salvos (Presets 1-Toque) -->
+          <div id="presetsPanel" class="presets-panel" style="margin-top:10px;margin-bottom:0">
+            <div class="presets-head">
+              <span class="guide-title">⭐ Meus Estilos (Presets)</span>
+              <small class="presets-hint">Salve seu estilo e reutilize em 1 toque</small>
+            </div>
+            <div id="presetsList" class="presets-list"></div>
+            <button type="button" id="openPresetSaveBtn" class="secondary-btn preset-open-btn">＋ Salvar este estilo atual</button>
+            <div id="presetSaveForm" class="preset-save-form" hidden>
+              <label for="presetNameInput" class="preset-form-label">Nome do novo estilo:</label>
+              <input type="text" id="presetNameInput" class="preset-name-input" placeholder="Ex: Reels Podcast" maxlength="32">
+              <div class="preset-form-actions">
+                <button type="button" id="savePresetBtn" class="primary-btn preset-save-btn">✓ Salvar Estilo</button>
+                <button type="button" id="cancelPresetSaveBtn" class="secondary-btn preset-cancel-btn">Cancelar</button>
               </div>
             </div>
-            <div class="field">
-              <label for="textColor">Cor do texto de apoio</label>
-              <input type="color" id="textColor" value="#E5E5EA" aria-label="Cor texto base">
-              <small style="font-size:10px;color:var(--muted);margin-top:2px">Prata suave destaca o branco puro sem poluir</small>
-            </div>
-          </div>
-          <div class="row-2" style="margin-top:8px">
-            <label class="field"><span>Altura na tela (<b id="posYVal">74%</b>)</span><input type="range" id="posY" min="14" max="86" value="74"></label>
-            <label class="field"><span>Tamanho (<b id="capScaleVal">100%</b>)</span><input type="range" id="capScale" min="65" max="135" step="5" value="100"></label>
-          </div>
-          <span class="res-label" style="margin-top:10px">Acabamento Óptico do Destaque</span>
-          <div class="res-grid" id="finishGrid" style="grid-template-columns:repeat(4,1fr)">
-            <button type="button" class="res-pill" data-finish="balanced"><strong>Equilibrado</strong><small>Sombra suave</small></button>
-            <button type="button" class="res-pill is-active" data-finish="glass"><strong>Liquid Glass</strong><small>Vidro Apple</small></button>
-            <button type="button" class="res-pill" data-finish="crisp3d"><strong>3D Nítido</strong><small>Relevo limpo</small></button>
-            <button type="button" class="res-pill" data-finish="neon"><strong>Halo</strong><small>Luz difusa</small></button>
-          </div>
-          <label class="toggle-row" style="margin-top:10px">
-            <div><strong>🪄 Auto-Ornar Fontes &amp; Encaixe</strong><small>Ajusta o melhor encaixe de fontes conforme as falas do vídeo</small></div>
-            <span class="switch"><input type="checkbox" id="smartHarmonyToggle" checked><span class="slider"></span></span>
-          </label>
-          <button type="button" id="pickHarmonyPairBtn" class="mini-pill-btn" style="margin-top:4px;align-self:flex-start">🎲 Sugerir Melhor Combinação para Este Vídeo</button>
-
-          <span class="res-label" style="margin-top:10px">Quantas linhas por vez? (Máximo 3, sem palavra solta)</span>
-          <div class="res-grid" id="linesGrid">
-            <button type="button" class="res-pill" data-lines="1"><strong>1 linha</strong><small>Rápida</small></button>
-            <button type="button" class="res-pill" data-lines="2"><strong>2 linhas</strong><small>Equilibrada</small></button>
-            <button type="button" class="res-pill is-active" data-lines="3"><strong>2 ou 3 linhas</strong><small>Editorial</small></button>
-          </div>
-          <div id="step3HighlightBox" style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08)" hidden>
-            <div class="guide-label-row" style="margin-bottom:4px">
-              <strong style="font-size:12px;color:var(--green-bright)">✨ Destaque nesta fala (<span id="s3CapLabel">Fala 1</span>)</strong>
-              <div style="display:flex;gap:4px">
-                <button type="button" id="s3PrevCapBtn" class="mini-pill-btn">←</button>
-                <button type="button" id="s3NextCapBtn" class="mini-pill-btn">→</button>
-              </div>
-            </div>
-            <small class="step-sub" style="margin-bottom:6px">Toque em 1, 2 ou mais palavras para destacar juntas:</small>
-            <div id="step3HighlightChips" class="cap-word-chips"></div>
           </div>
         </div>
 
-        <!-- Fonte & Animação opcionais -->
-        <details class="adv-details" style="margin-top:10px">
-          <summary class="adv-summary">🎨 Trocar Fontes, Alinhamento e Animação (opcional)</summary>
-          <div class="props-panel">
+        <!-- SUBETAPA 3.2: Cores em Destaque, Altura, Tamanho & Acabamentos -->
+        <div class="substep-pane" data-s3pane="colors" hidden>
+          <div class="guide-box">
+            <div class="row-2">
+              <div class="field">
+                <span class="color-head"><label for="customColorToggle">Cor do destaque</label><input type="checkbox" id="customColorToggle" checked></span>
+                <input type="color" id="accentColor" value="#FFFFFF" aria-label="Cor de destaque">
+                <div class="s3-swatch-bar" id="s3Swatches" aria-label="Paleta rápida de destaque">
+                  <button type="button" class="s3-swatch is-active" data-col="#FFFFFF" style="background:#FFFFFF" title="Branco Puro"></button>
+                  <button type="button" class="s3-swatch" data-col="#D2D2D7" style="background:#D2D2D7" title="Prata Titânio"></button>
+                  <button type="button" class="s3-swatch" data-col="#FACC15" style="background:#FACC15" title="Ouro Studio"></button>
+                  <button type="button" class="s3-swatch" data-col="#34D399" style="background:#34D399" title="Esmeralda"></button>
+                  <button type="button" class="s3-swatch" data-col="#38BDF8" style="background:#38BDF8" title="Azul Pro"></button>
+                  <button type="button" class="s3-swatch" data-col="#F472B6" style="background:#F472B6" title="Rosa Editorial"></button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="textColor">Cor do texto de apoio</label>
+                <input type="color" id="textColor" value="#E5E5EA" aria-label="Cor texto base">
+                <small style="font-size:10px;color:var(--muted);margin-top:2px">Prata suave destaca o branco puro sem poluir</small>
+              </div>
+            </div>
+            <div class="row-2" style="margin-top:8px">
+              <label class="field"><span>Altura na tela (<b id="posYVal">74%</b>)</span><input type="range" id="posY" min="14" max="86" value="74"></label>
+              <label class="field"><span>Tamanho (<b id="capScaleVal">100%</b>)</span><input type="range" id="capScale" min="65" max="135" step="5" value="100"></label>
+            </div>
+            <span class="res-label" style="margin-top:10px">Acabamento Óptico do Destaque</span>
+            <div class="res-grid" id="finishGrid" style="grid-template-columns:repeat(4,1fr)">
+              <button type="button" class="res-pill" data-finish="balanced"><strong>Equilibrado</strong><small>Sombra suave</small></button>
+              <button type="button" class="res-pill is-active" data-finish="glass"><strong>Vidro Fosco</strong><small>Translúcido</small></button>
+              <button type="button" class="res-pill" data-finish="crisp3d"><strong>Placa Fosca</strong><small>Relevo limpo</small></button>
+              <button type="button" class="res-pill" data-finish="neon"><strong>Neon</strong><small>Luz difusa</small></button>
+            </div>
+            <div id="step3HighlightBox" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)" hidden>
+              <div class="guide-label-row" style="margin-bottom:4px">
+                <strong style="font-size:12px;color:var(--green-bright)">✨ Destaque nesta fala (<span id="s3CapLabel">Fala 1</span>)</strong>
+                <div style="display:flex;gap:4px">
+                  <button type="button" id="s3PrevCapBtn" class="mini-pill-btn">←</button>
+                  <button type="button" id="s3NextCapBtn" class="mini-pill-btn">→</button>
+                </div>
+              </div>
+              <small class="step-sub" style="margin-bottom:6px">Toque em 1, 2 ou mais palavras para destacar juntas:</small>
+              <div id="step3HighlightChips" class="cap-word-chips"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUBETAPA 3.3: Fontes, Entrelinha, Espaçamento & Alinhamento (visível direto abaixo da prévia!) -->
+        <div class="substep-pane" data-s3pane="fonts" hidden>
+          <div class="guide-box">
             <div class="row-2">
               <label class="field"><span>Fonte do destaque</span>
                 <select id="fontSelect">
@@ -460,7 +469,7 @@
                   <option value="instrument-serif">Instrument Serif Itálico (Editorial)</option>
                   <option value="playfair-bold-italic">Playfair Bold Itálico</option>
                   <option value="cormorant-semibold-italic">Cormorant SemiBold Itálico</option>
-                  <option value="apple-garamond-bold">Apple Garamond Bold Itálico</option>
+                  <option value="apple-garamond-bold">Garamond Clássica Bold Itálico</option>
                   <option value="great-vibes">Great Vibes (Cursiva Luxo)</option>
                   <option value="allura">Allura (Cursiva Fina)</option>
                   <option value="alex-brush">Alex Brush (Cursiva Fluida)</option>
@@ -476,7 +485,7 @@
                   <option value="geist">Geist</option>
                 </select>
               </label>
-              <label class="field"><span>Fonte normal</span>
+              <label class="field"><span>Fonte do texto de apoio</span>
                 <select id="smallFontSelect">
                   <option value="">Padrão do modelo</option>
                   <option value="switzer-light">Switzer Light (Editorial)</option>
@@ -493,22 +502,43 @@
                   <option value="creato-medium">Creato Medium</option>
                   <option value="creato-light">Creato Light</option>
                   <option value="dm-sans">DM Sans</option>
-                  <option value="apple-garamond">Apple Garamond Itálico</option>
+                  <option value="apple-garamond">Garamond Clássica Itálico</option>
                   <option value="geist">Geist</option>
                 </select>
               </label>
             </div>
-            <label class="toggle-row" style="margin-top:8px">
-              <div><strong>Negrito em tudo</strong><small>Deixa todas as palavras mais fortes</small></div>
-              <span class="switch"><input type="checkbox" id="boldToggle"><span class="slider"></span></span>
-            </label>
-            <div class="res-grid" id="alignGrid" style="margin-top:8px">
+            <div class="row-2" style="margin-top:6px">
+              <label class="field"><span>Entrelinha (<b id="lineSpVal">1.0x</b>)</span><input type="range" id="lineSpacing" min="0.30" max="1.60" step="0.05" value="1.0"></label>
+              <label class="field"><span>Espaço palavras (<b id="wordSpVal">1.0x</b>)</span><input type="range" id="wordSpacing" min="0.30" max="2.00" step="0.05" value="1.0"></label>
+            </div>
+            <div class="row-2" style="margin-top:6px">
+              <label class="field"><span>Espaço letras (<b id="letterSpVal">0</b>)</span><input type="range" id="letterSpacing" min="-2" max="14" step="1" value="0"></label>
+              <label class="field"><span>Contorno / Sombra</span><div class="row-2"><input type="range" id="outlineVal" min="0" max="4" step="0.2" value="0.8"><input type="range" id="shadowVal" min="0" max="6" step="0.5" value="2.0"></div></label>
+            </div>
+            <div class="res-grid" id="alignGrid" style="margin-top:6px">
               <button type="button" class="res-pill" data-align="left"><strong>Esquerda</strong></button>
               <button type="button" class="res-pill is-active" data-align="center"><strong>Centro</strong></button>
               <button type="button" class="res-pill" data-align="right"><strong>Direita</strong></button>
             </div>
-            <div class="row-2" style="margin-top:8px">
-              <label class="field"><span>Animação Entrada</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px">
+              <label class="toggle-row" style="flex:1;min-width:210px">
+                <div><strong>🪄 Auto-Ornar Fontes</strong><small>Harmonia automática</small></div>
+                <span class="switch"><input type="checkbox" id="smartHarmonyToggle" checked><span class="slider"></span></span>
+              </label>
+              <label class="toggle-row" style="flex:1;min-width:170px">
+                <div><strong>Negrito em tudo</strong><small>Texto mais forte</small></div>
+                <span class="switch"><input type="checkbox" id="boldToggle"><span class="slider"></span></span>
+              </label>
+            </div>
+            <button type="button" id="pickHarmonyPairBtn" class="mini-pill-btn" style="align-self:flex-start">🎲 Sugerir Melhor Combinação para Este Vídeo</button>
+          </div>
+        </div>
+
+        <!-- SUBETAPA 3.4: Animações de Entrada e Saída -->
+        <div class="substep-pane" data-s3pane="anim" hidden>
+          <div class="guide-box">
+            <div class="row-2">
+              <label class="field"><span>Animação de Entrada</span>
                 <select id="animInSelect">
                   <option value="">Padrão do modelo</option>
                   <option value="blur-fade">Blur Editorial</option>
@@ -519,59 +549,56 @@
                   <option value="draw">Draw</option><option value="stagger">Stagger</option><option value="none">Corte direto</option>
                 </select>
               </label>
-              <label class="field"><span>Saída</span>
+              <label class="field"><span>Animação de Saída</span>
                 <select id="animOutSelect">
-                  <option value="fade-out">Fade Out</option><option value="scale-in">Scale Out</option>
+                  <option value="fade-out">Fade Out Suave</option><option value="scale-in">Scale Out</option>
                   <option value="slide-up">Slide Up</option><option value="slide-down">Slide Down</option>
                   <option value="slide-left">Slide Left</option><option value="slide-right">Slide Right</option>
                   <option value="reveal">Reveal Out</option><option value="none">Corte direto</option>
                 </select>
               </label>
             </div>
-            <label class="field" style="margin-top:8px;display:flex;gap:8px;align-items:flex-start">
-              <input type="checkbox" id="blendAnimCheckbox" style="margin-top:3px">
-              <span><b>Mesclar animações</b><br><small style="opacity:.75">Alterna a animação por legenda: destaque forte ganha entrada mais forte, apoio ganha entrada mais suave. Desligado, vale a animação escolhida acima.</small></span>
-            </label>
             <div class="row-2" style="margin-top:8px">
-              <label class="field"><span>Duração (<b id="animDurVal">0.34s</b>)</span><input type="range" id="animDur" min="0.16" max="0.90" step="0.02" value="0.34"></label>
+              <label class="field"><span>Velocidade (<b id="animDurVal">0.34s</b>)</span><input type="range" id="animDur" min="0.16" max="0.90" step="0.02" value="0.34"></label>
               <label class="field"><span>Intensidade (<b id="animIntVal">1.0x</b>)</span><input type="range" id="animIntensity" min="0.4" max="1.5" step="0.1" value="1.0"></label>
             </div>
-            <button type="button" id="animReplayBtn" class="media-preview-btn" style="margin-top:8px;width:100%;padding:9px">▶ Ver Animação na Prévia</button>
-            <div class="row-2" style="margin-top:8px">
-              <label class="field"><span>Entrelinha (<b id="lineSpVal">1.0x</b>)</span><input type="range" id="lineSpacing" min="0.30" max="1.60" step="0.05" value="1.0"></label>
-              <label class="field"><span>Espaço palavras (<b id="wordSpVal">1.0x</b>)</span><input type="range" id="wordSpacing" min="0.30" max="2.00" step="0.05" value="1.0"></label>
-            </div>
-            <div class="row-2" style="margin-top:8px">
-              <label class="field"><span>Espaço letras (<b id="letterSpVal">0</b>)</span><input type="range" id="letterSpacing" min="-2" max="14" step="1" value="0"></label>
-              <label class="field"><span>Contorno / Sombra</span><div class="row-2"><input type="range" id="outlineVal" min="0" max="4" step="0.2" value="0.8"><input type="range" id="shadowVal" min="0" max="6" step="0.5" value="2.0"></div></label>
-            </div>
+            <label class="field" style="margin-top:6px;display:flex;gap:8px;align-items:flex-start">
+              <input type="checkbox" id="blendAnimCheckbox" style="margin-top:3px">
+              <span><b>Mesclar animações</b><br><small style="opacity:.75">Alterna entradas fortes nos destaques e suaves no texto de apoio.</small></span>
+            </label>
+            <button type="button" id="animReplayBtn" class="media-preview-btn" style="margin-top:6px;width:100%;padding:10px">▶ Reproduzir Animação na Prévia Acima</button>
           </div>
-        </details>
+        </div>
+
+        <div class="substep-nav-row">
+          <button type="button" id="s3PrevSubBtn" class="mini-pill-btn" hidden>← Subetapa anterior</button>
+          <button type="button" id="s3NextSubBtn" class="mini-pill-btn substep-next-pill">Próximo ajuste: Cores &amp; Altura →</button>
+        </div>
 
         <div class="step-nav">
           <button type="button" class="secondary-btn" data-prev="2">← Texto</button>
-          <button type="button" class="primary-btn" data-next="4">Efeitos em Palavras →</button>
+          <button type="button" class="primary-btn" data-next="4">Efeitos &amp; Motion →</button>
         </div>
       </section>
 
-      <!-- ETAPA 4: Efeitos em Palavras Específicas (Fluxo simples: Transcrição -> Clicou na palavra -> Preview animado + Efeitos -> OK volta) -->
+      <!-- ETAPA 4: Efeitos, Cenas P&B & Motion Pro (Com Subetapas e Prévia sempre visível no topo) -->
       <section class="card wizard-step" data-step="4" hidden>
-        <div class="quiz-q-head">
+        <div class="quiz-q-head quiz-q-head-compact">
           <div class="quiz-q-icon">✨</div>
           <div>
-            <span class="quiz-q-tag">Pergunta 4 de 5 · Opcional</span>
-            <h2>Quer destacar alguma palavra com efeito?</h2>
-            <small class="step-sub">Toque em qualquer palavra da transcrição para abrir o preview animado e escolher o efeito.</small>
+            <span class="quiz-q-tag">Etapa 4 de 5 · Efeitos &amp; Motion</span>
+            <h2>Efeitos em Palavras, Cenas P&amp;B &amp; Motion Pro</h2>
+            <small class="step-sub">Use o Diretor IA adaptativo ou toque em qualquer fala para escolher efeitos vendo a prévia acima.</small>
           </div>
         </div>
 
-        <!-- VISTA A: Somente a Transcrição + Lista de Efeitos Aplicados -->
+        <!-- VISTA A: Diretor IA + Transcrição + Lista de Efeitos Aplicados -->
         <div id="fxViewTranscript">
           <div class="ai-director-banner">
             <div class="ai-dir-head">
               <div>
-                <strong>🎬 Modo Diretor IA + Motion Pro (HyperFrames)</strong>
-                <small>Analisa o roteiro e combina automaticamente cenas animadas HyperFrames (odômetro R$, gráficos, busca, checklist), cenas de clímax e destaques nas palavras-chave.</small>
+                <strong>🎬 Diretor IA Contextual + 16 Cenas Motion Pro</strong>
+                <small>Interpreta a transcrição deste vídeo, ajusta destaques compostos ou frases inteiras e escolhe motions sob medida para cada cena.</small>
               </div>
               <button type="button" id="aiDirectorBtn" class="primary-btn ai-dir-btn">✨ Dirigir com IA</button>
             </div>
@@ -588,7 +615,7 @@
 
           <div class="guide-box">
             <div class="guide-label-row">
-              <strong>📝 Toque na palavra que deseja destacar:</strong>
+              <strong>📝 Toque na palavra ou frase que deseja destacar:</strong>
               <span id="fxSelectionTime" class="pill-time-tag">Toque abaixo</span>
             </div>
             <div id="fxTranscriptList" class="script-flow" hidden></div>
@@ -603,7 +630,7 @@
           </div>
         </div>
 
-        <!-- VISTA B: Editor Focado da Palavra Selecionada + Mini-Preview em Loop -->
+        <!-- VISTA B: Editor Focado com Prévia Fixa no Topo + Subetapas -->
         <div id="fxViewEditor" hidden>
           <div class="fx-editor-top">
             <div>
@@ -612,77 +639,109 @@
             </div>
             <button type="button" id="fxBackToTxBtn" class="mini-pill-btn">← Voltar para transcrição</button>
           </div>
-          <div style="margin-top:8px">
-            <span style="font-size:12px;opacity:.8">Palavras que recebem o efeito — toque para ligar/desligar:</span>
-            <div id="fxEditorWords" class="script-line-words" style="margin-top:4px"></div>
-          </div>
 
-          <!-- Mini-Preview animado bem ao lado dos botões para nunca precisar rolar a tela -->
+          <!-- Prévia Animada em Tamanho Real fixa acima das subetapas -->
           <div id="fxWordMiniPreview" class="fx-mini-stage">
-            <div id="fxMiniOverlay" class="live-overlay style-classic fx-mini-overlay"></div>
+            <div id="fxMiniOverlay" class="live-overlay style-frosted-glass fx-mini-overlay"></div>
             <button type="button" id="gfxReplayBtn" class="mini-pill-btn fx-mini-replay">↻ Repetir animação</button>
           </div>
 
-          <div class="guide-box" style="margin-top:10px">
-            <strong style="display:block;font-size:12.5px;color:var(--green-bright);margin-bottom:6px">Escolha o efeito animado:</strong>
-            <div class="cat-tabs cat-tabs-6" id="gfxCatTabs">
-              <button type="button" class="cat-tab is-active" data-gcat="lines">➖ Linhas</button>
-              <button type="button" class="cat-tab" data-gcat="circles">⭕ Caixas</button>
-              <button type="button" class="cat-tab" data-gcat="handdrawn">✨ À Mão</button>
-              <button type="button" class="cat-tab" data-gcat="arrows">➡️ Setas</button>
-              <button type="button" class="cat-tab" data-gcat="backdrops">🎬 Cenas</button>
-              <button type="button" class="cat-tab" data-gcat="hyperframes">⚡ Motion Pro</button>
+          <!-- Subetapas do Editor de Efeitos (1. Escolher Efeito/Motion | 2. Cor, Alcance & Ajustes) -->
+          <div class="substep-tabs substep-tabs-2" id="s4SubstepTabs" style="margin-top:10px" role="tablist">
+            <button type="button" class="substep-tab is-active" data-s4sub="pick"><span>1</span>Escolher Efeito / Motion</button>
+            <button type="button" class="substep-tab" data-s4sub="props"><span>2</span>Cor, Palavras &amp; Ajustes</button>
+          </div>
+
+          <!-- SUBETAPA 4.1: Galeria Compacta de Efeitos, Cenas P&B e 16 Motion Pro -->
+          <div class="substep-pane" data-s4pane="pick">
+            <div class="guide-box">
+              <div class="cat-tabs cat-tabs-6" id="gfxCatTabs">
+                <button type="button" class="cat-tab is-active" data-gcat="lines">➖ Linhas</button>
+                <button type="button" class="cat-tab" data-gcat="circles">⭕ Caixas</button>
+                <button type="button" class="cat-tab" data-gcat="handdrawn">✨ À Mão</button>
+                <button type="button" class="cat-tab" data-gcat="arrows">➡️ Setas</button>
+                <button type="button" class="cat-tab" data-gcat="backdrops">🎬 Cenas</button>
+                <button type="button" class="cat-tab" data-gcat="hyperframes">⚡ Motion Pro</button>
+              </div>
+
+              <!-- Escolha rápida P&B: Todo Preto OU Todo Branco (sem cortes no meio da fala!) -->
+              <div id="pbThemeRow" class="pb-theme-choice" hidden>
+                <span>Preferência da Cena P&amp;B:</span>
+                <div class="pb-theme-btns">
+                  <button type="button" class="mini-pill-btn is-active" data-pbtheme="black">⬛ Todo Preto</button>
+                  <button type="button" class="mini-pill-btn" data-pbtheme="white">⬜ Todo Branco</button>
+                </div>
+              </div>
+
+              <div class="style-grid is-compact-scroll" id="highlightFxGrid">
+                <!-- Linhas -->
+                <button type="button" class="style-pill is-active" data-gcat="lines" data-fx="underline"><span class="mini-sample"><b class="ms-ul">Sublinhado</b></span><strong>Sublinhado Fino</strong></button>
+                <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-glow"><span class="mini-sample"><b class="ms-ul-glow">Neon</b></span><strong>Sublinhado Neon</strong></button>
+                <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-double"><span class="mini-sample"><b class="ms-ul2">Duplo</b></span><strong>Duplo Fino</strong></button>
+                <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-wave"><span class="mini-sample"><b class="ms-hand-u">Ondulado</b></span><strong>Onda Animada</strong></button>
+                <button type="button" class="style-pill" data-gcat="lines" data-fx="top-bar-line"><span class="mini-sample"><b class="ms-top">Topo</b></span><strong>Linha Superior</strong></button>
+                <button type="button" class="style-pill" data-gcat="lines" data-fx="pill"><span class="mini-sample"><b class="ms-bar">Faixa</b></span><strong>Faixa Colorida</strong></button>
+                <button type="button" class="style-pill" data-gcat="lines" data-fx="strike"><span class="mini-sample"><b class="ms-strike">Riscado</b></span><strong>Riscado Fino</strong></button>
+                <button type="button" class="style-pill" data-gcat="lines" data-fx="strike-diag"><span class="mini-sample"><b class="ms-strike">Diagonal</b></span><strong>Risco Diagonal</strong></button>
+
+                <!-- Círculos & Molduras -->
+                <button type="button" class="style-pill" data-gcat="circles" data-fx="circle" hidden><span class="mini-sample"><b class="ms-circle">360°</b></span><strong>Círculo Animado</strong></button>
+                <button type="button" class="style-pill" data-gcat="circles" data-fx="circle-open" hidden><span class="mini-sample"><b class="ms-circle-open">Aberto</b></span><strong>Círculo Aberto</strong></button>
+                <button type="button" class="style-pill" data-gcat="circles" data-fx="circle-ring" hidden><span class="mini-sample"><b class="ms-ring">Anel</b></span><strong>Anel Duplo</strong></button>
+                <button type="button" class="style-pill" data-gcat="circles" data-fx="cam-frame" hidden><span class="mini-sample"><b class="ms-cam-frame">Foco</b></span><strong>Mira Foco</strong></button>
+                <button type="button" class="style-pill" data-gcat="circles" data-fx="box-draw" hidden><span class="mini-sample"><b style="border:1.5px solid #4ade80;padding:1px 6px;border-radius:4px">Caixa</b></span><strong>Moldura</strong></button>
+                <button type="button" class="style-pill" data-gcat="circles" data-fx="brackets" hidden><span class="mini-sample"><b style="color:#38bdf8">[ texto ]</b></span><strong>Colchetes</strong></button>
+
+                <!-- À Mão & Destaque -->
+                <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-circle" hidden><span class="mini-sample"><b class="ms-hand-c">À mão</b></span><strong>Círculo à Mão</strong></button>
+                <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-underline" hidden><span class="mini-sample"><b class="ms-hand-u">Caneta</b></span><strong>Caneta Fina</strong></button>
+                <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-mark" hidden><span class="mini-sample"><b class="ms-hand-m">Grifo</b></span><strong>Marca-Texto</strong></button>
+                <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="glow-neon" hidden><span class="mini-sample"><b style="color:#38bdf8;text-shadow:0 0 6px #38bdf8">Neon</b></span><strong>Moldura Neon</strong></button>
+
+                <!-- Setas -->
+                <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-curved" hidden><span class="mini-sample"><span style="color:#f472b6">↪</span> <b>Curva</b></span><strong>Seta Curva</strong></button>
+                <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-straight" hidden><span class="mini-sample"><span style="color:#38bdf8">→</span> <b>Reta</b></span><strong>Seta Reta</strong></button>
+                <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-angled" hidden><span class="mini-sample"><span style="color:#facc15">↳</span> <b>Angular</b></span><strong>Seta Angular</strong></button>
+
+                <!-- Cenas P&B (Todo Preto OU Todo Branco) & Emoções -->
+                <button type="button" class="style-pill" data-gcat="backdrops" data-fx="contrast-flash" hidden><span class="mini-sample"><b class="ms-pb-black">FUNDO PRETO</b></span><strong>Cena P&amp;B Preta</strong><small class="pill-sub">Tela toda preta + branco</small></button>
+                <button type="button" class="style-pill" data-gcat="backdrops" data-fx="contrast-white" hidden><span class="mini-sample"><b class="ms-pb-white">FUNDO BRANCO</b></span><strong>Cena P&amp;B Branca</strong><small class="pill-sub">Tela toda branca + preto</small></button>
+                <button type="button" class="style-pill" data-gcat="backdrops" data-fx="obsidian-gold" hidden><span class="mini-sample"><b class="ms-gold-fx">Dourado</b></span><strong>Impacto Dourado</strong><small class="pill-sub">Luxo e autoridade</small></button>
+                <button type="button" class="style-pill" data-gcat="backdrops" data-fx="crimson-alert" hidden><span class="mini-sample"><b class="ms-alert-fx">Alerta</b></span><strong>Alerta &amp; Urgência</strong><small class="pill-sub">Atenção / Erro</small></button>
+                <button type="button" class="style-pill" data-gcat="backdrops" data-fx="emerald-win" hidden><span class="mini-sample"><b class="ms-em-fx">Virada</b></span><strong>Virada &amp; Conquista</strong><small class="pill-sub">Resultado / Solução</small></button>
+                <button type="button" class="style-pill" data-gcat="backdrops" data-fx="sapphire-tech" hidden><span class="mini-sample"><b class="ms-sapphire-fx">Tech</b></span><strong>Azul Profundo</strong><small class="pill-sub">Autoridade &amp; futuro</small></button>
+                <button type="button" class="style-pill" data-gcat="backdrops" data-fx="violet-dream" hidden><span class="mini-sample"><b class="ms-violet-fx">Neon</b></span><strong>Roxo Neon</strong><small class="pill-sub">Criativo &amp; moderno</small></button>
+                <button type="button" class="style-pill" data-gcat="backdrops" data-fx="editorial-paper" hidden><span class="mini-sample"><b class="ms-paper-fx">Editorial</b></span><strong>Papel Editorial</strong><small class="pill-sub">Claro + Serifa</small></button>
+
+                <!-- Motion Pro (16 Cenas Especialistas) -->
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-money-odometer" hidden><span class="mini-sample"><b class="ms-em-fx">R$ 10.000</b></span><strong>Odômetro R$ / Meta</strong><small class="pill-sub">Contador + curva viva</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-growth-chart" hidden><span class="mini-sample"><b class="ms-em-fx">▲ Barras</b></span><strong>Gráfico de Alta</strong><small class="pill-sub">Tendência em escala</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-kpi-ring" hidden><span class="mini-sample"><b class="ms-sapphire-fx">◎ 96%</b></span><strong>Anel Performance %</strong><small class="pill-sub">Medidor circular vivo</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-roi-multiplier" hidden><span class="mini-sample"><b class="ms-gold-fx">1x → 10x</b></span><strong>Multiplicador Escala</strong><small class="pill-sub">Salto antes → depois</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-versus-split" hidden><span class="mini-sample"><b class="ms-pb-black">A × B</b></span><strong>Antes × Depois</strong><small class="pill-sub">Comum vs diferencial</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-myth-truth" hidden><span class="mini-sample"><b class="ms-alert-fx">✕ → ✓</b></span><strong>Mito × Verdade</strong><small class="pill-sub">Risca erro e revela</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-timeline-steps" hidden><span class="mini-sample"><b class="ms-sapphire-fx">01→02→03</b></span><strong>Linha do Tempo</strong><small class="pill-sub">Etapas conectadas</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-checklist-steps" hidden><span class="mini-sample"><b class="ms-em-fx">✓ Check</b></span><strong>Checklist Verificada</strong><small class="pill-sub">Checks em sequência</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-search-spotlight" hidden><span class="mini-sample"><b class="ms-sapphire-fx">⌕ Busca</b></span><strong>Busca em Destaque</strong><small class="pill-sub">Spotlight ao vivo</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-chat-notification" hidden><span class="mini-sample"><b class="ms-violet-fx">💬 Aviso</b></span><strong>Notificação Viva</strong><small class="pill-sub">Banner glass flutuante</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-kinetic-shutters" hidden><span class="mini-sample"><b class="ms-pb-white">KINETIC</b></span><strong>Tipografia Cinética</strong><small class="pill-sub">Pôster monocromático</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-quote-editorial" hidden><span class="mini-sample"><b class="ms-pb-black">“ Tese ”</b></span><strong>Citação Autoridade</strong><small class="pill-sub">Quadro editorial serifa</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-editorial-highlight" hidden><span class="mini-sample"><b class="ms-paper-fx">✎ Grifo</b></span><strong>Grifo de Revista</strong><small class="pill-sub">Marca-texto realista</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-alert-pulse" hidden><span class="mini-sample"><b class="ms-alert-fx">⚠ Crítico</b></span><strong>Alerta Crítico</strong><small class="pill-sub">Escudo + pulso radar</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-focus-frame" hidden><span class="mini-sample"><b class="ms-pb-black">[ HUD ]</b></span><strong>Mira &amp; HUD Óptico</strong><small class="pill-sub">Visor travando foco</small></button>
+                <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-launchpad-cta" hidden><span class="mini-sample"><b class="ms-em-fx">↖ Clique</b></span><strong>Botão CTA + Clique</strong><small class="pill-sub">Cursor + onda luminosa</small></button>
+              </div>
             </div>
-            <div class="style-grid" id="highlightFxGrid">
-              <!-- Linhas (Sublinhado Fino, Neon, Riscado Limpo & Faixa) -->
-              <button type="button" class="style-pill is-active" data-gcat="lines" data-fx="underline"><span class="mini-sample"><b class="ms-ul">Sublinhado</b></span><strong>Sublinhado Fino</strong></button>
-              <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-glow"><span class="mini-sample"><b class="ms-ul-glow">Neon</b></span><strong>Sublinhado Neon</strong></button>
-              <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-double"><span class="mini-sample"><b class="ms-ul2">Duplo</b></span><strong>Duplo Fino</strong></button>
-              <button type="button" class="style-pill" data-gcat="lines" data-fx="underline-wave"><span class="mini-sample"><b class="ms-hand-u">Ondulado</b></span><strong>Onda Animada</strong></button>
-              <button type="button" class="style-pill" data-gcat="lines" data-fx="top-bar-line"><span class="mini-sample"><b class="ms-top">Topo</b></span><strong>Linha Superior</strong></button>
-              <button type="button" class="style-pill" data-gcat="lines" data-fx="pill"><span class="mini-sample"><b class="ms-bar">Faixa</b></span><strong>Faixa Colorida</strong></button>
-              <button type="button" class="style-pill" data-gcat="lines" data-fx="strike"><span class="mini-sample"><b class="ms-strike">Riscado</b></span><strong>Riscado Fino</strong></button>
-              <button type="button" class="style-pill" data-gcat="lines" data-fx="strike-diag"><span class="mini-sample"><b class="ms-strike">Diagonal</b></span><strong>Risco Diagonal</strong></button>
+          </div>
 
-              <!-- Círculos & Molduras -->
-              <button type="button" class="style-pill" data-gcat="circles" data-fx="circle" hidden><span class="mini-sample"><b class="ms-circle">360°</b></span><strong>Círculo Animado</strong></button>
-              <button type="button" class="style-pill" data-gcat="circles" data-fx="circle-open" hidden><span class="mini-sample"><b class="ms-circle-open">Aberto</b></span><strong>Círculo Aberto</strong></button>
-              <button type="button" class="style-pill" data-gcat="circles" data-fx="circle-ring" hidden><span class="mini-sample"><b class="ms-ring">Anel</b></span><strong>Anel Duplo</strong></button>
-              <button type="button" class="style-pill" data-gcat="circles" data-fx="cam-frame" hidden><span class="mini-sample"><b class="ms-cam-frame">Foco</b></span><strong>Mira Foco</strong></button>
-              <button type="button" class="style-pill" data-gcat="circles" data-fx="box-draw" hidden><span class="mini-sample"><b style="border:1.5px solid #4ade80;padding:1px 6px;border-radius:4px">Caixa</b></span><strong>Moldura</strong></button>
-              <button type="button" class="style-pill" data-gcat="circles" data-fx="brackets" hidden><span class="mini-sample"><b style="color:#38bdf8">[ texto ]</b></span><strong>Colchetes</strong></button>
-
-              <!-- À Mão & Destaque -->
-              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-circle" hidden><span class="mini-sample"><b class="ms-hand-c">À mão</b></span><strong>Círculo à Mão</strong></button>
-              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-underline" hidden><span class="mini-sample"><b class="ms-hand-u">Caneta</b></span><strong>Caneta Fina</strong></button>
-              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="hand-mark" hidden><span class="mini-sample"><b class="ms-hand-m">Grifo</b></span><strong>Marca-Texto</strong></button>
-              <button type="button" class="style-pill" data-gcat="handdrawn" data-fx="glow-neon" hidden><span class="mini-sample"><b style="color:#38bdf8;text-shadow:0 0 6px #38bdf8">Neon</b></span><strong>Moldura Neon</strong></button>
-
-              <!-- Setas -->
-              <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-curved" hidden><span class="mini-sample"><span style="color:#f472b6">↪</span> <b>Curva</b></span><strong>Seta Curva</strong></button>
-              <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-straight" hidden><span class="mini-sample"><span style="color:#38bdf8">→</span> <b>Reta</b></span><strong>Seta Reta</strong></button>
-              <button type="button" class="style-pill" data-gcat="arrows" data-fx="arrow-angled" hidden><span class="mini-sample"><span style="color:#facc15">↳</span> <b>Angular</b></span><strong>Seta Angular</strong></button>
-
-              <!-- Cenas, Desfoque, Câmera & Emoções -->
-              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="contrast-flash" hidden><span class="mini-sample"><b class="ms-contrast">Preto/Branco</b></span><strong>Clímax P&amp;B</strong><small class="pill-sub">Tela cheia alternada</small></button>
-              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="obsidian-gold" hidden><span class="mini-sample"><b class="ms-gold-fx">Dourado</b></span><strong>Impacto Dourado</strong><small class="pill-sub">Luxo e autoridade</small></button>
-              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="crimson-alert" hidden><span class="mini-sample"><b class="ms-alert-fx">Alerta</b></span><strong>Alerta &amp; Urgência</strong><small class="pill-sub">Atenção / Erro</small></button>
-              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="emerald-win" hidden><span class="mini-sample"><b class="ms-em-fx">Virada</b></span><strong>Virada &amp; Conquista</strong><small class="pill-sub">Resultado / Solução</small></button>
-              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="sapphire-tech" hidden><span class="mini-sample"><b class="ms-sapphire-fx">Tech</b></span><strong>Azul Profundo</strong><small class="pill-sub">Autoridade &amp; futuro</small></button>
-              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="violet-dream" hidden><span class="mini-sample"><b class="ms-violet-fx">Neon</b></span><strong>Roxo Neon</strong><small class="pill-sub">Criativo &amp; moderno</small></button>
-              <button type="button" class="style-pill" data-gcat="backdrops" data-fx="editorial-paper" hidden><span class="mini-sample"><b class="ms-paper-fx">Editorial</b></span><strong>Papel Editorial</strong><small class="pill-sub">Claro + Serifa</small></button>
-
-              <!-- Motion Pro (HyperFrames Engine · Apache 2.0) -->
-              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-money-odometer" hidden><span class="mini-sample"><b class="ms-em-fx">R$ 10.000</b></span><strong>Odômetro R$</strong><small class="pill-sub">Contador + curva viva</small></button>
-              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-growth-chart" hidden><span class="mini-sample"><b class="ms-gold-fx">▲ Gráfico</b></span><strong>Gráfico de Alta</strong><small class="pill-sub">Barras em escala</small></button>
-              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-search-spotlight" hidden><span class="mini-sample"><b class="ms-sapphire-fx">⌕ Busca</b></span><strong>Busca Animada</strong><small class="pill-sub">Digitação ao vivo</small></button>
-              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-checklist-steps" hidden><span class="mini-sample"><b class="ms-em-fx">✓ Check</b></span><strong>Checklist Pro</strong><small class="pill-sub">Passos verificados</small></button>
-              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-alert-pulse" hidden><span class="mini-sample"><b class="ms-alert-fx">⚠ Radar</b></span><strong>Alerta Radar</strong><small class="pill-sub">Aviso crítico</small></button>
-              <button type="button" class="style-pill" data-gcat="hyperframes" data-fx="hf-editorial-highlight" hidden><span class="mini-sample"><b class="ms-paper-fx">✎ Grifo</b></span><strong>Grifo de Revista</strong><small class="pill-sub">Marca-texto realista</small></button>
-            </div>
-
-            <div id="gfxPropsBox" class="props-panel">
-              <div class="row-2">
+          <!-- SUBETAPA 4.2: Palavras Selecionadas, Cor, Alcance e Ajustes Finos -->
+          <div class="substep-pane" data-s4pane="props" hidden>
+            <div id="gfxPropsBox" class="guide-box">
+              <div>
+                <span style="font-size:12px;font-weight:650;color:var(--text)">Palavras que recebem o efeito (toque para ligar/desligar):</span>
+                <div id="fxEditorWords" class="script-line-words" style="margin-top:6px"></div>
+              </div>
+              <div class="row-2" style="margin-top:6px">
                 <div class="field">
                   <span>Cor do efeito</span>
                   <div class="color-swatches" id="gfxSwatches">
@@ -694,34 +753,6 @@
                     <input type="color" id="gfxColor" value="#FFFFFF" style="width:28px;height:28px;border-radius:50%;padding:0" title="Outra cor">
                   </div>
                 </div>
-                <label class="field"><span>Grossura fina (<b id="gfxThickVal">2.0</b>)</span><input type="range" id="gfxThickness" min="1" max="5" step="0.5" value="2.0"></label>
-              </div>
-              <div class="row-2" style="margin-top:8px" id="gfxDirRow">
-                <label class="field" id="gfxDirField" hidden><span>Direção da seta</span>
-                  <select id="gfxDirection">
-                    <option value="left">Esquerda</option><option value="right">Direita</option>
-                    <option value="up">Cima</option><option value="down">Baixo</option>
-                  </select>
-                </label>
-                <label class="field"><span>Velocidade do desenho (<b id="gfxDurVal">0.58s</b>)</span><input type="range" id="gfxDur" min="0.24" max="1.20" step="0.04" value="0.58"></label>
-              </div>
-              <label class="field" id="gfxWordLineField" hidden style="margin-top:8px">
-                <div style="display:flex;align-items:center;gap:8px">
-                  <input type="checkbox" id="gfxWordLineToggle" checked>
-                  <span>Sublinhar palavra em destaque no fundo</span>
-                </div>
-              </label>
-              <details class="adv-details" style="margin-top:8px">
-                <summary class="adv-summary">⚙️ Tamanho e altura do traço</summary>
-                <div class="props-panel">
-                  <div class="row-2">
-                    <label class="field"><span>Comprimento (<b id="gfxLenVal">100%</b>)</span><input type="range" id="gfxLength" min="60" max="135" step="5" value="100"></label>
-                    <label class="field"><span>Altura (<b id="gfxPosYVal">0px</b>)</span><input type="range" id="gfxPosY" min="-20" max="20" step="2" value="0"></label>
-                  </div>
-                  <label class="field" style="margin-top:6px"><span>Saída</span><select id="gfxAnimOut"><option value="fade-out">Fade Out suave</option><option value="none">Corte direto</option></select></label>
-                </div>
-              </details>
-              <div class="row-2" style="margin-top:10px">
                 <label class="field"><span>Aplicar o efeito em</span>
                   <select id="fxScopeSelect">
                     <option value="word">Palavras que eu tocar</option>
@@ -729,22 +760,43 @@
                     <option value="scene">Uma cena (várias frases)</option>
                   </select>
                 </label>
-                <label class="field" id="fxSpanField" hidden><span>Quantas frases a cena dura</span>
-                  <select id="fxSpanSelect">
-                    <option value="2">2 frases</option>
-                    <option value="3">3 frases</option>
-                    <option value="4">4 frases</option>
-                    <option value="5">5 frases</option>
-                    <option value="6">6 frases</option>
-                  </select>
-                </label>
               </div>
-              <p style="margin:6px 2px 0;font-size:12px;opacity:.75">Em "Palavras que eu tocar": com o editor aberto, toque nas palavras da fala na transcrição para escolher exatamente quais recebem o efeito — toque de novo numa palavra para tirar.</p>
-              <div class="row-2" style="margin-top:10px">
-                <button type="button" id="applyCardFxBtn" class="primary-btn" style="padding:13px;font-size:13.5px">✓ OK, Salvar Efeito</button>
-                <button type="button" id="removeCardFxBtn" class="danger-pill-btn" disabled>🗑️ Tirar efeito</button>
+              <label class="field" id="fxSpanField" hidden style="margin-top:6px"><span>Quantas frases a cena dura</span>
+                <select id="fxSpanSelect">
+                  <option value="2">2 frases</option>
+                  <option value="3">3 frases</option>
+                  <option value="4">4 frases</option>
+                  <option value="5">5 frases</option>
+                  <option value="6">6 frases</option>
+                </select>
+              </label>
+              <div class="row-2" style="margin-top:6px" id="gfxDirRow">
+                <label class="field"><span>Grossura fina (<b id="gfxThickVal">2.0</b>)</span><input type="range" id="gfxThickness" min="1" max="5" step="0.5" value="2.0"></label>
+                <label class="field"><span>Velocidade (<b id="gfxDurVal">0.58s</b>)</span><input type="range" id="gfxDur" min="0.24" max="1.20" step="0.04" value="0.58"></label>
               </div>
+              <label class="field" id="gfxDirField" hidden style="margin-top:6px"><span>Direção da seta</span>
+                <select id="gfxDirection">
+                  <option value="left">Esquerda</option><option value="right">Direita</option>
+                  <option value="up">Cima</option><option value="down">Baixo</option>
+                </select>
+              </label>
+              <label class="field" id="gfxWordLineField" hidden style="margin-top:6px">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <input type="checkbox" id="gfxWordLineToggle" checked>
+                  <span>Sublinhar palavra em destaque no fundo</span>
+                </div>
+              </label>
+              <div class="row-2" style="margin-top:6px">
+                <label class="field"><span>Comprimento (<b id="gfxLenVal">100%</b>)</span><input type="range" id="gfxLength" min="60" max="135" step="5" value="100"></label>
+                <label class="field"><span>Altura (<b id="gfxPosYVal">0px</b>)</span><input type="range" id="gfxPosY" min="-20" max="20" step="2" value="0"></label>
+              </div>
+              <label class="field" style="margin-top:4px"><span>Saída</span><select id="gfxAnimOut"><option value="fade-out">Fade Out suave</option><option value="none">Corte direto</option></select></label>
             </div>
+          </div>
+
+          <div class="row-2" style="margin-top:10px">
+            <button type="button" id="applyCardFxBtn" class="primary-btn" style="padding:13px;font-size:13.5px">✓ OK, Salvar Efeito</button>
+            <button type="button" id="removeCardFxBtn" class="danger-pill-btn" disabled>🗑️ Tirar efeito</button>
           </div>
         </div>
 

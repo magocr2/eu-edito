@@ -4,6 +4,8 @@
  */
 (function (global) {
   const EXAMPLES = {
+    'frosted-glass': '<small>design limpo em</small><strong>vidro puro</strong>',
+    'titanium-pro': '<small>cada detalhe</small><strong>extraordinário</strong>',
     'apple-glass': '<small>design limpo em</small><strong>vidro puro</strong>',
     'apple-keynote': '<small>cada detalhe</small><strong>extraordinário</strong>',
     'classic': '<small>só que eu</small><strong>FARIA DIFERENTE</strong>',
@@ -11,39 +13,41 @@
     'clean-10': '<small>se eu fosse</small><strong>começar</strong>',
     'clean-11': '<small>elegância e</small><strong>sofisticação</strong>',
     'clean-15': '<small>uma forma de</small><strong>imaginar</strong>',
-    'clean-lavish': '<small>Essa</small><strong>CAMPANHA</strong>',
-    'clean': '<small>composição</small><strong>seguidores</strong>',
+    'clean-lavish': '<small>toda essa</small><strong>CAMPANHA</strong>',
+    'clean': '<small>nova composição</small><strong>seguidores</strong>',
     'editorial-noir': '<small>narrativa de</small><strong>cinema puro</strong>',
     'big-word': '<small>o segredo que muda</small><strong>TUDO</strong><small>na edição</small>',
     'editorial-serif': '<small>deixar cada vídeo</small><strong>PERFEITO</strong><small>acima do rosto</small>',
-    'layered-type': '<small>a maioria</small><strong>COMPARAM</strong><small>apenas o preço</small>',
+    'layered-type': '<small>quase todos</small><strong>COMPARAM</strong><small>apenas o preço</small>',
     'pink-highlight': '<small>mas a</small><strong>verdade</strong><small>não é essa</small>',
-    'editorial-motion': '<small>Primeiro se torne</small><strong>mais valioso.</strong>',
+    'editorial-motion': '<small>primeiro se torne</small><strong>mais valioso.</strong>',
     'clean-dynamic': '<small>explicação clara e</small><strong>direta</strong><small>na tela</small>',
-    'clean-12': '<small>ritmo</small><strong>EM MOVIMENTO</strong>',
-    'clean-13': '<small>deslize</small><strong>POR CURIOSIDADE</strong>',
-    'studio-pill-mono': '<small>padrão</small><strong>APPLE PRO</strong>',
+    'clean-12': '<small>mais ritmo</small><strong>EM MOVIMENTO</strong>',
+    'clean-13': '<small>eles deslizam</small><strong>POR CURIOSIDADE</strong>',
+    'studio-pill-mono': '<small>novo padrão</small><strong>STUDIO PRO</strong>',
     'highlight-words': '<small>só que eu</small><strong>FARIA DIFERENTE</strong><small>agora mesmo</small>',
-    'model-07': '<small>disputar a</small><strong>ATENÇÃO</strong>',
-    'clean-14': '<small>Você</small><strong>comemorou</strong>',
+    'model-07': '<small>disputar toda</small><strong>ATENÇÃO</strong>',
+    'clean-14': '<small>quando você</small><strong>comemorou</strong>',
     'thin-cursive': '<small>detalhes em</small><strong>harmonia</strong>',
-    'thin-vibes': '<small>toque</small><strong>especial</strong>',
+    'thin-vibes': '<small>um toque</small><strong>especial</strong>',
     'thin-alex': '<small>escreva sua</small><strong>história</strong>',
-    'paris-editorial': '<small>momento</small><strong>único</strong>',
-    'script-pop': '<small>resultado</small><strong>incrível</strong>',
-    'caveat-casual': '<small>anota</small><strong>esse segredo</strong>',
-    'instrument-chic': '<small>estética</small><strong>refinada</strong>',
-    'playfair-lux': '<small>poder da</small><strong>decisão</strong>',
-    'anton-impact': '<small>isolar o</small><strong>IMPACTO</strong>',
-    'oswald-clean': '<small>foco no</small><strong>RESULTADO</strong>',
+    'paris-editorial': '<small>um momento</small><strong>único</strong>',
+    'script-pop': '<small>resultado bem</small><strong>incrível</strong>',
+    'caveat-casual': '<small>anota agora</small><strong>esse segredo</strong>',
+    'instrument-chic': '<small>uma estética</small><strong>refinada</strong>',
+    'playfair-lux': '<small>o poder da</small><strong>decisão</strong>',
+    'anton-impact': '<small>isolar todo</small><strong>IMPACTO</strong>',
+    'oswald-clean': '<small>foco total no</small><strong>RESULTADO</strong>',
   };
 
   const STYLE_DEFAULTS = {
+    'frosted-glass': { fx: 'none', animIn: 'blur-fade', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'glass', posY: 74, upper: false },
+    'titanium-pro': { fx: 'none', animIn: 'scale-in', accent: '#FFFFFF', textCol: '#D2D2D7', finish: 'balanced', posY: 74, upper: false },
     'apple-glass': { fx: 'none', animIn: 'blur-fade', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'glass', posY: 74, upper: false },
     'apple-keynote': { fx: 'none', animIn: 'scale-in', accent: '#FFFFFF', textCol: '#D2D2D7', finish: 'balanced', posY: 74, upper: false },
     'classic': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', textCol: '#F5F5F7', finish: 'balanced', posY: 74, upper: true },
-    'clean-9': { fx: 'none', animIn: 'fade-in', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: false, layout: 'fluido' },
-    'clean-10': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', textCol: '#D2D2D7', finish: 'balanced', posY: 76, upper: false, layout: 'fluido' },
+    'clean-9': { fx: 'none', animIn: 'fade-in', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: false },
+    'clean-10': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', textCol: '#D2D2D7', finish: 'balanced', posY: 76, upper: false, defaultLines: 1 },
     'clean-11': { fx: 'none', animIn: 'blur-fade', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: false },
     'clean-15': { fx: 'none', animIn: 'slide-up', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: false },
     'clean-lavish': { fx: 'none', animIn: 'slide-left', accent: '#FFFFFF', textCol: '#E5E5EA', finish: 'balanced', posY: 74, upper: true },
@@ -80,20 +84,32 @@
     'freeze-zoom': { cls: 'is-bfx-freeze-zoom', vidOverlay: true, vidCls: 'vfx-zoom', fg: '#FFFFFF', acc: '#38BDF8', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 18px rgba(56,189,248,0.60), 0 2px 10px rgba(0,0,0,0.75)', sShad: '0 2px 8px rgba(0,0,0,0.70)', lightBg: false, wordLine: false, anim: 'impact-punch' },
     'glitch-shift': { cls: 'is-bfx-glitch-shift', vidOverlay: true, vidCls: 'vfx-glitch', fg: '#FFFFFF', acc: '#22D3EE', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '-2px 0 rgba(255,40,90,0.75), 2px 0 rgba(34,211,238,0.85), 0 2px 10px rgba(0,0,0,0.8)', sShad: '0 2px 8px rgba(0,0,0,0.78)', lightBg: false, wordLine: false, anim: 'impact-punch' },
     'flash-impact': { cls: 'is-bfx-flash-impact', vidOverlay: true, vidCls: 'vfx-flash', fg: '#FFFFFF', acc: '#FACC15', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 22px rgba(250,204,21,0.65), 0 2px 10px rgba(0,0,0,0.8)', sShad: '0 2px 8px rgba(0,0,0,0.72)', lightBg: false, wordLine: false, anim: 'impact-punch' },
-    'contrast-flash': { cls: 'is-bfx-contrast-black', flipCls: 'is-bfx-contrast-white', fg: '#F4F4F5', acc: '#FFFFFF', flipFg: '#18181B', flipAcc: '#050505', sFont: "'SwitzerExtraLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(255,255,255,0.55)', flipGlow: 'none', sShad: 'none', lightBg: false, flipLightBg: true, wordLine: false, anim: 'elastic-pop' },
+    // Pure Black OR Pure White P&B Scenes (zero mid-phrase cuts — user chooses preference!)
+    'contrast-flash': { cls: 'is-bfx-contrast-black', fg: '#D4D4D8', acc: '#FFFFFF', sFont: "'SwitzerExtraLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 18px rgba(255,255,255,0.45)', sShad: 'none', lightBg: false, wordLine: false, anim: 'elastic-pop' },
+    'contrast-white': { cls: 'is-bfx-contrast-white', fg: '#3F3F46', acc: '#09090B', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: 'none', sShad: 'none', lightBg: true, wordLine: false, anim: 'elastic-pop' },
     'obsidian-gold': { cls: 'is-bfx-obsidian-gold', fg: '#F5F3EE', acc: '#FACC15', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(250,204,21,0.60)', sShad: 'none', lightBg: false, wordLine: true, anim: 'elastic-pop' },
     'crimson-alert': { cls: 'is-bfx-crimson-alert', fg: '#FFFFFF', acc: '#FF4D5A', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(255,77,90,0.62)', sShad: 'none', lightBg: false, wordLine: true, anim: 'impact-punch' },
     'emerald-win': { cls: 'is-bfx-emerald-win', fg: '#F3FAF6', acc: '#34D399', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(52,211,153,0.55)', sShad: 'none', lightBg: false, wordLine: true, anim: 'elastic-pop' },
     'sapphire-tech': { cls: 'is-bfx-sapphire-tech', fg: '#F0F7FF', acc: '#38BDF8', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(56,189,248,0.60)', sShad: 'none', lightBg: false, wordLine: true, anim: 'elastic-pop' },
     'violet-dream': { cls: 'is-bfx-violet-dream', fg: '#FAF5FF', acc: '#E879F9', sFont: "'SwitzerLight', sans-serif", mFont: "'SwitzerBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(232,121,249,0.60)', sShad: 'none', lightBg: false, wordLine: true, anim: 'elastic-pop' },
     'editorial-paper': { cls: 'is-bfx-editorial-paper', fg: '#1C1917', acc: '#DC2626', sFont: "'SwitzerLight', sans-serif", mFont: "'AppleGaramondBold', Georgia, serif", mStyle: 'italic', glow: 'none', sShad: 'none', lightBg: true, wordLine: true, anim: 'blur-pop' },
-    // HyperFrames Motion Pro Scenes
-    'hf-money-odometer': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#22C55E', sFont: "'DMSans', sans-serif", mFont: "'CreatoExtraBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(34,197,94,0.55)', sShad: 'none', lightBg: false, wordLine: false, anim: 'elastic-pop' },
-    'hf-growth-chart': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#10B981', sFont: "'DMSans', sans-serif", mFont: "'CreatoExtraBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(16,185,129,0.55)', sShad: 'none', lightBg: false, wordLine: false, anim: 'elastic-pop' },
-    'hf-search-spotlight': { hf: true, cls: 'is-bfx-sapphire-tech', fg: '#F0F7FF', acc: '#38BDF8', sFont: "'DMSans', sans-serif", mFont: "'CreatoExtraBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(56,189,248,0.55)', sShad: 'none', lightBg: false, wordLine: false, anim: 'elastic-pop' },
-    'hf-checklist-steps': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#22C55E', sFont: "'DMSans', sans-serif", mFont: "'CreatoExtraBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(34,197,94,0.55)', sShad: 'none', lightBg: false, wordLine: false, anim: 'elastic-pop' },
-    'hf-alert-pulse': { hf: true, cls: 'is-bfx-crimson-alert', fg: '#FFF1F2', acc: '#EF4444', sFont: "'DMSans', sans-serif", mFont: "'CreatoExtraBold', sans-serif", mStyle: 'normal', glow: '0 0 20px rgba(239,68,68,0.60)', sShad: 'none', lightBg: false, wordLine: false, anim: 'impact-punch' },
-    'hf-editorial-highlight': { hf: true, cls: 'is-bfx-editorial-paper', fg: '#1C1917', acc: '#B45309', sFont: "'DMSans', sans-serif", mFont: "'InstrumentSerifItalic', Georgia, serif", mStyle: 'italic', glow: 'none', sShad: 'none', lightBg: true, wordLine: false, anim: 'blur-pop' },
+    // 16 Specialist Motion Pro Scenes
+    'hf-money-odometer': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#22C55E', lightBg: false, anim: 'elastic-pop' },
+    'hf-growth-chart': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#10B981', lightBg: false, anim: 'elastic-pop' },
+    'hf-kpi-ring': { hf: true, cls: 'is-bfx-sapphire-tech', fg: '#F4F4F5', acc: '#38BDF8', lightBg: false, anim: 'elastic-pop' },
+    'hf-roi-multiplier': { hf: true, cls: 'is-bfx-obsidian-gold', fg: '#F5F3EE', acc: '#FACC15', lightBg: false, anim: 'elastic-pop' },
+    'hf-versus-split': { hf: true, cls: 'is-bfx-contrast-black', fg: '#F4F4F5', acc: '#22C55E', lightBg: false, anim: 'elastic-pop' },
+    'hf-myth-truth': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#10B981', lightBg: false, anim: 'elastic-pop' },
+    'hf-timeline-steps': { hf: true, cls: 'is-bfx-sapphire-tech', fg: '#F0F7FF', acc: '#60A5FA', lightBg: false, anim: 'elastic-pop' },
+    'hf-checklist-steps': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#22C55E', lightBg: false, anim: 'elastic-pop' },
+    'hf-search-spotlight': { hf: true, cls: 'is-bfx-sapphire-tech', fg: '#F0F7FF', acc: '#38BDF8', lightBg: false, anim: 'elastic-pop' },
+    'hf-chat-notification': { hf: true, cls: 'is-bfx-violet-dream', fg: '#F8FAFC', acc: '#A78BFA', lightBg: false, anim: 'elastic-pop' },
+    'hf-kinetic-shutters': { hf: true, cls: 'is-bfx-contrast-black', fg: '#E5E5EA', acc: '#FFFFFF', lightBg: false, anim: 'elastic-pop' },
+    'hf-quote-editorial': { hf: true, cls: 'is-bfx-contrast-black', fg: '#E5E5EA', acc: '#FFFFFF', lightBg: false, anim: 'blur-pop' },
+    'hf-editorial-highlight': { hf: true, cls: 'is-bfx-editorial-paper', fg: '#1C1917', acc: '#B45309', lightBg: true, anim: 'blur-pop' },
+    'hf-alert-pulse': { hf: true, cls: 'is-bfx-crimson-alert', fg: '#FFF1F2', acc: '#EF4444', lightBg: false, anim: 'impact-punch' },
+    'hf-focus-frame': { hf: true, cls: 'is-bfx-contrast-black', fg: '#E5E5EA', acc: '#F5F5F7', lightBg: false, anim: 'elastic-pop' },
+    'hf-launchpad-cta': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#22C55E', lightBg: false, anim: 'elastic-pop' },
   };
 
   const FONT_CSS_MAP = {
@@ -145,10 +161,10 @@
   };
 
   const HARMONY_PAIRS = [
-    { name: 'Apple Liquid Glass (Switzer Pro)', style: 'apple-glass', small: 'switzer-light', main: 'switzer-bold', finish: 'glass', tag: 'apple_glass' },
-    { name: 'Apple Keynote Pro (Titânio & Branco)', style: 'apple-keynote', small: 'jakarta-light', main: 'switzer-extrabold', finish: 'balanced', tag: 'auto' },
+    { name: 'Vidro Fosco Pro (Switzer)', style: 'frosted-glass', small: 'switzer-light', main: 'switzer-bold', finish: 'glass', tag: 'frosted_glass' },
+    { name: 'Titânio & Branco (Switzer ExtraBold)', style: 'titanium-pro', small: 'jakarta-light', main: 'switzer-extrabold', finish: 'balanced', tag: 'auto' },
     { name: 'Cinema Noir & Instrument Serif', style: 'editorial-noir', small: 'switzer-extralight', main: 'instrument-serif', finish: 'balanced', tag: 'short_or_long' },
-    { name: 'Cápsula Branca Apple P&B', style: 'studio-pill-mono', small: 'switzer-light', main: 'switzer-extrabold', finish: 'balanced', tag: 'viral' },
+    { name: 'Cápsula Branca P&B', style: 'studio-pill-mono', small: 'switzer-light', main: 'switzer-extrabold', finish: 'balanced', tag: 'viral' },
     { name: 'Montserrat Fina + Playfair Luxo', style: 'playfair-lux', small: 'montserrat-light', main: 'playfair-bold-italic', finish: 'balanced', tag: 'balanced' },
     { name: 'Outfit Ultrafina + Caligrafia Leve', style: 'thin-vibes', small: 'outfit-extralight', main: 'great-vibes', finish: 'crisp3d', tag: 'short_hl' },
     { name: 'Jakarta Light + Oswald Urbano', style: 'oswald-clean', small: 'jakarta-light', main: 'oswald', finish: 'balanced', tag: 'punch' },
@@ -433,10 +449,15 @@
     }
 
     if (fxKind === 'strike' || fxKind === 'strike-diag' || fxKind === 'cross-x' || fxKind === 'slash-double') {
-      const lineH = Math.max(1.5, Math.min(4.0, Number((thick * 0.65).toFixed(1))));
+      const lineH = Math.max(1.6, Math.min(4.0, Number((thick * 0.68).toFixed(1))));
+      const rawTxt = (mainNode.textContent || '').trim();
+      const cs = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(mainNode) : null;
+      const isUpperNode = (cs && cs.textTransform === 'uppercase') || (Boolean(rawTxt) && rawTxt === rawTxt.toUpperCase() && rawTxt !== rawTxt.toLowerCase());
+      const opticalTopPct = isUpperNode ? 52 : 57;
       const addStrike = (clsExtra, topOff = 0, delay = 0) => {
         const ln = document.createElement('span');
         ln.className = 'hl-strike-line' + clsExtra;
+        ln.style.top = opticalTopPct + '%';
         ln.style.height = lineH + 'px';
         ln.style.width = lenPct + '%';
         ln.style.left = ((100 - lenPct) / 2) + '%';
@@ -550,77 +571,162 @@
     return [toks.slice(0, bestK), toks.slice(bestK)];
   }
 
+  const BARE_CONN_2W = new Set([
+    'e', 'ou', 'de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas',
+    'que', 'se', 'por', 'pra', 'para', 'com', 'um', 'uma', 'o', 'a', 'os', 'as', 'ao', 'aos',
+  ]);
+  const NUM_UNITS_PT = new Set([
+    'mil', 'milhão', 'milhao', 'milhões', 'milhoes', 'bilhão', 'bilhao',
+    'reais', 'real', 'dólares', 'dolares', 'euros', '%', 'por', 'cento',
+    'vezes', 'x', 'r$', 'dias', 'meses', 'anos', 'horas', 'dobro', 'triplo',
+  ]);
+
+  function cleanPtTok(w) {
+    return String(w || '').toLowerCase().replace(/[^\p{L}\p{N}$%]/gu, '');
+  }
+
+  function expandNumericSpanJs(toks, mSet) {
+    const n = toks.length;
+    if (!mSet.size || n < 2) return new Set(mSet);
+    const idxs = [...mSet].filter((i) => i >= 0 && i < n).sort((a, b) => a - b);
+    if (!idxs.length) return new Set([n - 1]);
+    let lo = idxs[0], hi = idxs[idxs.length - 1];
+    const isNum = (t) => /\d/.test(t) || NUM_UNITS_PT.has(cleanPtTok(t));
+    let hasNum = false;
+    for (let i = lo; i <= hi; i++) if (isNum(toks[i])) hasNum = true;
+    if (!hasNum) return new Set(idxs);
+    while (lo > 0) {
+      if (isNum(toks[lo - 1])) lo--;
+      else if (cleanPtTok(toks[lo - 1]) === 'de' && lo > 1 && isNum(toks[lo - 2])) lo -= 2;
+      else break;
+    }
+    while (hi < n - 1) {
+      if (isNum(toks[hi + 1])) hi++;
+      else if (cleanPtTok(toks[hi + 1]) === 'de' && hi + 2 < n && isNum(toks[hi + 2])) hi += 2;
+      else break;
+    }
+    const out = new Set();
+    for (let i = lo; i <= hi; i++) out.add(i);
+    return out;
+  }
+
+  function normalizeAntiOrphanSpanJs(toks, rawMSet, reqLines) {
+    const n = toks.length;
+    if (!n) return { lo: 0, hi: 0, mSet: new Set(), inlineSingle: true };
+    let mExp = expandNumericSpanJs(toks, rawMSet);
+    let valid = [...mExp].filter((i) => i >= 0 && i < n).sort((a, b) => a - b);
+    if (!valid.length) valid = [n - 1];
+    mExp = new Set(valid);
+    if (reqLines === 1 || n === 1) return { lo: valid[0], hi: valid[valid.length - 1], mSet: mExp, inlineSingle: true };
+    if (valid.length >= n) return { lo: 0, hi: n - 1, mSet: new Set(toks.map((_, i) => i)), inlineSingle: false };
+
+    let lo = valid[0], hi = valid[valid.length - 1];
+    if (hi - lo !== valid.length - 1) {
+      // Pick strongest contiguous run
+      const runs = [];
+      valid.forEach((idx) => {
+        if (runs.length && idx === runs[runs.length - 1][runs[runs.length - 1].length - 1] + 1) runs[runs.length - 1].push(idx);
+        else runs.push([idx]);
+      });
+      runs.sort((a, b) => b.reduce((s, k) => s + cleanPtTok(toks[k]).length + 2, 0) - a.reduce((s, k) => s + cleanPtTok(toks[k]).length + 2, 0));
+      lo = runs[0][0]; hi = runs[0][runs[0].length - 1];
+    }
+
+    if (n === 2) {
+      const otherI = (lo === hi) ? (1 - lo) : -1;
+      if (otherI >= 0 && BARE_CONN_2W.has(cleanPtTok(toks[otherI]))) {
+        return { lo, hi, mSet: new Set([lo]), inlineSingle: true };
+      }
+      return { lo: 0, hi: 1, mSet: new Set([0, 1]), inlineSingle: false };
+    }
+
+    if (n === 3 && lo === 1 && hi === 1) {
+      const c0 = cleanPtTok(toks[0]), c2 = cleanPtTok(toks[2]);
+      if (!CONNECTORS_PT.has(c2) && c2.length >= c0.length - 1) { lo = 2; hi = 2; }
+      else if (!CONNECTORS_PT.has(c0)) { lo = 0; hi = 0; }
+      else { lo = 0; hi = 2; }
+      const s3 = new Set(); for (let i = lo; i <= hi; i++) s3.add(i);
+      return { lo, hi, mSet: s3, inlineSingle: false };
+    }
+
+    const nBef = lo, nAft = n - 1 - hi;
+    if (nBef === 1 && nAft === 0) {
+      if ((hi - lo + 1) >= 3 && !CONNECTORS_PT.has(cleanPtTok(toks[1]))) lo = 2;
+      else lo = 0;
+    } else if (nAft === 1 && nBef === 0) {
+      if ((hi - lo + 1) >= 3 && !CONNECTORS_PT.has(cleanPtTok(toks[n - 2]))) hi = n - 3;
+      else hi = n - 1;
+    } else {
+      if (nBef === 1) lo = 0;
+      if ((n - 1 - hi) === 1) hi = n - 1;
+    }
+    const normSet = new Set();
+    for (let i = lo; i <= hi; i++) normSet.add(i);
+    return { lo, hi, mSet: normSet, inlineSingle: false };
+  }
+
   function buildCaptionHtmlFromData(cap, fallbackStyle, defaultUpper, lineMode = 3, curTimeSec = null, overrideMainIndices = null, forceBalancedTwo = false) {
-    if (!cap || !cap.text) return EXAMPLES[fallbackStyle] || EXAMPLES.classic;
+    if (!cap || !cap.text) return EXAMPLES[fallbackStyle] || EXAMPLES['frosted-glass'] || EXAMPLES.classic;
     const raw = cap.text.trim();
     const hasOvr = Array.isArray(overrideMainIndices) && overrideMainIndices.length > 0;
     const baseMSet = new Set(hasOvr ? overrideMainIndices : (Array.isArray(cap.main_indices) && cap.main_indices.length ? cap.main_indices : [Number(cap.main_idx ?? 0)]));
 
     const renderIsolatedSeg = (segToks, segMSet, absOffset, reqLines) => {
       if (!segToks.length) return '';
+      const norm = normalizeAntiOrphanSpanJs(segToks, segMSet, reqLines);
+      const activeM = norm.mSet;
       const renderTok = (w, localI) => {
         const absI = absOffset + localI;
         const esc = w.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        return segMSet.has(localI)
+        return activeM.has(localI)
           ? `<strong data-widx="${absI}">${defaultUpper ? esc.toUpperCase() : esc}</strong>`
           : `<small data-widx="${absI}">${esc}</small>`;
       };
       const renderRow = (rowToks, rowLocalStart) => {
         if (!rowToks.length) return '';
-        const hasHl = rowToks.some((_, i) => segMSet.has(rowLocalStart + i));
-        const hasSmall = rowToks.some((_, i) => !segMSet.has(rowLocalStart + i));
+        const hasHl = rowToks.some((_, i) => activeM.has(rowLocalStart + i));
+        const hasSmall = rowToks.some((_, i) => !activeM.has(rowLocalStart + i));
         const mixCls = (hasHl && hasSmall) ? ' is-mixed-row' : '';
         return `<div class="row-wrap${mixCls}">${rowToks.map((w, i) => renderTok(w, rowLocalStart + i)).join(' ')}</div>`;
       };
-      if (reqLines === 1 || segToks.length === 1) return renderRow(segToks, 0);
-      if (STYLE_DEFAULTS[fallbackStyle]?.layout === 'fluido' && !forceBalancedTwo) {
-        const nRows = Math.max(1, Math.min(3, reqLines));
-        const mSortedF = [...segMSet].filter((i) => i >= 0 && i < segToks.length).sort((a, b) => a - b);
-        const hLo = mSortedF.length ? mSortedF[0] : 0;
-        const hHi = mSortedF.length ? mSortedF[mSortedF.length - 1] : 0;
-        const weights = segToks.map((w, i) => (w.length + 1) * (segMSet.has(i) ? 1.25 : 1.0));
-        const totW = weights.reduce((a, b) => a + b, 0);
-        const ideal = totW / nRows;
-        const rows = []; let cur = []; let curStart = 0; let curW = 0;
-        segToks.forEach((w, i) => {
-          const insideHero = hLo < i && i <= hHi;
-          if (cur.length && rows.length < nRows - 1 && !insideHero && curW + weights[i] > ideal * 1.18) {
-            rows.push([cur, curStart]); cur = []; curStart = i; curW = 0;
-          }
-          cur.push(w); curW += weights[i];
-        });
-        if (cur.length) rows.push([cur, curStart]);
-        return rows.map(([rt, rs]) => renderRow(rt, rs)).join('');
-      }
-      const mSorted = [...segMSet].filter((i) => i >= 0 && i < segToks.length).sort((a, b) => a - b);
-      const mLo = mSorted.length ? mSorted[0] : 0;
-      const isContig = mSorted.length > 1 && (mSorted[mSorted.length - 1] - mLo === mSorted.length - 1) && mSorted.length <= 4;
-      const mHi = isContig ? mSorted[mSorted.length - 1] : mLo;
+      if (reqLines === 1 || norm.inlineSingle) return renderRow(segToks, 0);
+
+      const mLo = norm.lo, mHi = norm.hi;
       const before = segToks.slice(0, mLo), mainW = segToks.slice(mLo, mHi + 1), after = segToks.slice(mHi + 1);
-      if (!before.length && !after.length) return renderRow(mainW, mLo);
+      if (!before.length && !after.length) {
+        if (mainW.length >= 4) {
+          const kHalf = Math.floor(mainW.length / 2);
+          return renderRow(mainW.slice(0, kHalf), 0) + renderRow(mainW.slice(kHalf), kHalf);
+        }
+        return renderRow(mainW, 0);
+      }
       if (before.length && after.length) {
+        // Both before.length >= 2 and after.length >= 2 guaranteed by normalizeAntiOrphanSpanJs!
         if (reqLines === 2) {
           const capS = Number(cap.orig_s ?? cap.s ?? 0), capE = Number(cap.orig_e ?? cap.e ?? capS + 1.8);
-          if (forceBalancedTwo || (capE - capS) < 2.60) {
-            const [r1, r2] = splitTwoBalancedToks(segToks, mLo, mHi);
-            return renderRow(r1, 0) + (r2.length ? renderRow(r2, r1.length) : '');
-          }
-          const wordsArr = Array.isArray(cap.words) ? cap.words : [];
-          const tokSplit = wordsArr[absOffset + mHi];
-          const tSplit = Number(tokSplit?.orig_e ?? tokSplit?.e ?? (capS + capE) * 0.5);
-          if (curTimeSec != null && curTimeSec > tSplit) {
-            const partBM = new Set([...segMSet].filter((x) => x > mHi).map((x) => x - (mHi + 1)));
-            if (!partBM.size && after.length) {
-              let bestJ = 0, bestSc = -1;
+          if (!forceBalancedTwo && (capE - capS) >= 1.18) {
+            const wordsArr = Array.isArray(cap.words) ? cap.words : [];
+            const tokSplit = wordsArr[absOffset + mHi];
+            const tSplit = Number(tokSplit?.orig_e ?? tokSplit?.e ?? (capS + capE) * 0.5);
+            if (curTimeSec != null && curTimeSec > tSplit) {
+              const partBM = new Set();
+              let bestJ = after.length - 1, bestSc = -1;
               after.forEach((tk, j) => {
-                const sc = tk.replace(/[^\p{L}\p{N}]/gu, '').length + ((j === 0 || j === after.length - 1) ? 3 : 0);
+                const sc = cleanPtTok(tk).length + ((j === 0 || j === after.length - 1) ? 3 : 0);
                 if (sc > bestSc) { bestSc = sc; bestJ = j; }
               });
               partBM.add(bestJ);
+              return renderIsolatedSeg(after, partBM, absOffset + mHi + 1, 2);
             }
-            return renderIsolatedSeg(after, partBM, absOffset + mHi + 1, 2);
+            return renderRow(before, 0) + renderRow(mainW, mLo);
           }
-          return renderRow(before, 0) + renderRow(mainW, mLo);
+          // Sub-1.18s or backdrop card: keep highlight row 100% pure (never mix plain words onto highlight row!)
+          if (after.length <= before.length) {
+            for (let i = mLo; i < segToks.length; i++) activeM.add(i);
+            return renderRow(segToks.slice(0, mLo), 0) + renderRow(segToks.slice(mLo), mLo);
+          }
+          for (let i = 0; i <= mHi; i++) activeM.add(i);
+          return renderRow(segToks.slice(0, mHi + 1), 0) + renderRow(segToks.slice(mHi + 1), mHi + 1);
         }
         return renderRow(before, 0) + renderRow(mainW, mLo) + renderRow(after, mHi + 1);
       }
@@ -655,8 +761,8 @@
     }
 
     const toks = raw.split(/\s+/).filter(Boolean);
-    if (!toks.length) return EXAMPLES[fallbackStyle] || EXAMPLES.classic;
-    const req = (fallbackStyle === 'clean-10') ? 1 : Math.max(1, Math.min(3, Number(lineMode || 3)));
+    if (!toks.length) return EXAMPLES[fallbackStyle] || EXAMPLES['frosted-glass'] || EXAMPLES.classic;
+    const req = Math.max(1, Math.min(3, Number(lineMode || 3)));
     return renderIsolatedSeg(toks, baseMSet, 0, req);
   }
 
@@ -904,99 +1010,213 @@
     return { x: best.x, y: best.y };
   }
 
-  function renderHyperFramesPreview(rootEl, cap, fxId, accentCol = '#22C55E') {
+  function renderHyperFramesPreview(rootEl, cap, fxId, accentCol = '#22C55E', gfxCfg = null) {
     if (!rootEl) return;
     rootEl.replaceChildren();
-    const rawTxt = (cap?.text || 'de 10 mil reais por mês').replace(/[|\n]+/g, ' ').trim();
-    const acc = (fxId === 'hf-alert-pulse') ? '#EF4444'
-      : (fxId === 'hf-search-spotlight') ? '#38BDF8'
-      : (fxId === 'hf-editorial-highlight') ? '#B45309'
-      : (accentCol && accentCol.toUpperCase() !== '#FFFFFF' ? accentCol : '#22C55E');
+    rootEl.classList.add('is-hf-preview');
 
-    const card = document.createElement('div');
-    card.className = 'hf-pv-card' + (fxId === 'hf-editorial-highlight' ? ' is-paper' : '');
+    const rawTxt = (cap?.text || 'faturar mais de 10 mil reais').replace(/[|\n]+/g, ' ').trim();
+    const toks = rawTxt.split(/\s+/).filter(Boolean);
+    const mArr = (Array.isArray(cap?.main_indices) && cap.main_indices.length)
+      ? cap.main_indices.filter((i) => i >= 0 && i < toks.length)
+      : [Math.max(0, toks.length - 1)];
+    const lo = Math.min(...mArr), hi = Math.max(...mArr);
+    const heroStr = mArr.map((i) => toks[i]).filter(Boolean).join(' ') || toks.slice(lo, hi + 1).join(' ') || rawTxt;
+    const befStr = toks.slice(0, lo).join(' ').trim();
+    const aftStr = toks.slice(hi + 1).join(' ').trim();
+
+    const savedEf = (cap?.effects || []).find((ef) => ef.fx === fxId);
+    const cfg = { ...(savedEf?.gfx_cfg || {}), ...(gfxCfg || {}) };
+    const kicker = (cfg.kicker || (befStr && befStr.length <= 24 ? befStr : heroStr)).toUpperCase().slice(0, 28);
+    const subtext = (cfg.subtext || aftStr || befStr || '').slice(0, 38);
+    const compLeft = (cfg.compare_left || befStr || toks.slice(0, Math.max(1, Math.floor(toks.length / 2))).join(' ')).slice(0, 32);
+    const compRight = (cfg.compare_right || (heroStr + (aftStr ? ' ' + aftStr : ''))).slice(0, 34);
+
+    const defaultAccMap = {
+      'hf-money-odometer': '#22C55E', 'hf-growth-chart': '#10B981', 'hf-kpi-ring': '#38BDF8',
+      'hf-roi-multiplier': '#FACC15', 'hf-versus-split': '#22C55E', 'hf-myth-truth': '#10B981',
+      'hf-timeline-steps': '#60A5FA', 'hf-checklist-steps': '#22C55E', 'hf-search-spotlight': '#38BDF8',
+      'hf-chat-notification': '#A78BFA', 'hf-kinetic-shutters': '#FFFFFF', 'hf-quote-editorial': '#FFFFFF',
+      'hf-editorial-highlight': '#B45309', 'hf-alert-pulse': '#EF4444', 'hf-focus-frame': '#F5F5F7',
+      'hf-launchpad-cta': '#22C55E',
+    };
+    const fixedScenes = new Set(['hf-alert-pulse', 'hf-editorial-highlight', 'hf-kinetic-shutters', 'hf-quote-editorial']);
+    const userCol = (cfg.color || accentCol || '').trim();
+    const acc = (!userCol || userCol.toUpperCase() === '#FFFFFF' || fixedScenes.has(fxId))
+      ? (defaultAccMap[fxId] || '#22C55E')
+      : userCol;
+
+    const mk = (tag, cls, txt) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (txt != null) n.textContent = txt;
+      return n;
+    };
+
+    const card = mk('div', 'hf-pv-card' + (fxId === 'hf-editorial-highlight' ? ' is-paper' : '') + (fxId === 'hf-kinetic-shutters' ? ' is-shutters' : ''));
     card.style.setProperty('--hf-acc', acc);
 
-    const badge = document.createElement('div');
-    badge.className = 'hf-pv-badge';
-    const dot = document.createElement('span');
-    dot.className = 'hf-pv-dot';
-    const bTxt = document.createElement('span');
-    bTxt.textContent = fxId === 'hf-money-odometer' ? 'META DE FATURAMENTO'
-      : fxId === 'hf-growth-chart' ? 'CRESCIMENTO & ESCALA'
-      : fxId === 'hf-search-spotlight' ? 'DESTAQUE EM FOCO'
-      : fxId === 'hf-checklist-steps' ? 'PONTO VERIFICADO'
-      : fxId === 'hf-alert-pulse' ? 'ATENÇÃO · ALERTA'
-      : 'NOTA EDITORIAL';
-    badge.append(dot, bTxt);
-    card.appendChild(badge);
+    const makeKicker = (lbl, colOvr) => {
+      const b = mk('div', 'hf-pv-badge');
+      if (colOvr) b.style.setProperty('--hf-acc', colOvr);
+      const d = mk('span', 'hf-pv-dot');
+      b.append(d, mk('span', '', lbl));
+      return b;
+    };
+
+    const mNum = rawTxt.match(/(\d+(?:[.,]\d+)?)\s*(mil|milh[õo]es|milh[ãa]o)?/i);
+    let targetNum = 10000, hasNum = false;
+    if (mNum) {
+      hasNum = true;
+      targetNum = parseFloat(mNum[1].replace(/\./g, '').replace(',', '.')) || 100;
+      const mult = (mNum[2] || '').toLowerCase();
+      if (mult === 'mil') targetNum *= 1000;
+      else if (mult.startsWith('milh')) targetNum *= 1000000;
+    }
+    const isMoney = /r\$|reais|real|fatur|lucro|venda|renda/i.test(rawTxt);
+    const isPct = /%|por cento|taxa/i.test(rawTxt);
 
     if (fxId === 'hf-money-odometer') {
-      const mNum = rawTxt.match(/(\d+(?:[.,]\d+)?)\s*(mil|milh[õo]es|milh[ãa]o)?/i);
-      let disp = 'R$ 10.000';
-      if (mNum) {
-        let n = parseFloat(mNum[1].replace('.', '').replace(',', '.')) || 0;
-        const mult = (mNum[2] || '').toLowerCase();
-        if (mult === 'mil') n *= 1000;
-        else if (mult.startsWith('milh')) n *= 1000000;
-        const hasMoney = /r\$|reais|real|fatur|lucro|venda/i.test(rawTxt);
-        disp = (hasMoney ? 'R$ ' : '') + Math.round(n).toLocaleString('pt-BR') + (rawTxt.includes('%') && !hasMoney ? '%' : '');
-      }
-      const val = document.createElement('div');
-      val.className = 'hf-pv-num';
-      val.textContent = disp;
-      const sub = document.createElement('div');
-      sub.className = 'hf-pv-sub';
-      sub.textContent = rawTxt.toUpperCase().slice(0, 26);
-      const bar = document.createElement('div');
-      bar.className = 'hf-pv-spark';
-      card.append(val, sub, bar);
+      card.appendChild(makeKicker(kicker));
+      const numVal = hasNum ? targetNum : 10000;
+      const pref = (isMoney || !hasNum) ? 'R$ ' : '';
+      const suf = (isPct && !isMoney) ? '%' : '';
+      const valEl = mk('div', 'hf-pv-num', pref + Math.round(numVal).toLocaleString('pt-BR') + suf);
+      const subEl = mk('div', 'hf-pv-sub', (subtext || rawTxt).toUpperCase());
+      const svgWrap = mk('div', 'hf-pv-curve');
+      svgWrap.innerHTML = `<svg viewBox="0 0 260 48" preserveAspectRatio="none"><defs><linearGradient id="hfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${acc}" stop-opacity="0.38"/><stop offset="100%" stop-color="${acc}" stop-opacity="0"/></linearGradient></defs><path d="M0 44 C55 41,85 30,130 25 C175 20,210 9,254 4 L254 48 L0 48 Z" fill="url(#hfg)"/><path class="hf-pv-stroke" d="M0 44 C55 41,85 30,130 25 C175 20,210 9,254 4" fill="none" stroke="${acc}" stroke-width="2.8" stroke-linecap="round"/><circle cx="254" cy="4" r="3.6" fill="#fff" stroke="${acc}" stroke-width="2"/></svg>`;
+      card.append(valEl, subEl, svgWrap);
+      const t0 = performance.now();
+      const roll = (now) => {
+        if (!valEl.isConnected) return;
+        const p = Math.min(1, (now - t0) / 620);
+        const eased = 1 - Math.pow(1 - p, 3);
+        valEl.textContent = pref + Math.round(numVal * eased).toLocaleString('pt-BR') + suf;
+        if (p < 1) requestAnimationFrame(roll);
+      };
+      requestAnimationFrame(roll);
+
     } else if (fxId === 'hf-growth-chart') {
-      const ttl = document.createElement('div');
-      ttl.className = 'hf-pv-title';
-      ttl.textContent = rawTxt;
-      const bars = document.createElement('div');
-      bars.className = 'hf-pv-bars';
-      [35, 52, 68, 84, 100].forEach((h) => {
-        const b = document.createElement('i');
+      const topR = mk('div', 'hf-pv-headrow');
+      topR.append(makeKicker(kicker), mk('span', 'hf-pv-delta', hasNum ? ('+' + Math.round(targetNum).toLocaleString('pt-BR') + (isPct ? '%' : '')) : '▲ ALTA'));
+      const ttl = mk('div', 'hf-pv-title', rawTxt);
+      const bars = mk('div', 'hf-pv-bars');
+      [30, 44, 60, 78, 100].forEach((h, bi) => {
+        const b = mk('span', 'hf-pv-bar' + (bi === 4 ? ' is-peak' : ''));
         b.style.height = h + '%';
+        b.style.animationDelay = (bi * 65) + 'ms';
         bars.appendChild(b);
       });
-      card.append(ttl, bars);
-    } else if (fxId === 'hf-search-spotlight') {
-      const sb = document.createElement('div');
-      sb.className = 'hf-pv-search';
-      const ic = document.createElement('span');
-      ic.textContent = '⌕';
-      const tx = document.createElement('strong');
-      tx.textContent = rawTxt;
-      sb.append(ic, tx);
-      card.appendChild(sb);
+      card.append(topR, ttl, bars);
+
+    } else if (fxId === 'hf-kpi-ring') {
+      const pct = hasNum ? Math.min(100, Math.max(12, Math.round(targetNum))) : 96;
+      const row = mk('div', 'hf-pv-ring-row');
+      const ring = mk('div', 'hf-pv-ring');
+      const c = (2 * Math.PI * 34).toFixed(1);
+      const off = (2 * Math.PI * 34 * (1 - pct / 100)).toFixed(1);
+      ring.innerHTML = `<svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="34" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="7"/><circle class="hf-pv-arc" cx="42" cy="42" r="34" fill="none" stroke="${acc}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${c}" style="--arc-from:${c};--arc-to:${off}"/></svg><span>${pct}%</span>`;
+      const col = mk('div', 'hf-pv-ring-meta');
+      col.append(makeKicker(kicker), mk('div', 'hf-pv-title', heroStr), mk('div', 'hf-pv-sub', subtext));
+      row.append(ring, col);
+      card.appendChild(row);
+
+    } else if (fxId === 'hf-roi-multiplier') {
+      card.appendChild(makeKicker(kicker));
+      const mult = hasNum ? (Math.round(targetNum) + 'x') : (heroStr.length <= 10 ? heroStr.toUpperCase() : '10x');
+      const boxes = mk('div', 'hf-pv-mult');
+      boxes.innerHTML = `<div class="hf-pv-m1"><span>BASE</span><div>1x</div></div><div class="hf-pv-marr">→</div><div class="hf-pv-m2"><span>ESCALA</span><div>${mult.replace(/</g, '&lt;')}</div></div>`;
+      card.append(boxes, mk('div', 'hf-pv-sub', rawTxt));
+
+    } else if (fxId === 'hf-versus-split') {
+      const grid = mk('div', 'hf-pv-vs');
+      const p1 = mk('div', 'hf-pv-vs-left');
+      p1.append(makeKicker('COMUM', '#FB7185'), mk('div', 'hf-pv-vs-txt', compLeft));
+      const p2 = mk('div', 'hf-pv-vs-right');
+      p2.append(makeKicker('DIFERENCIAL', acc), mk('div', 'hf-pv-vs-hero', compRight));
+      grid.append(p1, p2);
+      card.appendChild(grid);
+
+    } else if (fxId === 'hf-myth-truth') {
+      const mBox = mk('div', 'hf-pv-myth');
+      const mLine = mk('div', 'hf-pv-myth-txt', compLeft);
+      mLine.appendChild(mk('span', 'hf-pv-myth-slash'));
+      mBox.append(makeKicker('ERRADO', '#EF4444'), mLine);
+      const tBox = mk('div', 'hf-pv-truth');
+      tBox.append(makeKicker('NA PRÁTICA', acc), mk('div', 'hf-pv-title', compRight));
+      card.append(mBox, tBox);
+
+    } else if (fxId === 'hf-timeline-steps') {
+      card.appendChild(makeKicker(kicker));
+      const steps = Array.isArray(cfg.step_items) && cfg.step_items.length
+        ? cfg.step_items.slice(0, 3)
+        : (toks.length >= 4 ? [toks.slice(0, Math.ceil(toks.length / 2)).join(' '), toks.slice(Math.ceil(toks.length / 2)).join(' ')] : [rawTxt]);
+      const tlBox = mk('div', 'hf-pv-tl');
+      steps.forEach((s, si) => {
+        const r = mk('div', 'hf-pv-tl-row' + (si === steps.length - 1 ? ' is-last' : ''));
+        r.append(mk('span', 'hf-pv-tl-dot', '0' + (si + 1)), mk('span', 'hf-pv-tl-lbl', s));
+        tlBox.appendChild(r);
+      });
+      card.appendChild(tlBox);
+
     } else if (fxId === 'hf-checklist-steps') {
-      const toks = rawTxt.split(/\s+/).filter(Boolean);
+      card.appendChild(makeKicker(kicker));
       const mid = Math.max(1, Math.ceil(toks.length / 2));
       const parts = toks.length > 2 ? [toks.slice(0, mid).join(' '), toks.slice(mid).join(' ')] : [rawTxt];
-      parts.forEach((p) => {
-        const r = document.createElement('div');
-        r.className = 'hf-pv-check';
-        const ck = document.createElement('b');
-        ck.textContent = '✓';
-        const sp = document.createElement('span');
-        sp.textContent = p;
-        r.append(ck, sp);
+      parts.forEach((p, pi) => {
+        const r = mk('div', 'hf-pv-check');
+        r.style.animationDelay = (pi * 90) + 'ms';
+        r.append(mk('span', 'hf-pv-chk-ic', '✓'), mk('span', 'hf-pv-chk-tx', p));
         card.appendChild(r);
       });
+
+    } else if (fxId === 'hf-search-spotlight') {
+      card.appendChild(makeKicker(kicker));
+      const sb = mk('div', 'hf-pv-search');
+      sb.append(mk('span', 'hf-pv-s-ic', '⌕'), mk('span', 'hf-pv-s-tx', rawTxt), mk('span', 'hf-pv-caret', '|'));
+      const chip = mk('div', 'hf-pv-s-res');
+      chip.append(mk('span', '', heroStr.toUpperCase()), mk('span', '', '↗'));
+      card.append(sb, chip);
+
+    } else if (fxId === 'hf-chat-notification') {
+      const hdr = mk('div', 'hf-pv-chat-hd');
+      hdr.append(mk('span', 'hf-pv-chat-av', '💬'), mk('span', 'hf-pv-chat-who', kicker), mk('span', 'hf-pv-chat-now', 'agora'));
+      const bub = mk('div', 'hf-pv-chat-bub', rawTxt);
+      card.append(hdr, bub);
+
+    } else if (fxId === 'hf-kinetic-shutters') {
+      if (befStr) card.appendChild(mk('div', 'hf-pv-sh-top', befStr.toUpperCase()));
+      card.appendChild(mk('div', 'hf-pv-sh-pill', heroStr.toUpperCase()));
+      if (aftStr) card.appendChild(mk('div', 'hf-pv-sh-bot', aftStr));
+
+    } else if (fxId === 'hf-quote-editorial') {
+      card.append(mk('div', 'hf-pv-qmark', '“'), mk('div', 'hf-pv-qrule'), mk('div', 'hf-pv-qtext', rawTxt));
+
+    } else if (fxId === 'hf-editorial-highlight') {
+      card.append(makeKicker(kicker, '#B45309'), mk('div', 'hf-pv-paper-txt', rawTxt));
+
+    } else if (fxId === 'hf-alert-pulse') {
+      const hd = mk('div', 'hf-pv-alert-hd');
+      hd.append(mk('span', 'hf-pv-alert-ic', '⚠'), makeKicker(kicker, '#EF4444'));
+      card.append(hd, mk('div', 'hf-pv-title', rawTxt));
+
+    } else if (fxId === 'hf-focus-frame') {
+      ['tl', 'tr', 'bl', 'br'].forEach((c) => card.appendChild(mk('span', 'hf-pv-corner is-' + c)));
+      card.append(makeKicker(kicker), mk('div', 'hf-pv-title', heroStr.toUpperCase()), mk('div', 'hf-pv-sub', subtext));
+
     } else {
-      const ttl = document.createElement('div');
-      ttl.className = 'hf-pv-title' + (fxId === 'hf-editorial-highlight' ? ' is-hl-mark' : '');
-      ttl.textContent = rawTxt;
-      card.appendChild(ttl);
+      // hf-launchpad-cta
+      card.append(mk('div', 'hf-pv-sub', befStr || kicker));
+      const ctaWrap = mk('div', 'hf-pv-cta-wrap');
+      ctaWrap.append(mk('span', 'hf-pv-cta-btn', heroStr.toUpperCase()), mk('span', 'hf-pv-cta-cur', '↖'));
+      card.appendChild(ctaWrap);
     }
+
     rootEl.appendChild(card);
     card.animate([
-      { opacity: 0, transform: 'translateY(10px) scale(0.92)' },
-      { opacity: 1, transform: 'none' },
-    ], { duration: 280, fill: 'both', easing: 'cubic-bezier(.22,1,.36,1)' });
+      { opacity: 0, transform: 'translateY(12px) scale(0.92)', filter: 'blur(4px)' },
+      { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+    ], { duration: 320, fill: 'both', easing: 'cubic-bezier(.16,1,.3,1)' });
   }
 
   global.EuEditoPreview = {
