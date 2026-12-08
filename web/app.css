@@ -346,7 +346,7 @@ body {
   word-spacing: var(--cap-ws, normal);
 }
 .live-overlay .row-wrap {
-  display: flex; align-items: baseline; justify-content: center; gap: max(1px, calc(5px + var(--cap-ws-gap, 0px)));
+  display: flex; align-items: baseline; justify-content: center; gap: max(1px, calc(3.2px + var(--cap-ws-gap, 0px)));
   white-space: nowrap; flex-wrap: nowrap;
 }
 .live-overlay.align-left { left: 10%; transform: translate(0, -50%) scale(calc(var(--cap-scale, 1) * var(--cap-fit, 1))); align-items: flex-start; text-align: left; }
@@ -361,14 +361,14 @@ body {
   color: var(--accent, #ffffff); line-height: var(--cap-lh, 0.96); white-space: nowrap;
   text-shadow: 0 0 10px rgba(255,255,255,0.28), 0 2px 9px rgba(0,0,0,0.68), 0 1px 3px rgba(0,0,0,0.50);
 }
-.live-overlay [data-widx] { transition: opacity 0.18s cubic-bezier(0.22,1,0.36,1), transform 0.28s cubic-bezier(0.22,1.28,0.36,1); will-change: opacity, transform; }
-.live-overlay.anim-bounce [data-widx], .live-overlay.is-backdrop-fx [data-widx] { transition: opacity 0.16s cubic-bezier(0.22,1,0.36,1), transform 0.34s cubic-bezier(0.18,1.38,0.32,1); will-change: opacity, transform; }
-.live-overlay [data-widx].is-word-pending { opacity: 0 !important; transform: translateY(5px) scale(0.84); }
-.live-overlay.anim-bounce [data-widx].is-word-pending, .live-overlay.is-backdrop-fx [data-widx].is-word-pending { opacity: 0 !important; transform: translateY(7px) scale(0.68); }
-.live-overlay [data-widx].is-word-shown { opacity: 1; transform: none; }
+.live-overlay [data-widx] { transition: opacity 0.28s cubic-bezier(0.16,1,0.3,1), transform 0.34s cubic-bezier(0.16,1,0.3,1), filter 0.28s ease-out; will-change: opacity, transform; }
+.live-overlay.anim-bounce [data-widx], .live-overlay.is-backdrop-fx [data-widx] { transition: opacity 0.24s cubic-bezier(0.16,1,0.3,1), transform 0.36s cubic-bezier(0.22,1.18,0.36,1); will-change: opacity, transform; }
+.live-overlay [data-widx].is-word-pending { opacity: 0 !important; transform: translateY(5px) scale(0.93); filter: blur(1.2px); }
+.live-overlay.anim-bounce [data-widx].is-word-pending, .live-overlay.is-backdrop-fx [data-widx].is-word-pending { opacity: 0 !important; transform: translateY(6px) scale(0.89); }
+.live-overlay [data-widx].is-word-shown { opacity: 1; transform: none; filter: none; }
 .live-overlay .row-wrap.is-mixed-row strong { font-size: 15px !important; }
-.live-overlay.is-one-line { flex-direction: row !important; flex-wrap: nowrap !important; justify-content: center; align-items: baseline; gap: max(1px, calc(5px + var(--cap-ws-gap, 0px))); max-width: none !important; width: max-content !important; }
-.live-overlay.is-two-line .row-wrap, .live-overlay .row-wrap { display: flex; align-items: baseline; justify-content: center; gap: max(1px, calc(5px + var(--cap-ws-gap, 0px))); white-space: nowrap; }
+.live-overlay.is-one-line { flex-direction: row !important; flex-wrap: nowrap !important; justify-content: center; align-items: baseline; gap: max(1px, calc(3.2px + var(--cap-ws-gap, 0px))); max-width: none !important; width: max-content !important; }
+.live-overlay.is-two-line .row-wrap, .live-overlay .row-wrap { display: flex; align-items: baseline; justify-content: center; gap: max(1px, calc(3.2px + var(--cap-ws-gap, 0px))); white-space: nowrap; }
 .live-overlay.is-bold small, .live-overlay.is-bold strong { font-weight: 800 !important; }
 
 /* 1. Clássicos & Vidro Fosco (9 Models) */
@@ -704,7 +704,7 @@ body {
   display: flex; align-items: center; justify-content: center; overflow: hidden;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 14px 30px rgba(0, 0, 0, 0.45);
 }
-.fx-mini-overlay { position: static !important; transform: scale(1.22) !important; max-width: 94%; pointer-events: none; }
+.fx-mini-overlay { position: relative !important; max-width: 94%; pointer-events: none; }
 .fx-mini-replay {
   position: absolute; right: 10px; bottom: 10px; font-size: 10.5px;
   background: rgba(20, 20, 24, 0.78) !important; color: #f5f5f7 !important;
@@ -1090,18 +1090,28 @@ body {
 .cap-analysis-tag { font-size: 10px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
 .cap-word-chip.is-fx { box-shadow: 0 0 0 1.5px var(--text); }
 
-/* ---- Desktop 2-Column Apple Studio Workspace ---- */
-.workspace-grid { display: flex; flex-direction: column; gap: 16px; }
-.workspace-left, .workspace-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* ---- Sticky No-Scroll Preview Workspace (Desktop & Mobile) ---- */
+.workspace-grid { display: flex; flex-direction: column; gap: 12px; }
+.workspace-left, .workspace-right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 @media (min-width: 920px) {
   .mobile-shell { max-width: 1160px; }
-  .feed { padding: 20px 24px; }
-  .workspace-grid { display: grid; grid-template-columns: 396px 1fr; align-items: start; gap: 22px; }
-  .workspace-left { position: sticky; top: 76px; }
+  .feed { padding: 16px 24px; }
+  .workspace-grid { display: grid; grid-template-columns: 376px 1fr; align-items: start; gap: 22px; }
+  .workspace-left { position: sticky; top: 64px; max-height: calc(100vh - 76px); overflow-y: auto; }
+  .workspace-left .phone-frame { max-height: calc(100vh - 236px); width: auto; aspect-ratio: 9 / 16; margin: 0 auto; }
   .caption-editor-list { max-height: 620px; }
 }
 @media (max-width: 919px) {
-  .phone-frame { max-height: 300px; }
+  .workspace-left {
+    position: sticky; top: 50px; z-index: 42;
+    background: var(--bg); padding-bottom: 4px; margin-bottom: 2px;
+  }
+  .workspace-left #previewCard { padding: 8px 10px; border-radius: 18px; }
+  .workspace-left .pv-top-bar { margin-bottom: 4px; }
+  .workspace-left .phone-frame { height: min(31vh, 224px); max-height: 224px; width: auto; aspect-ratio: 9 / 16; margin: 0 auto; }
+  .workspace-left .pv-transport { margin-top: 6px; padding: 5px 8px; }
+  .workspace-left #syncTimelineBox { display: none !important; }
+  #fxWordMiniPreview.fx-mini-stage { display: none !important; }
 }
 
 /* ---- AI Director Studio Banner ---- */
@@ -1416,19 +1426,26 @@ body {
 }
 
 #fxWordMiniPreview.fx-mini-stage {
-  min-height: 214px; padding: 20px 16px 46px;
-  position: sticky; top: 60px; z-index: 12;
+  min-height: 200px; padding: 20px 16px 46px;
+  position: relative; top: auto; z-index: 2;
 }
 
-/* ---- Full-Sized Specialist Motion Pro Live Preview (All 16 Scenes) ---- */
+/* ---- Full-Sized Proportional Specialist Motion Pro Live Preview (All 22 Scenes) ---- */
 .live-overlay.is-hf-preview {
   left: 50% !important; right: auto !important; top: 50% !important;
-  transform: translate(-50%, -50%) !important;
-  width: 90% !important; max-width: 340px !important;
+  transform: translate(-50%, -50%) scale(var(--hf-fit, 1)) !important;
+  transform-origin: center center !important;
+  width: 300px !important; max-width: none !important;
   white-space: normal !important; letter-spacing: normal !important; word-spacing: normal !important;
 }
-.fx-mini-stage .live-overlay.is-hf-preview {
-  width: 94% !important; max-width: 400px !important;
+.fx-mini-stage .fx-mini-overlay {
+  position: relative !important; left: auto !important; right: auto !important; top: auto !important;
+  transform: scale(var(--mini-fit, 1)) !important; transform-origin: center center !important;
+  max-width: 94%; pointer-events: none;
+}
+.fx-mini-stage .fx-mini-overlay.is-hf-preview {
+  position: relative !important; left: auto !important; right: auto !important; top: auto !important;
+  transform: none !important; width: min(100%, 312px) !important; max-width: 100% !important;
 }
 .hf-pv-card {
   position: relative; width: 100%; padding: 16px 18px; border-radius: 22px;

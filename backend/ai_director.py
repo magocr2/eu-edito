@@ -49,6 +49,12 @@ VALID_SCENE_FX = {
     "hf-alert-pulse",
     "hf-focus-frame",
     "hf-launchpad-cta",
+    "hf-stat-pills",
+    "hf-browser-card",
+    "hf-social-proof",
+    "hf-breaking-ticker",
+    "hf-price-anchor",
+    "hf-audio-wave",
 }
 
 VALID_WORD_FX = {
@@ -466,10 +472,22 @@ def _match_specialist_scene_for_caption(cap: dict, prev_txt: str, next_txt: str,
         if len(items) < 2 and next_txt:
             items = [raw[:32], next_txt[:32]]
         meta["step_items"] = items[:3]
-        return 5.4, "hf-timeline-steps", meta, f"Linha do tempo das etapas em '{hero_txt}'"
+        fx_st = "hf-stat-pills" if (theme_info["digest"] % 3 == 0) else "hf-timeline-steps"
+        return 5.4, fx_st, meta, f"Etapas/Métricas estruturadas em '{hero_txt}'"
+    if any(k in low for k in ("cliente", "clientes", "avaliacao", "depoimento", "prova", "aprovado", "estrelas", "elogio")):
+        return 5.5, "hf-social-proof", meta, f"Prova social 5★ para '{hero_txt}'"
+    if any(k in low for k in ("preco", "oferta", "desconto", "barato", "caro", "custa", "investimento", "gratuito", "gratis")):
+        return 5.4, "hf-price-anchor", meta, f"Âncora de valor para '{hero_txt}'"
+    if any(k in low for k in ("novidade", "atualizacao", "urgente", "acabou", "lancamento", "mudou", "aviso")):
+        return 5.3, "hf-breaking-ticker", meta, f"Destaque editorial de novidade em '{hero_txt}'"
     if has_tech:
-        fx_t = "hf-search-spotlight" if (theme_info["digest"] % 2 == 0 or "busca" in low or "aplicativo" in low or "app" in low) else "hf-focus-frame"
-        return 5.3, fx_t, meta, f"Cena de produto/foco para '{hero_txt}'"
+        if any(k in low for k in ("site", "pagina", "plataforma", "aplicativo", "app", "navegador", "sistema", "link")):
+            fx_t = "hf-browser-card" if (theme_info["digest"] % 2 == 1) else "hf-search-spotlight"
+        else:
+            fx_t = "hf-focus-frame"
+        return 5.3, fx_t, meta, f"Cena de produto/interface para '{hero_txt}'"
+    if any(k in low for k in ("falar", "dizer", "ouvir", "voz", "podcast", "audio", "escuta", "presta")):
+        return 5.0, "hf-audio-wave", meta, f"Frequência de estúdio para '{hero_txt}'"
     if has_chat:
         return 5.1, "hf-chat-notification", meta, f"Notificação viva destacando '{hero_txt}'"
     if has_check:

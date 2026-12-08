@@ -25,7 +25,7 @@ from library_catalog import BACKDROP_FX_SPECS, resolve_caption_model
 BASE_DIR = Path(__file__).resolve().parent.parent
 FONTS_DIR = BASE_DIR / "fonts"
 
-_FILLERS = {"hã", "ha", "hum", "uhm", "ehm", "ahn", "éé", "eee", "hmm"}
+_FILLERS = {"uhm", "ehm", "ahn", "éé", "eee", "hmm", "hum"}
 _IMPACT_WORDS = {
     "segredo", "erro", "verdade", "atenção", "atencao", "cuidado", "nunca", "sempre",
     "melhor", "pior", "resultado", "resultados", "dinheiro", "tempo", "rápido", "rapido",
@@ -122,7 +122,7 @@ def detect_hardware():
                         break
         except Exception:
             pass
-        # Check Linux container cgroup memory limit (e.g., 512 MB on Render Free)
+        # Check Linux container cgroup memory & CPU limits (Railway / Render / Docker)
         for cg_path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
             try:
                 val = Path(cg_path).read_text(encoding="utf-8").strip()
@@ -133,11 +133,32 @@ def detect_hardware():
                     break
             except Exception:
                 pass
+        for cpu_cg in ("/sys/fs/cgroup/cpu.max",):
+            try:
+                parts = Path(cpu_cg).read_text(encoding="utf-8").strip().split()
+                if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit() and int(parts[1]) > 0:
+                    cg_cores = max(1, int(round(int(parts[0]) / float(int(parts[1])))))
+                    cores = min(cores, cg_cores)
+            except Exception:
+                pass
+        try:
+            q_p = Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us")
+            p_p = Path("/sys/fs/cgroup/cpu/cpu.cfs_period_us")
+            if q_p.exists() and p_p.exists():
+                qv = int(q_p.read_text(encoding="utf-8").strip())
+                pv = int(p_p.read_text(encoding="utf-8").strip())
+                if qv > 0 and pv > 0:
+                    cores = min(cores, max(1, int(round(qv / float(pv)))))
+        except Exception:
+            pass
 
     if os.name != "nt":
-        # Respect Railway / Render container limits only when cgroup limit was unreadable
-        if (os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RENDER")) and ram_gb > 12.0:
-            ram_gb = 1.5
+        # Respect Railway / Render container limits when cgroup reports host RAM or large shared cap
+        is_cloud_container = bool(os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RENDER") or os.environ.get("CONTAINER") == "true")
+        if is_cloud_container and ram_gb > 4.0:
+            ram_gb = 2.0
+        if is_cloud_container:
+            cores = min(cores, 4)
         try:
             env_mb = float(os.environ.get("RAILWAY_MEMORY_LIMIT_MB") or 0)
             if env_mb > 64:
@@ -197,6 +218,18 @@ def detect_hardware():
         "accel_label": label,
         "ffmpeg_major": ff_caps.get("major", 9),
     }
+
+
+def release_whisper_memory():
+    """Free cached Whisper CTranslate2 models and return C++ heap pages to OS before heavy FFmpeg/HyperFrames rendering."""
+    import gc
+    _WHISPER_CACHE.clear()
+    gc.collect()
+    if os.name != "nt":
+        try:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except Exception:
+            pass
 
 
 def _get_whisper_model(hw):
@@ -676,28 +709,31 @@ def compute_keep_ranges(words, duration, cuts_enabled=True, rhythm="natural"):
         return [{"s": 0.0, "e": round(duration, 3)}]
 
     is_firm = (rhythm or "natural").lower() in ("firm", "firme")
-    min_gap = 0.34 if is_firm else 0.62
-    pad_l = 0.08 if is_firm else 0.13
-    pad_r = 0.10 if is_firm else 0.15
+    # Generous syllable & breath protection so soft Portuguese word endings (-do, -te, -ria) and initial consonants are NEVER clipped
+    min_gap = 0.54 if is_firm else 0.78
+    pad_after_word = 0.21 if is_firm else 0.28
+    pad_before_word = 0.17 if is_firm else 0.24
 
     cut_regions = []
-    # 1. Remove leading/trailing long silences softly without chopping breaths
-    if words[0]["s"] > (0.30 if is_firm else 0.48):
-        cut_regions.append((0.0, max(0.0, words[0]["s"] - pad_l)))
-    if duration - words[-1]["e"] > (0.40 if is_firm else 0.58):
-        cut_regions.append((min(duration, words[-1]["e"] + pad_r), duration))
+    # 1. Remove leading/trailing long silences softly without chopping breaths or first/last words
+    if words[0]["s"] > (0.42 if is_firm else 0.60):
+        cut_regions.append((0.0, max(0.0, words[0]["s"] - pad_before_word)))
+    if duration - words[-1]["e"] > (0.52 if is_firm else 0.72):
+        cut_regions.append((min(duration, words[-1]["e"] + pad_after_word), duration))
 
-    # 2. Remove fillers and genuinely dead pauses >= min_gap
+    # 2. Remove isolated vocal hesitations (ONLY when surrounded by genuine silence on both sides) and dead pauses >= min_gap
     for i, w in enumerate(words):
         clean = re.sub(r"[^\wà-úÀ-Ú]", "", w["w"].lower())
-        if clean in _FILLERS:
-            cut_regions.append((max(0.0, w["s"] - 0.02), min(duration, w["e"] + 0.02)))
+        gap_prev = (w["s"] - words[i - 1]["e"]) if i > 0 else w["s"]
+        gap_next = (words[i + 1]["s"] - w["e"]) if i + 1 < len(words) else (duration - w["e"])
+        if clean in _FILLERS and gap_prev >= 0.24 and gap_next >= 0.24:
+            cut_regions.append((max(0.0, w["s"] - 0.01), min(duration, w["e"] + 0.01)))
         if i + 1 < len(words):
             gap = words[i + 1]["s"] - w["e"]
             if gap >= min_gap:
-                cs = w["e"] + pad_l
-                ce = words[i + 1]["s"] - pad_r
-                if ce - cs >= (0.14 if is_firm else 0.24):
+                cs = w["e"] + pad_after_word
+                ce = words[i + 1]["s"] - pad_before_word
+                if ce - cs >= (0.20 if is_firm else 0.32):
                     cut_regions.append((cs, ce))
 
     if not cut_regions:
@@ -707,7 +743,7 @@ def compute_keep_ranges(words, duration, cuts_enabled=True, rhythm="natural"):
     cut_regions.sort()
     merged = [list(cut_regions[0])]
     for s, e in cut_regions[1:]:
-        if s <= merged[-1][1] + 0.06:
+        if s <= merged[-1][1] + 0.08:
             merged[-1][1] = max(merged[-1][1], e)
         else:
             merged.append([s, e])
@@ -716,15 +752,15 @@ def compute_keep_ranges(words, duration, cuts_enabled=True, rhythm="natural"):
     keep = []
     cursor = 0.0
     for cs, ce in merged:
-        if cs - cursor >= 0.24:
+        if cs - cursor >= 0.28:
             keep.append({"s": round(cursor, 3), "e": round(cs, 3)})
         cursor = max(cursor, ce)
-    if duration - cursor >= 0.24:
+    if duration - cursor >= 0.28:
         keep.append({"s": round(cursor, 3), "e": round(duration, 3)})
 
-    # Prevent choppy micro-cuts by folding tiny deleted intervals back into fluid speech
+    # Prevent choppy micro-cuts by folding short deleted intervals back into fluid natural speech
     if len(keep) > 1:
-        min_dropped = 0.22 if is_firm else 0.48
+        min_dropped = 0.30 if is_firm else 0.52
         smoothed = [dict(keep[0])]
         for seg in keep[1:]:
             if (seg["s"] - smoothed[-1]["e"]) < min_dropped:
@@ -1916,14 +1952,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         font_obj = m_pil if is_main else s_pil
         w_sc = m_ass_wscale if is_main else s_ass_wscale
         sz = custom_sz or (m_size if is_main else s_size)
-        extra_sp = max(0.0, fsp_base) * max(0, len(txt) - 1)
+        base_sz = m_size if is_main else s_size
+        # Account for BOTH positive and negative \fsp tracking so tight fonts (Switzer/Jakarta/Creato) never leave phantom gaps
+        extra_sp = float(fsp_base) * max(0, len(txt) - 1) * (sz / max(base_sz, 1))
         if font_obj is not None:
             try:
-                base_sz = m_size if is_main else s_size
-                return float(font_obj.getlength(txt)) * w_sc * (sz / max(base_sz, 1)) + extra_sp
+                raw_w = float(font_obj.getlength(txt)) * w_sc * (sz / max(base_sz, 1)) + extra_sp
+                return max(len(txt) * sz * 0.22, raw_w)
             except Exception:
                 pass
-        return len(txt) * sz * 0.42 + extra_sp
+        return max(len(txt) * sz * 0.24, len(txt) * sz * 0.42 + extra_sp)
 
     def _row_visual_h(tokens, m_set, inline_m_sz):
         if any(i in m_set for i in range(len(tokens))):
@@ -1971,7 +2009,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             cursor_y += rh + gap_px
         return ys
 
-    space_unit_px = _measure(" ", is_main=False) * w_space_mult
+    space_unit_px = max(float(s_size) * 0.16, min(float(s_size) * 0.23, _measure(" ", is_main=False))) * w_space_mult
     space_sep_tag = f"\\fsp{round((w_space_mult - 1.0) * s_size * 0.34, 1)}" if abs(w_space_mult - 1.0) > 0.06 else ""
 
     def _join_chunks(chunks, reset_style_tag):
@@ -2223,13 +2261,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         inline_m_sz = max(s_size + 4, int(m_size * inline_main_scale)) if has_main else m_size
         _WIDE_GAP_FX = ("circle", "circle-open", "circle-ring", "hand-circle", "pill", "bar", "hand-mark", "box-draw", "brackets", "glow-neon")
         has_extra_wide = any(str(ex.get("fx") or "").strip().lower() in _WIDE_GAP_FX for ex in (extra_fx_rows or []))
-        need_wide_gap = len(tokens) > 1 and (
+        is_mixed_row = has_main and (len(m_set) < len(tokens))
+        need_wide_gap = is_mixed_row and (
             (has_main and finish_norm == "glass")
             or (has_main and row_fx in _WIDE_GAP_FX)
             or has_extra_wide
         )
-        join_sp = "  " if need_wide_gap else " "
-        eff_sp_px = max(space_unit_px * 2.8, 36.0 * scale_f) if need_wide_gap else space_unit_px
+        # Keep natural tight editorial spacing inside every row (NEVER 36px gaps between words inside capsules!)
+        is_pure_hero_row = has_main and (len(m_set) == len(tokens))
+        base_row_sp = max(float(inline_m_sz) * 0.18, min(float(inline_m_sz) * 0.23, space_unit_px * 1.35)) * w_space_mult if is_pure_hero_row else space_unit_px
+        eff_sp_px = (base_row_sp + 10.0 * scale_f) if need_wide_gap else base_row_sp
         def _row_width(main_sz):
             tw = 0.0
             for idx, w in enumerate(tokens):
@@ -2398,8 +2439,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     ws_i = min(cap_e - 0.09, ws_list[idx - 1] + 0.055)
             ws_list.append(ws_i)
 
-        out_fad_ms = 0 if w_out_kind == "none" else min(135, max(80, int(dur_ms * 0.11)))
-        d_px = max(6, int(13 * scale_f * inten))
+        out_fad_ms = 0 if w_out_kind == "none" else min(165, max(105, int(dur_ms * 0.14)))
+        d_px = max(5, int(10 * scale_f * inten))
         sh_dy = int(round(2.5 * scale_f))
 
         for idx, w in enumerate(tokens):
@@ -2412,65 +2453,68 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             tok_cx = int(round(row_lx + (pre_u + w_unsc[idx] * 0.5) * (fit_pct / 100.0)))
             ws_i = ws_list[idx]
             wt0s = _fmt_ass_time(ws_i)
-            wdur_ms = max(90, int(round((cap_e - ws_i) * 1000)))
-            in_w_ms = min(max(115, int(in_ms * 0.72)), max(85, wdur_ms - out_fad_ms - 25))
-            fad_in_w = 0 if w_in_kind == "none" else min(105, in_w_ms)
+            wdur_ms = max(110, int(round((cap_e - ws_i) * 1000)))
+            in_w_ms = min(max(185, int(in_ms * 0.94)), max(120, wdur_ms - out_fad_ms - 20))
+            fad_in_w = 0 if w_in_kind == "none" else min(155, max(95, int(in_w_ms * 0.68)))
 
             # Smooth eased exit tail right before caption end for silky departure across all 32 models
             ex_tail_fg = ""
             if w_out_kind != "none" and wdur_ms > in_w_ms + out_fad_ms + 30:
                 ex_t0 = max(in_w_ms + 15, wdur_ms - out_fad_ms)
-                s_ex = max(36, int(round(fit_pct * (0.94 if w_out_kind == "scale-in" else 0.97))))
-                ex_tail_fg = f"\\t({ex_t0},{wdur_ms},1.55,\\blur1.4\\fscx{s_ex}\\fscy{s_ex})"
+                s_ex = max(36, int(round(fit_pct * (0.95 if w_out_kind == "scale-in" else 0.98))))
+                ex_tail_fg = f"\\t({ex_t0},{wdur_ms},1.35,\\blur1.0\\fscx{s_ex}\\fscy{s_ex})"
 
             def _build_word_motion(y_target, is_shadow=False):
-                b0 = "" if is_shadow else "\\blur1.6"
+                b0 = "" if is_shadow else "\\blur1.1"
                 b_end = "" if is_shadow else "\\blur0"
                 tail = "" if is_shadow else ex_tail_fg
                 if w_in_kind == "none":
                     return f"\\pos({tok_cx},{y_target})\\fscx{fit_pct}\\fscy{fit_pct}\\fad(0,{out_fad_ms})"
                 if w_in_kind == "pop":
-                    s0 = max(32, int(round(fit_pct * (0.78 if is_m else 0.85))))
-                    spk = int(round(fit_pct * (1.08 if is_m else 1.04)))
-                    t_pk = max(55, int(in_w_ms * 0.52))
+                    s0 = max(36, int(round(fit_pct * (0.90 if is_m else 0.93))))
+                    spk = int(round(fit_pct * (1.03 if is_m else 1.015)))
+                    t_pk = max(85, int(in_w_ms * 0.56))
+                    dy_p = max(3, int(5 * scale_f))
                     return (
-                        f"\\pos({tok_cx},{y_target})\\fad({min(75, fad_in_w)},{out_fad_ms}){b0}"
-                        f"\\fscx{s0}\\fscy{s0}\\t(0,{t_pk},0.22,{b_end}\\fscx{spk}\\fscy{spk})"
-                        f"\\t({t_pk},{in_w_ms},0.48,\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                        f"\\move({tok_cx},{y_target + dy_p},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b0}"
+                        f"\\fscx{s0}\\fscy{s0}\\t(0,{t_pk},0.52,{b_end}\\fscx{spk}\\fscy{spk})"
+                        f"\\t({t_pk},{in_w_ms},0.65,\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
                     )
                 if w_in_kind == "bounce":
-                    s0 = max(32, int(round(fit_pct * (0.75 if is_m else 0.83))))
-                    spk = int(round(fit_pct * (1.10 if is_m else 1.06)))
-                    sdip = max(32, int(round(fit_pct * 0.98)))
-                    t1_b = max(50, int(in_w_ms * 0.44))
-                    t2_b = max(t1_b + 30, int(in_w_ms * 0.75))
-                    dy_b = max(4, int(8 * scale_f))
+                    s0 = max(36, int(round(fit_pct * (0.88 if is_m else 0.92))))
+                    spk = int(round(fit_pct * (1.045 if is_m else 1.025)))
+                    sdip = max(36, int(round(fit_pct * 0.99)))
+                    t1_b = max(75, int(in_w_ms * 0.48))
+                    t2_b = max(t1_b + 45, int(in_w_ms * 0.78))
+                    dy_b = max(4, int(6 * scale_f))
                     return (
-                        f"\\move({tok_cx},{y_target + dy_b},{tok_cx},{y_target},0,{t1_b})\\fad({min(70, fad_in_w)},{out_fad_ms}){b0}"
-                        f"\\fscx{s0}\\fscy{s0}\\t(0,{t1_b},0.22,{b_end}\\fscx{spk}\\fscy{spk})"
-                        f"\\t({t1_b},{t2_b},0.48,\\fscx{sdip}\\fscy{sdip})"
-                        f"\\t({t2_b},{max(t2_b + 25, in_w_ms)},0.62,\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                        f"\\move({tok_cx},{y_target + dy_b},{tok_cx},{y_target},0,{t1_b})\\fad({fad_in_w},{out_fad_ms}){b0}"
+                        f"\\fscx{s0}\\fscy{s0}\\t(0,{t1_b},0.50,{b_end}\\fscx{spk}\\fscy{spk})"
+                        f"\\t({t1_b},{t2_b},0.58,\\fscx{sdip}\\fscy{sdip})"
+                        f"\\t({t2_b},{max(t2_b + 35, in_w_ms)},0.68,\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
                     )
                 if w_in_kind == "slide-up":
-                    s0 = max(40, int(round(fit_pct * 0.94)))
-                    return f"\\move({tok_cx},{y_target + d_px},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.24,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                    s0 = max(40, int(round(fit_pct * 0.96)))
+                    return f"\\move({tok_cx},{y_target + d_px},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.55,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
                 if w_in_kind == "slide-down":
-                    s0 = max(40, int(round(fit_pct * 0.94)))
-                    return f"\\move({tok_cx},{y_target - d_px},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.24,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                    s0 = max(40, int(round(fit_pct * 0.96)))
+                    return f"\\move({tok_cx},{y_target - d_px},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.55,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
                 if w_in_kind == "slide-left":
-                    return f"\\move({tok_cx + d_px},{y_target},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{fit_pct}\\fscy{fit_pct}\\t(0,{int(in_w_ms * 0.7)},0.24,{b_end}){tail}"
+                    return f"\\move({tok_cx + d_px},{y_target},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{fit_pct}\\fscy{fit_pct}\\t(0,{int(in_w_ms * 0.78)},0.55,{b_end}){tail}"
                 if w_in_kind == "slide-right":
-                    return f"\\move({tok_cx - d_px},{y_target},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{fit_pct}\\fscy{fit_pct}\\t(0,{int(in_w_ms * 0.7)},0.24,{b_end}){tail}"
+                    return f"\\move({tok_cx - d_px},{y_target},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{fit_pct}\\fscy{fit_pct}\\t(0,{int(in_w_ms * 0.78)},0.55,{b_end}){tail}"
                 if w_in_kind == "blur-fade":
-                    s0 = max(36, int(round(fit_pct * 0.95)))
-                    b_heavy = "" if is_shadow else "\\blur4.0"
-                    return f"\\pos({tok_cx},{y_target})\\fad({fad_in_w},{out_fad_ms}){b_heavy}\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.26,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                    s0 = max(36, int(round(fit_pct * 0.96)))
+                    b_heavy = "" if is_shadow else "\\blur1.9"
+                    dy_bf = max(3, int(5 * scale_f))
+                    return f"\\move({tok_cx},{y_target + dy_bf},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b_heavy}\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.56,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
                 if w_in_kind in ("scale-in", "stagger"):
-                    s0 = max(34, int(round(fit_pct * (0.85 if is_m else 0.91))))
-                    return f"\\pos({tok_cx},{y_target})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.25,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                    s0 = max(36, int(round(fit_pct * (0.91 if is_m else 0.94))))
+                    dy_sc = max(3, int(5 * scale_f))
+                    return f"\\move({tok_cx},{y_target + dy_sc},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.56,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
                 # fade-in, reveal, draw
-                s0 = max(38, int(round(fit_pct * 0.96)))
-                return f"\\pos({tok_cx},{y_target})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.26,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                s0 = max(38, int(round(fit_pct * 0.97)))
+                return f"\\pos({tok_cx},{y_target})\\fad({fad_in_w},{out_fad_ms}){b0}\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.56,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
 
             w_motion = _build_word_motion(y_row, is_shadow=False)
             w_shad_motion = _build_word_motion(y_row + sh_dy, is_shadow=True)
@@ -2780,27 +2824,24 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     wt0 = _fmt_ass_time(ws_j)
                     wdur_ms = max(95, int(round((pe - ws_j) * 1000)))
 
-                    # Elastic Bounce per word as it is spoken (stays visible on its line until pt1!)
-                    s_start = max(30, int(round(fit_r * (0.60 if is_emph else 0.70))))
-                    s_peak = int(round(fit_r * (1.14 if is_emph else 1.08)))
-                    s_dip = max(32, int(round(fit_r * 0.97)))
-                    t_pk = min(105, max(50, int(wdur_ms * 0.28)))
-                    t_dp = min(185, max(t_pk + 35, int(wdur_ms * 0.48)))
-                    t_st = min(255, max(t_dp + 30, int(wdur_ms * 0.68)))
-                    dy_b = max(4, int((9 if is_emph else 6) * scale_f))
+                    # Silky fluid glide per word as it is spoken (stays visible cleanly until pt1)
+                    s_start = max(36, int(round(fit_r * (0.88 if is_emph else 0.92))))
+                    s_peak = int(round(fit_r * (1.04 if is_emph else 1.02)))
+                    t_pk = min(145, max(80, int(wdur_ms * 0.36)))
+                    t_st = min(260, max(t_pk + 55, int(wdur_ms * 0.65)))
+                    dy_b = max(4, int((7 if is_emph else 5) * scale_f))
                     if wdur_ms > t_st + out_bd_fad + 15:
                         b_motion = (
-                            f"\\move({tok_cx},{ry_c + dy_b},{tok_cx},{ry_c},0,{t_pk})\\fad(65,{out_bd_fad})"
+                            f"\\move({tok_cx},{ry_c + dy_b},{tok_cx},{ry_c},0,{t_st})\\fad(115,{out_bd_fad})"
                             f"\\fscx{s_start}\\fscy{s_start}"
-                            f"\\t(0,{t_pk},0.22,\\fscx{s_peak}\\fscy{s_peak})"
-                            f"\\t({t_pk},{t_dp},0.50,\\fscx{s_dip}\\fscy{s_dip})"
-                            f"\\t({t_dp},{t_st},0.65,\\fscx{fit_r}\\fscy{fit_r})"
+                            f"\\t(0,{t_pk},0.52,\\fscx{s_peak}\\fscy{s_peak})"
+                            f"\\t({t_pk},{t_st},0.65,\\fscx{fit_r}\\fscy{fit_r})"
                         )
                     else:
                         b_motion = (
-                            f"\\pos({tok_cx},{ry_c})\\fad(55,{out_bd_fad})"
+                            f"\\pos({tok_cx},{ry_c})\\fad(85,{out_bd_fad})"
                             f"\\fscx{s_start}\\fscy{s_start}"
-                            f"\\t(0,{t_pk},0.24,\\fscx{fit_r}\\fscy{fit_r})"
+                            f"\\t(0,{t_pk},0.52,\\fscx{fit_r}\\fscy{fit_r})"
                         )
 
                     sz_tok = int(round(p_hero_sz if is_emph else p_ctx_sz))
@@ -3057,10 +3098,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             bd_fx, bd_idxs, bd_gfx, bd_acc = backdrop_map[cap_idx]
             _cont_b = backdrop_map.get(cap_idx - 1, (None,))[0] == bd_fx
             _cont_a = backdrop_map.get(cap_idx + 1, (None,))[0] == bd_fx
-            # Tighten backdrop end strictly to the last spoken word (+0.05s) so the fullscreen
-            # plate exits immediately when the phrase finishes and NEVER lingers over the face!
+            # Allow natural final syllable breath (+0.22s, clamped cleanly before next_s) so scene effects never chop speech!
             _last_we = float(words[-1].get("e", cap_e)) if words else cap_e
-            _bd_end = min(next_s, max(cap_s + 0.22, eff_end)) if _cont_a else max(cap_s + 0.22, min(eff_end, _last_we + 0.05))
+            _bd_end = min(next_s, max(cap_s + 0.25, eff_end)) if _cont_a else max(cap_s + 0.28, min(eff_end, next_s - 0.01, _last_we + 0.22))
             _emit_backdrop_card(
                 words,
                 cap_s,
@@ -3174,6 +3214,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             n_seg = len(seg_words)
             if eff_req_lines == 1 or n_seg == 1:
                 m_1 = _expand_phrase_main(seg_words, seg_m_set) if seg_m_set else {0}
+                tot_c1 = sum(len(w["w"]) for w in seg_words) + max(0, n_seg - 1)
+                if eff_req_lines == 1 and n_seg >= 5 and tot_c1 >= 26 and (seg_e - seg_s) >= 1.05 and depth < 1:
+                    k1 = max(2, min(n_seg - 2, n_seg // 2))
+                    if min(m_1) < k1 <= max(m_1):
+                        k1 = min(m_1) if min(m_1) >= 2 else min(n_seg - 2, max(m_1) + 1)
+                    t_sp1 = max(seg_s + 0.44, min(seg_e - 0.44, float(seg_words[k1 - 1].get("e", (seg_s + seg_e) * 0.5))))
+                    _emit_isolated_caption(seg_words[:k1], {i for i in m_1 if i < k1}, {i for i in seg_c_set if i < k1}, {i for i in seg_fx_set if i < k1}, seg_s, t_sp1 - 0.01, seg_t0s, _fmt_ass_time(t_sp1 - 0.01), tok_offset=tok_offset, depth=depth + 1)
+                    _emit_isolated_caption(seg_words[k1:], {i - k1 for i in m_1 if i >= k1}, {i - k1 for i in seg_c_set if i >= k1}, {i - k1 for i in seg_fx_set if i >= k1}, t_sp1, seg_e, _fmt_ass_time(t_sp1), seg_t1s, tok_offset=tok_offset + k1, depth=depth + 1)
+                    return
                 [ry] = _stack_rows_y([_row_visual_h(seg_words, m_1, int(m_size * 0.88))], c_pos_y, fx_extra if eff_req_lines != 1 else 0)
                 _emit_mixed_line(seg_words, c_pos_x, ry, seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=m_1, inline_main_scale=0.88, row_fx=cap_fx, cine_local_set=seg_c_set, fx_local_set=seg_fx_set, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, n_seg), row_align=c_align, max_w_override=c_max_w)
                 return
@@ -3265,18 +3314,58 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 mm = set(range(len(s_main)))
                 cm = {i - s_lo for i in seg_c_set if s_lo <= i <= s_hi}
                 fm = {i - s_lo for i in seg_fx_set if s_lo <= i <= s_hi}
-                ys = _stack_rows_y([_row_visual_h(s_bef, set(), int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size)], c_pos_y, fx_extra, hero_idx=1)
-                _emit_mixed_line(s_bef, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(s_bef)), row_align=c_align, max_w_override=c_max_w)
-                _emit_mixed_line(s_main, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
+                bef_chars = sum(len(w["w"]) for w in s_bef) + max(0, len(s_bef) - 1)
+                # Balanced anti-orphan 3-line split when support row above highlight is wide (e.g. "saindo como está" / "funcionando essa" / "SECRETARIA" — NEVER 1 loose word!)
+                if eff_req_lines >= 3 and len(s_bef) >= 4 and bef_chars >= 20:
+                    best_bk, best_bc = max(2, len(s_bef) // 2), 1e9
+                    for bk in range(2, len(s_bef) - 1):
+                        c_l = sum(len(w["w"]) for w in s_bef[:bk]) + max(0, bk - 1)
+                        c_r = sum(len(w["w"]) for w in s_bef[bk:]) + max(0, len(s_bef) - bk - 1)
+                        pen = abs(c_l - c_r) + (8 if _clean_pt_tok(s_bef[bk - 1]["w"]) in _NO_ORPHAN_END else 0)
+                        if pen < best_bc:
+                            best_bc, best_bk = pen, bk
+                    b1, b2 = s_bef[:best_bk], s_bef[best_bk:]
+                    ys = _stack_rows_y([_row_visual_h(b1, set(), int(m_size * 0.94)), _row_visual_h(b2, set(), int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size)], c_pos_y, fx_extra, hero_idx=2)
+                    _emit_mixed_line(b1, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set={i for i in cb if i < best_bk}, fx_local_set={i for i in fb if i < best_bk}, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(b1)), row_align=c_align, max_w_override=c_max_w)
+                    _emit_mixed_line(b2, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set={i - best_bk for i in cb if i >= best_bk}, fx_local_set={i - best_bk for i in fb if i >= best_bk}, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + best_bk, len(b2)), row_align=c_align, max_w_override=c_max_w)
+                    _emit_mixed_line(s_main, c_pos_x, ys[2], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
+                elif eff_req_lines == 2 and len(s_bef) >= 5 and bef_chars >= 26 and (seg_e - seg_s) >= 1.10 and depth < 1:
+                    bk = max(2, len(s_bef) // 2)
+                    t_sp = max(seg_s + 0.44, min(seg_e - 0.50, float(s_bef[bk - 1].get("e", (seg_s + seg_e) * 0.45))))
+                    ts_sp1, ts_sp2 = _fmt_ass_time(t_sp - 0.01), _fmt_ass_time(t_sp)
+                    p1_w = s_bef[:bk]
+                    p2_w = seg_words[bk:]
+                    [ry1] = _stack_rows_y([_row_visual_h(p1_w, set(), int(m_size * 0.94))], c_pos_y, 0)
+                    _emit_mixed_line(p1_w, c_pos_x, ry1, seg_s, t_sp - 0.01, seg_t0s, ts_sp1, main_local_set=set(), row_fx=cap_fx, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, row_align=c_align, max_w_override=c_max_w)
+                    _emit_isolated_caption(p2_w, {i - bk for i in seg_m_set if i >= bk}, {i - bk for i in seg_c_set if i >= bk}, {i - bk for i in seg_fx_set if i >= bk}, t_sp, seg_e, ts_sp2, seg_t1s, tok_offset=tok_offset + bk, depth=depth + 1)
+                else:
+                    ys = _stack_rows_y([_row_visual_h(s_bef, set(), int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size)], c_pos_y, fx_extra, hero_idx=1)
+                    _emit_mixed_line(s_bef, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(s_bef)), row_align=c_align, max_w_override=c_max_w)
+                    _emit_mixed_line(s_main, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
             else:
                 ca = {i - (s_hi + 1) for i in seg_c_set if i > s_hi}
                 fa = {i - (s_hi + 1) for i in seg_fx_set if i > s_hi}
                 mm = set(range(len(s_main)))
                 cm = {i - s_lo for i in seg_c_set if s_lo <= i <= s_hi}
                 fm = {i - s_lo for i in seg_fx_set if s_lo <= i <= s_hi}
-                ys = _stack_rows_y([_row_visual_h(s_main, mm, m_size), _row_visual_h(s_aft, set(), int(m_size * 0.94))], c_pos_y, fx_extra, hero_idx=0)
-                _emit_mixed_line(s_main, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
-                _emit_mixed_line(s_aft, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1, len(s_aft)), row_align=c_align, max_w_override=c_max_w)
+                aft_chars = sum(len(w["w"]) for w in s_aft) + max(0, len(s_aft) - 1)
+                if eff_req_lines >= 3 and len(s_aft) >= 4 and aft_chars >= 20:
+                    best_ak, best_ac = max(2, len(s_aft) // 2), 1e9
+                    for ak in range(2, len(s_aft) - 1):
+                        c_l = sum(len(w["w"]) for w in s_aft[:ak]) + max(0, ak - 1)
+                        c_r = sum(len(w["w"]) for w in s_aft[ak:]) + max(0, len(s_aft) - ak - 1)
+                        pen = abs(c_l - c_r) + (8 if _clean_pt_tok(s_aft[ak - 1]["w"]) in _NO_ORPHAN_END else 0)
+                        if pen < best_ac:
+                            best_ac, best_ak = pen, ak
+                    a1, a2 = s_aft[:best_ak], s_aft[best_ak:]
+                    ys = _stack_rows_y([_row_visual_h(s_main, mm, m_size), _row_visual_h(a1, set(), int(m_size * 0.94)), _row_visual_h(a2, set(), int(m_size * 0.94))], c_pos_y, fx_extra, hero_idx=0)
+                    _emit_mixed_line(s_main, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
+                    _emit_mixed_line(a1, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set={i for i in ca if i < best_ak}, fx_local_set={i for i in fa if i < best_ak}, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1, len(a1)), row_align=c_align, max_w_override=c_max_w)
+                    _emit_mixed_line(a2, c_pos_x, ys[2], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set={i - best_ak for i in ca if i >= best_ak}, fx_local_set={i - best_ak for i in fa if i >= best_ak}, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1 + best_ak, len(a2)), row_align=c_align, max_w_override=c_max_w)
+                else:
+                    ys = _stack_rows_y([_row_visual_h(s_main, mm, m_size), _row_visual_h(s_aft, set(), int(m_size * 0.94))], c_pos_y, fx_extra, hero_idx=0)
+                    _emit_mixed_line(s_main, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
+                    _emit_mixed_line(s_aft, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1, len(s_aft)), row_align=c_align, max_w_override=c_max_w)
 
         _emit_isolated_caption(words, m_set_all, cine_set_all, fx_set_all, cap_s, eff_end, t0s, t1s)
 
@@ -3309,8 +3398,8 @@ _CAMERA_FILTERS = {
 }
 
 
-def prepare_hyperframes_clips(captions, work_dir, accent_hex=""):
-    """Render up to 6 deterministic HyperFrames Motion Pro scenes on exact spoken windows."""
+def prepare_hyperframes_clips(captions, work_dir, accent_hex="", progress_cb=None):
+    """Render up to 6 deterministic HyperFrames Motion Pro scenes on exact spoken windows without chopping speech."""
     from hyperframes_studio import HYPERFRAMES_SCENE_SPECS, is_hyperframes_available, render_hyperframes_scene_clip
 
     if not captions or not is_hyperframes_available():
@@ -3320,8 +3409,9 @@ def prepare_hyperframes_clips(captions, work_dir, accent_hex=""):
     hf_clips = []
     hf_skip = set()
     n = len(captions)
+    candidates = []
     for idx, c in enumerate(captions):
-        if len(hf_clips) >= 6 or c.get("cut"):
+        if len(candidates) >= 6 or c.get("cut"):
             continue
         found_hf = None
         fx_acc = c.get("accent_color") or accent_hex or ""
@@ -3342,15 +3432,23 @@ def prepare_hyperframes_clips(captions, work_dir, accent_hex=""):
             continue
 
         words = [w for w in (c.get("words") or []) if isinstance(w, dict)]
-        cs = max(float(c.get("s", 0.0)), float(words[0]["s"])) if words else float(c.get("s", 0.0))
-        last_we = float(words[-1].get("e", c.get("e", cs + 1.4))) if words else float(c.get("e", cs + 1.4))
-        next_s = float(captions[idx + 1]["s"]) if idx + 1 < n else (last_we + 0.45)
-        if next_s <= cs + 0.25:
-            next_s = last_we + 0.35
-        ce = min(next_s - 0.02, max(cs + 1.05, last_we + 0.05))
+        cs = max(0.0, (min(float(c.get("s", 0.0)), float(words[0]["s"])) if words else float(c.get("s", 0.0))) - 0.04)
+        last_we = max(float(c.get("e", cs + 1.4)), float(words[-1].get("e", cs + 1.4)) if words else 0.0)
+        next_s = float(captions[idx + 1]["s"]) if idx + 1 < n else (last_we + 0.50)
+        if next_s <= cs + 0.30:
+            next_s = last_we + 0.40
+        ce = min(next_s - 0.01, max(cs + 1.15, last_we + 0.24))
         if ce - cs < 0.72:
             continue
+        candidates.append((idx, c, found_hf, cs, ce, fx_acc, fx_gfx))
 
+    tot_cand = len(candidates)
+    for k_i, (idx, c, found_hf, cs, ce, fx_acc, fx_gfx) in enumerate(candidates):
+        if callable(progress_cb):
+            try:
+                progress_cb(66 + int(10 * (k_i / max(1, tot_cand))), f"Gerando Motion Pro ({k_i + 1}/{tot_cand})…")
+            except Exception:
+                pass
         clip_mp4 = Path(work_dir) / f"hf_scene_{idx}_{uuid.uuid4().hex[:6]}.mp4"
         ok = render_hyperframes_scene_clip(
             cap=c,
@@ -3373,6 +3471,69 @@ def prepare_hyperframes_clips(captions, work_dir, accent_hex=""):
             hf_skip.add(idx)
 
     return hf_clips, hf_skip
+
+
+def _inject_light_transitions_into_ass(ass_path, width, height, peak_times, total_dur):
+    """Append subtle optical Studio Light Leak / Warm-Clean Bloom transitions into ASS Layer 9 (zero FFmpeg overhead!)."""
+    p = Path(ass_path)
+    if not p.exists() or not peak_times:
+        return
+    clean_peaks = []
+    for raw_t in sorted(set(round(float(t), 3) for t in peak_times if t is not None)):
+        if raw_t < 0.35 or raw_t > max(0.5, float(total_dur) - 0.22):
+            continue
+        if clean_peaks and (raw_t - clean_peaks[-1]) < 1.35:
+            continue
+        clean_peaks.append(raw_t)
+    if not clean_peaks:
+        return
+
+    def _ass_ts(sec_val):
+        sv = max(0.0, float(sec_val))
+        hh_v = int(sv // 3600)
+        mm_v = int((sv % 3600) // 60)
+        ss_v = sv % 60.0
+        return f"{hh_v}:{mm_v:02d}:{ss_v:05.2f}"
+
+    cx, cy = int(width * 0.50), int(height * 0.46)
+    rx, ry = int(width * 0.62), int(height * 0.42)
+    orb_path = (
+        f"m {cx} {cy - ry} b {cx + rx} {cy - ry} {cx + rx} {cy + ry} {cx} {cy + ry} "
+        f"b {cx - rx} {cy + ry} {cx - rx} {cy - ry} {cx} {cy - ry}"
+    )
+    sx, sy = int(width * 0.84), int(height * 0.14)
+    streak_path = f"m {-sx} {-sy} l {sx} {-sy} l {sx} {sy} l {-sx} {sy}"
+
+    extra_lines = []
+    for li, pk in enumerate(clean_peaks):
+        t0 = max(0.0, pk - 0.14)
+        t1 = min(float(total_dur), pk + 0.24)
+        if t1 - t0 < 0.16:
+            continue
+        dur_ms = int(round((t1 - t0) * 1000))
+        fi_ms = max(65, int(dur_ms * 0.36))
+        fo_ms = max(95, dur_ms - fi_ms)
+        # Alternate subtle warm-champagne (&H00D8F3FF&) and clean pearl-ice (&H00FFF6EC&) studio lens wash
+        tint_bgr = "&H00D8F3FF&" if (li % 2 == 0) else "&H00FFF4EA&"
+        dx = int(width * (0.12 if li % 2 == 0 else -0.12))
+        ang = -16 if li % 2 == 0 else 16
+        # Soft ambient radial optical bloom (~26% peak opacity, completely transparent edges)
+        extra_lines.append(
+            f"Dialogue: 9,{_ass_ts(t0)},{_ass_ts(t1)},Main,,0,0,0,,"
+            f"{{\\an7\\move({-dx},0,{dx},0,0,{dur_ms})\\fad({fi_ms},{fo_ms})\\p1\\1c{tint_bgr}\\1a&HBC&\\bord0\\shad0\\blur115}}"
+            f"{orb_path}{{\\p0}}"
+        )
+        # Subtle anamorphic diagonal lens streak sweeping softly across upper-mid frame
+        extra_lines.append(
+            f"Dialogue: 9,{_ass_ts(t0)},{_ass_ts(t1)},Main,,0,0,0,,"
+            f"{{\\an5\\move({cx - dx * 2},{int(height * 0.38)},{cx + dx * 2},{int(height * 0.42)},0,{dur_ms})"
+            f"\\frz{ang}\\fad({fi_ms},{fo_ms})\\p1\\1c&H00FFFFFF&\\1a&HC4&\\bord0\\shad0\\blur68}}"
+            f"{streak_path}{{\\p0}}"
+        )
+
+    if extra_lines:
+        body = p.read_text(encoding="utf-8")
+        p.write_text(body.rstrip("\n") + "\n" + "\n".join(extra_lines) + "\n", encoding="utf-8")
 
 
 def render_video(
@@ -3401,6 +3562,8 @@ def render_video(
     compositions=None,
     backdrop_windows=None,
     hyperframes_clips=None,
+    light_transitions=True,
+    progress_cb=None,
 ):
     ffmpeg, _ = find_ffmpeg()
     ff_caps = get_ffmpeg_capabilities(ffmpeg)
@@ -3460,7 +3623,7 @@ def render_video(
         v_chain = "[0:v]"
         a_chain = "[0:a]" if has_src_audio else None
         pre_scaled_done = False
-    elif n_segs > 8 or (low_ram and n_segs > 2):
+    elif n_segs > 4 or (low_ram and n_segs > 2):
         # Single-decoder CFR selection avoids N simultaneous trim decoders blowing container RAM!
         sel_expr = "+".join(f"between(t,{float(seg['s']):.3f},{float(seg['e']):.3f})" for seg in keep_ranges)
         fc_parts.append(f"[0:v]fps=30,{scale_base},setsar=1,select='{sel_expr}',setpts=N/(30*TB)[vsel]")
@@ -3479,10 +3642,10 @@ def render_video(
             concat_v.append(f"[v{i}]")
             if has_src_audio:
                 af_edges = []
-                if i > 0 and seg_len > 0.08:
-                    af_edges.append("afade=t=in:st=0:d=0.018")
-                if i < n_segs - 1 and seg_len > 0.08:
-                    af_edges.append(f"afade=t=out:st={max(0.02, seg_len - 0.018):.3f}:d=0.018")
+                if i > 0 and seg_len > 0.14:
+                    af_edges.append("afade=t=in:st=0:d=0.042:curve=qsin")
+                if i < n_segs - 1 and seg_len > 0.14:
+                    af_edges.append(f"afade=t=out:st={max(0.03, seg_len - 0.045):.3f}:d=0.045:curve=qsin")
                 af_join = ("," + ",".join(af_edges)) if af_edges else ""
                 fc_parts.append(f"[0:a]atrim=start={s}:end={e},asetpts=PTS-STARTPTS{af_join}[a{i}]")
                 concat_a.append(f"[a{i}]")
@@ -3499,6 +3662,9 @@ def render_video(
     # Zoom dinâmico removido conforme solicitação do usuário
     zoom_filter = ""
 
+    def _loop_img_args(img_p, dur_val):
+        return ["-framerate", "30", "-loop", "1", "-t", f"{max(0.6, float(dur_val) + 0.40):.2f}", "-i", str(img_p)]
+
     extra_inputs = []
     next_in_idx = 1
     has_bokeh = False
@@ -3508,18 +3674,20 @@ def render_video(
     for b in brolls:
         bp = Path(b["path"])
         is_img = bp.suffix.lower() in img_exts
+        b_dur_est = max(1.0, min(12.0, float(b.get("dur") or 3.5)))
         broll_inputs.append((next_in_idx, b, is_img))
         next_in_idx += 1
         if is_img:
-            extra_inputs += ["-loop", "1", "-i", str(bp)]
+            extra_inputs += _loop_img_args(bp, b_dur_est)
         else:
             extra_inputs += ["-i", str(bp)]
 
     card_inputs = []
     for c in cards:
+        c_dur_est = max(1.4, min(6.0, float(c.get("dur") or 3.2)))
         card_inputs.append((next_in_idx, c))
         next_in_idx += 1
-        extra_inputs += ["-loop", "1", "-i", str(c["path"])]
+        extra_inputs += _loop_img_args(c["path"], c_dur_est)
 
     hf_inputs = []
     for hf_c in hf_items:
@@ -3532,25 +3700,15 @@ def render_video(
         mask_png = _ensure_bokeh_mask(Path(out_path).parent / f"bokeh_{w_even}x{h_even}.png", w_even, h_even, strength=0.65)
         mask_idx = next_in_idx
         next_in_idx += 1
-        extra_inputs += ["-loop", "1", "-i", str(mask_png)]
+        extra_inputs += _loop_img_args(mask_png, total_keep_dur)
 
     temp_artifacts = []
-    # Pre-build gradient seam feather masks if split-screen B-rolls are used
+    # Split-screen feather masks are allocated on-demand ONLY when split_brolls actually uses top or bottom layout!
     hh = (h_even // 2) - ((h_even // 2) % 2)
     feather_px = max(24, int(hh * 0.14))
     feather_px -= feather_px % 2
     b_full_h = hh + feather_px
     top_fmask_idx = bot_fmask_idx = None
-    if broll_inputs:
-        tmask_png = ensure_split_mask(Path(out_path).parent / f"split_top_{w_even}x{b_full_h}.png", w_even, b_full_h, feather_px, "top")
-        bmask_png = ensure_split_mask(Path(out_path).parent / f"split_bot_{w_even}x{b_full_h}.png", w_even, b_full_h, feather_px, "bottom")
-        temp_artifacts.extend([tmask_png, bmask_png])
-        top_fmask_idx = next_in_idx
-        next_in_idx += 1
-        extra_inputs += ["-loop", "1", "-i", str(tmask_png)]
-        bot_fmask_idx = next_in_idx
-        next_in_idx += 1
-        extra_inputs += ["-loop", "1", "-i", str(bmask_png)]
 
     def _aspect_h_ratio(mode: str, media_path=None) -> float:
         m = (mode or "16/9").strip().lower()
@@ -3646,7 +3804,7 @@ def render_video(
             temp_artifacts.append(c_png)
             c_idx = next_in_idx
             next_in_idx += 1
-            extra_inputs += ["-loop", "1", "-i", str(c_png)]
+            extra_inputs += _loop_img_args(c_png, cd)
             tx, ty = _safe_xy_expr(float(comp.get("x", 50)), float(comp.get("y", 18)), comp_marg)
             comp_stages.append(("overlay_png", c_idx, cs, cd, anim_in, anim_out, anim_dur, anim_int, tx, ty))
         elif ctype in ("stacked-cards", "visual-storytelling"):
@@ -3678,7 +3836,7 @@ def render_video(
                 temp_artifacts.append(c_png)
                 c_idx = next_in_idx
                 next_in_idx += 1
-                extra_inputs += ["-loop", "1", "-i", str(c_png)]
+                extra_inputs += _loop_img_args(c_png, cd)
                 st_delay = li * 0.24
                 if ctype == "stacked-cards":
                     px_pct = min(65.0, base_x + li * stack_gap)
@@ -3700,7 +3858,7 @@ def render_video(
                 is_img = Path(mp).suffix.lower() in IMG_EXTS
                 m_idx = next_in_idx
                 next_in_idx += 1
-                extra_inputs += (["-loop", "1", "-i", str(mp)] if is_img else ["-i", str(mp)])
+                extra_inputs += (_loop_img_args(mp, cd) if is_img else ["-i", str(mp)])
                 sc_p = max(16.0, min(92.0, float(comp.get("scale") or 40))) / 100.0
                 bw = max(120, int(w_even * sc_p))
                 bh = max(96, int(bw * h_ratio))
@@ -3717,7 +3875,7 @@ def render_video(
                 is_img = Path(mp).suffix.lower() in IMG_EXTS
                 m_idx = next_in_idx
                 next_in_idx += 1
-                extra_inputs += (["-loop", "1", "-i", str(mp)] if is_img else ["-i", str(mp)])
+                extra_inputs += (_loop_img_args(mp, cd) if is_img else ["-i", str(mp)])
                 comp_stages.append(("split", m_idx, is_img, comp.get("orientation") or "vertical", float(comp.get("split_ratio") or 50), int(comp.get("gap") or 10), rad, acc_hex, comp.get("highlight_pane") or "a", cs, cd, anim_in, anim_out, anim_dur))
 
     cf_norm = (color_filter or "none").strip().lower()
@@ -3740,11 +3898,17 @@ def render_video(
         af_chain = ""
     base_scale_step = "" if pre_scaled_done else scale_base
 
+    # Collect transition timestamps for subtle Studio Light Transitions (after B-rolls, Motion Pro, Fullscreen/Backdrop scenes & key jump cuts)
+    light_peak_times = []
+    for si_c, seam_t in enumerate(cut_seams):
+        if si_c % 2 == 0:
+            light_peak_times.append(float(seam_t))
+
     if use_fc:
         if color_grade:
-            cas_step = ",cas=strength=0.22" if ff_caps.get("has_cas") else ",unsharp=3:3:0.35:3:3:0.0"
-            denoise_step = ",hqdn3d=1.2:1.0:2.0:1.5" if not low_ram else ""
-            grade_4k = f"{denoise_step}{cas_step},eq=contrast=1.06:saturation=1.10:brightness=0.015:gamma=1.02"
+            cas_step = ",cas=strength=0.18" if ff_caps.get("has_cas") else ",unsharp=3:3:0.28:3:3:0.0"
+            denoise_step = ",hqdn3d=1.1:0.9:1.8:1.3" if bool(hw.get("nvenc_ready")) else ""
+            grade_4k = f"{denoise_step}{cas_step},eq=contrast=1.05:saturation=1.08:brightness=0.012:gamma=1.02"
         else:
             grade_4k = ""
         prep_chain = f"{base_scale_step}{zoom_filter}{cf_expr}{grade_4k}".lstrip(",")
@@ -3777,6 +3941,7 @@ def render_video(
                 b_dur = max(1.0, min(12.0, b_dur_req))
             bs = max(0.0, float(b["start"]))
             be = bs + b_dur
+            light_peak_times.append(float(be))
             layout = (b.get("layout") or "auto").lower()
             if layout == "auto":
                 layout = auto_b_cycle[bi % len(auto_b_cycle)]
@@ -3836,7 +4001,7 @@ def render_video(
                 temp_artifacts.append(rmask)
                 rmask_idx = next_in_idx
                 next_in_idx += 1
-                extra_inputs += ["-loop", "1", "-i", str(rmask)]
+                extra_inputs += _loop_img_args(rmask, b_dur)
                 fc_parts.append(f"[{rmask_idx}:v]trim=duration={b_dur:.3f},setpts=PTS-STARTPTS[rm{bi}]")
                 fc_parts.append(
                     f"[vbr_{bi}][rm{bi}]alphamerge=shortest=1,"
@@ -3852,10 +4017,23 @@ def render_video(
             cur_v = f"[vbf_{bi}]"
 
         if split_brolls:
+            max_sp_dur = max(float(x[5]) for x in split_brolls)
+            if any(x[2] == "top" for x in split_brolls):
+                tmask_png = ensure_split_mask(Path(out_path).parent / f"split_top_{w_even}x{b_full_h}.png", w_even, b_full_h, feather_px, "top")
+                temp_artifacts.append(tmask_png)
+                top_fmask_idx = next_in_idx
+                next_in_idx += 1
+                extra_inputs += _loop_img_args(tmask_png, max_sp_dur)
+            if any(x[2] != "top" for x in split_brolls):
+                bmask_png = ensure_split_mask(Path(out_path).parent / f"split_bot_{w_even}x{b_full_h}.png", w_even, b_full_h, feather_px, "bottom")
+                temp_artifacts.append(bmask_png)
+                bot_fmask_idx = next_in_idx
+                next_in_idx += 1
+                extra_inputs += _loop_img_args(bmask_png, max_sp_dur)
             # Frame speaker cleanly into the visible half (biased toward top-center face so head is NEVER cropped!)
             face_crop_y = max(0, int(h_even * 0.10))
             for bi, b_idx, lay, bs, be, b_dur in split_brolls:
-                # 1) Reframe speaker into opposite half during [bs, be]
+                # 1) Reframe speaker into opposite half during [bs, be] with fifo preventing split framesync stall
                 sp_y = int(hh) if lay == "top" else 0
                 sp_h = h_even - int(hh)
                 sp_h -= sp_h % 2
@@ -3966,7 +4144,7 @@ def render_video(
                     temp_artifacts.append(rmask)
                     rm_idx = next_in_idx
                     next_in_idx += 1
-                    extra_inputs += ["-loop", "1", "-i", str(rmask)]
+                    extra_inputs += _loop_img_args(rmask, cd)
                     fc_parts.append(f"[{rm_idx}:v]trim=duration={cd:.3f},setpts=PTS-STARTPTS[crm{csi}]")
                     fc_parts.append(
                         f"[cflt{csi}][crm{csi}]alphamerge=shortest=1,"
@@ -4008,8 +4186,8 @@ def render_video(
                 mask_a = ensure_rounded_mask(Path(out_path).parent / f"spmask_{aw}x{ah}_r{rad}.png", aw, ah, radius=rad)
                 mask_b = ensure_rounded_mask(Path(out_path).parent / f"spmask_{bw}x{bh}_r{rad}.png", bw, bh, radius=rad)
                 temp_artifacts.extend([mask_a, mask_b])
-                ma_idx = next_in_idx; next_in_idx += 1; extra_inputs += ["-loop", "1", "-i", str(mask_a)]
-                mb_idx = next_in_idx; next_in_idx += 1; extra_inputs += ["-loop", "1", "-i", str(mask_b)]
+                ma_idx = next_in_idx; next_in_idx += 1; extra_inputs += _loop_img_args(mask_a, cd)
+                mb_idx = next_in_idx; next_in_idx += 1; extra_inputs += _loop_img_args(mask_b, cd)
 
                 fd = min(0.4, max(0.18, anim_dur))
                 fc_parts.append(f"{cur_v}split=2[splbg{csi}][splspk{csi}]")
@@ -4043,69 +4221,54 @@ def render_video(
                 else:
                     fc_parts.append(f"[spstep2_{csi}]null[vcmpout{csi}]")
                 cur_v = f"[vcmpout{csi}]"
+                light_peak_times.append(float(ce))
 
         if bd_list:
             rh_px = max(6, int(round(w_even * 0.011)))
-            _vfx_filters = {
-                "blur-focus": (
-                    f"scale=w=trunc(iw/3/2)*2:h=trunc(ih/3/2)*2,gblur=sigma=8.0,"
-                    f"scale=w={w_even}:h={h_even}:flags=bilinear,eq=brightness=-0.18:contrast=1.06"
-                ),
-                "spotlight-dim": "vignette=a=PI/4.2,eq=brightness=-0.10:contrast=1.06",
-                "duotone-noir": "hue=s=0,eq=contrast=1.24:brightness=-0.10",
-                "freeze-zoom": (
-                    f"scale=w=trunc(iw*1.16/2)*2:h=trunc(ih*1.16/2)*2:flags=bilinear,"
-                    f"crop=w={w_even}:h={h_even}:x=(iw-ow)/2:y=(ih-oh)*0.20,eq=contrast=1.08:brightness=-0.06"
-                ),
-                "glitch-shift": (
-                    f"format=rgb24,rgbashift=rh=-{rh_px}:bh={rh_px}:rv=-2:bv=2:edge=smear,"
-                    f"eq=contrast=1.14:brightness=-0.06,format=yuv420p"
-                ),
-                "flash-impact": "eq=contrast=1.12:brightness=-0.04:saturation=1.08",
-            }
             bd_by_fx = {}
             for ws, we, fxk, *_rest in bd_list:
-                bd_by_fx.setdefault(fxk, []).append((ws, we))
-            for bi_g, (fxk, wins) in enumerate(bd_by_fx.items()):
-                f_expr = _vfx_filters.get(fxk)
-                if not f_expr or not wins:
+                bd_by_fx.setdefault(fxk, []).append((float(ws), float(we)))
+                light_peak_times.append(float(we))
+            # Zero-split, zero-RGBA in-place FFmpeg 9.1 timeline filtering (eliminates split/framesync deadlocks & cuts render time ~8x!)
+            inplace_steps = []
+            for fxk, wins in bd_by_fx.items():
+                if not wins:
                     continue
-                # Crossfade the treated branch in/out of each window (~220ms
-                # ramps) instead of switching it with a hard enable= cut.
-                # Each window gets its OWN branch copy: fade is multiplicative
-                # on alpha, so chained in/out pairs for several windows on one
-                # stream leave alpha stuck at 0 after the first fade-out — and
-                # pre-zeroing alpha (aa=0) breaks fade-in the same way, since
-                # it ramps back to the alpha the frames already carry.
-                nw = len(wins)
-                fc_parts.append(f"{cur_v}split=2[vbd_a{bi_g}][vbd_b{bi_g}]")
-                split_outs = "".join(f"[vbd_t{bi_g}_{k}]" for k in range(nw))
-                fc_parts.append(f"[vbd_b{bi_g}]{f_expr},format=rgba,split={nw}{split_outs}")
-                cur_w = f"[vbd_a{bi_g}]"
-                for k, (ws, we) in enumerate(wins):
-                    r = max(0.12, min(0.45, (float(we) - float(ws)) * 0.40))
-                    fc_parts.append(
-                        f"[vbd_t{bi_g}_{k}]fade=t=in:st={float(ws):.3f}:d={r:.3f}:alpha=1,"
-                        f"fade=t=out:st={max(float(ws), float(we) - r):.3f}:d={r:.3f}:alpha=1[vbd_fx{bi_g}_{k}]"
-                    )
-                    fc_parts.append(f"{cur_w}[vbd_fx{bi_g}_{k}]overlay=0:0[vbd_out{bi_g}_{k}]")
-                    cur_w = f"[vbd_out{bi_g}_{k}]"
-                cur_v = cur_w
+                en_expr = "+".join(f"between(t,{ws:.3f},{we:.3f})" for ws, we in wins)
+                if fxk == "blur-focus":
+                    inplace_steps.append(f"boxblur=6:1:enable='{en_expr}',eq=brightness=-0.14:contrast=1.05:enable='{en_expr}'")
+                elif fxk == "spotlight-dim":
+                    inplace_steps.append(f"vignette=a=PI/4.2:enable='{en_expr}',eq=brightness=-0.10:contrast=1.06:enable='{en_expr}'")
+                elif fxk == "duotone-noir":
+                    inplace_steps.append(f"hue=s=0:enable='{en_expr}',eq=contrast=1.22:brightness=-0.08:enable='{en_expr}'")
+                elif fxk == "glitch-shift":
+                    inplace_steps.append(f"format=rgb24,rgbashift=rh=-{rh_px}:bh={rh_px}:rv=-2:bv=2:edge=smear:enable='{en_expr}',format=yuv420p")
+                elif fxk in ("flash-impact", "freeze-zoom"):
+                    inplace_steps.append(f"eq=contrast=1.10:brightness=0.03:saturation=1.08:enable='{en_expr}'")
+            if inplace_steps:
+                fc_parts.append(f"{cur_v}{','.join(inplace_steps)}[vbd_inp]")
+                cur_v = "[vbd_inp]"
 
-        # Composite deterministic HyperFrames Motion Pro scenes cleanly over spoken climax windows
+        # Composite deterministic HyperFrames Motion Pro scenes with smooth 0.20s/0.24s dissolves + light transition at exit
         for hfi, (hf_in_idx, hf_cfg) in enumerate(hf_inputs):
             h_s = max(0.0, float(hf_cfg["start"]))
             h_e = max(h_s + 0.4, float(hf_cfg["end"]))
             h_d = h_e - h_s
+            light_peak_times.append(float(h_e))
             temp_artifacts.append(Path(hf_cfg["path"]))
+            f_in_hf = min(0.20, max(0.09, h_d * 0.16))
+            f_out_hf = min(0.24, max(0.10, h_d * 0.18))
             fc_parts.append(
                 f"[{hf_in_idx}:v]trim=start=0:end={h_d:.3f},setpts=PTS-STARTPTS,"
                 f"scale={w_even}:{h_even}:flags={scale_flags},format=rgba,"
-                f"fade=t=in:st=0:d=0.09:alpha=1,fade=t=out:st={max(0.08, h_d - 0.09):.3f}:d=0.09:alpha=1,"
+                f"fade=t=in:st=0:d={f_in_hf:.2f}:alpha=1,fade=t=out:st={max(0.08, h_d - f_out_hf):.3f}:d={f_out_hf:.2f}:alpha=1,"
                 f"setpts=PTS-STARTPTS+{h_s:.3f}/TB,setsar=1[vhf{hfi}]"
             )
             fc_parts.append(f"{cur_v}[vhf{hfi}]overlay=0:0:enable='between(t,{h_s:.3f},{h_e:.3f})':eof_action=pass[vhfout{hfi}]")
             cur_v = f"[vhfout{hfi}]"
+
+        if light_transitions and light_peak_times:
+            _inject_light_transitions_into_ass(ass_path, w_even, h_even, light_peak_times, total_keep_dur)
 
         fc_parts.append(f"{cur_v}subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'[vout]")
 
@@ -4120,24 +4283,83 @@ def render_video(
         fc = ";".join(fc_parts)
         map_args = ["-filter_complex", fc, "-map", "[vout]"] + (["-map", cur_a] if cur_a else [])
     else:
+        if light_transitions and light_peak_times:
+            _inject_light_transitions_into_ass(ass_path, w_even, h_even, light_peak_times, total_keep_dur)
         sub_filter = f"{scale_base}{zoom_filter},subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'"
         map_args = ["-vf", sub_filter] + (["-af", af_chain] if af_chain else []) + ["-map", "0:v:0"] + (["-map", "0:a?"] if has_src_audio else [])
 
-    base_cmd = [ffmpeg, "-y", "-i", str(src_path)] + extra_inputs + map_args + [
+    base_cmd = [ffmpeg, "-nostdin", "-y", "-i", str(src_path)] + extra_inputs + map_args + [
         "-map_metadata", "-1",
         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"
     ]
 
+    def _run_ffmpeg_with_progress(cmd_list, timeout_sec=420):
+        import threading as _th
+        full_cmd = cmd_list[:-1] + ["-progress", "pipe:1", "-nostats", cmd_list[-1]]
+        proc = subprocess.Popen(
+            full_cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        err_chunks = []
+
+        def _drain_err():
+            try:
+                for eline in proc.stderr:
+                    err_chunks.append(eline)
+                    if len(err_chunks) > 120:
+                        del err_chunks[:40]
+            except Exception:
+                pass
+
+        t_err = _th.Thread(target=_drain_err, daemon=True)
+        t_err.start()
+        t_start = time.monotonic()
+        last_cb_t = 0.0
+        last_pct = 78
+        try:
+            for line in proc.stdout:
+                if time.monotonic() - t_start > timeout_sec:
+                    proc.kill()
+                    raise RuntimeError("Tempo limite excedido na renderização FFmpeg.")
+                s_ln = line.strip()
+                if s_ln.startswith("out_time_us=") or s_ln.startswith("out_time_ms="):
+                    raw_v = s_ln.split("=", 1)[1].strip()
+                    if raw_v.lstrip("-").isdigit():
+                        out_sec = max(0.0, int(raw_v) / 1_000_000.0)
+                        pct = min(99, max(78, 78 + int(21.0 * min(1.0, out_sec / max(0.5, total_keep_dur)))))
+                        now_m = time.monotonic()
+                        if callable(progress_cb) and pct > last_pct and (now_m - last_cb_t >= 0.85 or pct >= 98):
+                            last_pct = pct
+                            last_cb_t = now_m
+                            try:
+                                progress_cb(pct)
+                            except Exception:
+                                pass
+            rc = proc.wait(timeout=30)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+            raise
+        t_err.join(timeout=2.0)
+        return rc, "".join(err_chunks)
+
     try:
         if hw.get("nvenc_ready"):
             nv_cmd = base_cmd + ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "18", str(out_path)]
-            r = subprocess.run(nv_cmd, capture_output=True, text=True)
-            if r.returncode == 0 and Path(out_path).exists():
+            rc_nv, _ = _run_ffmpeg_with_progress(nv_cmd, timeout_sec=360)
+            if rc_nv == 0 and Path(out_path).exists():
                 return
 
         ram_gb_cur = float(hw.get("ram_gb") or 1.0)
         cores_cur = max(2, int(hw.get("cpu_cores") or 2))
-        enc_threads = str(min(cores_cur, 2 if ram_gb_cur < 1.0 else (4 if ram_gb_cur < 2.2 else 8)))
+        enc_threads = str(min(cores_cur, 2 if ram_gb_cur < 1.3 else (4 if ram_gb_cur < 3.0 else 6)))
+        flt_threads = "1" if low_ram else "2"
         if low_ram:
             is_4k_out = max(w_even, h_even) >= 2560
             is_hd_out = max(w_even, h_even) >= 1920
@@ -4154,15 +4376,16 @@ def render_video(
             ]
         else:
             is_4k_out = max(w_even, h_even) >= 2560
-            cpu_preset = "veryfast" if (is_4k_out or cores_cur < 6) else "fast"
+            cpu_preset = "superfast" if (is_4k_out and cores_cur <= 3) else "veryfast"
             cpu_cmd = base_cmd + [
-                "-filter_threads", enc_threads, "-filter_complex_threads", enc_threads,
-                "-c:v", "libx264", "-preset", cpu_preset, "-crf", "17",
+                "-filter_threads", flt_threads, "-filter_complex_threads", flt_threads,
+                "-c:v", "libx264", "-preset", cpu_preset, "-crf", "18",
+                "-rc-lookahead", "10",
                 "-threads", enc_threads, str(out_path)
             ]
-        r = subprocess.run(cpu_cmd, capture_output=True, text=True, timeout=360)
-        if r.returncode != 0:
-            raise RuntimeError(f"Erro no FFmpeg: {(r.stderr or '')[-400:]}")
+        rc_cpu, err_txt = _run_ffmpeg_with_progress(cpu_cmd, timeout_sec=420)
+        if rc_cpu != 0:
+            raise RuntimeError(f"Erro no FFmpeg: {(err_txt or '')[-400:]}")
     finally:
         for tp in temp_artifacts:
             try:

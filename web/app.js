@@ -85,6 +85,12 @@ const FX_LABELS = {
   'hf-alert-pulse': 'Alerta Crítico (Motion Pro)',
   'hf-focus-frame': 'Mira & HUD Óptico (Motion Pro)',
   'hf-launchpad-cta': 'Botão CTA + Clique (Motion Pro)',
+  'hf-stat-pills': 'Pilha de Métricas (Motion Pro)',
+  'hf-browser-card': 'Card Navegador / App (Motion Pro)',
+  'hf-social-proof': 'Prova Social 5★ (Motion Pro)',
+  'hf-breaking-ticker': 'Destaque Editorial (Motion Pro)',
+  'hf-price-anchor': 'Âncora de Valor (Motion Pro)',
+  'hf-audio-wave': 'Voz & Frequência (Motion Pro)',
 };
 let _activePreviewBlobUrl = '';
 function setPreviewVideoSrcSafe(srcUrl, isBlob = false) {
@@ -345,8 +351,15 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   const isHfCur = Boolean(bdSpecCur?.hf && typeof PV.renderHyperFramesPreview === 'function');
   const gfxCfg = readGfxConfig();
   ov.classList.remove('is-hf-preview');
+  ov.style.removeProperty('--hf-fit');
   if (isHfCur) {
-    PV.renderHyperFramesPreview(ov, activeCap, bdInfo.fx, accentCol, gfxCfg);
+    const mergedHfCfg = { ...gfxCfg, ...(bdInfo?.gfxCfg || {}) };
+    PV.renderHyperFramesPreview(ov, activeCap, bdInfo.fx, bdInfo?.accentColor || accentCol, mergedHfCfg);
+    const frameHf = $('previewWrap');
+    if (frameHf && frameHf.clientWidth) {
+      const hfFit = Math.max(0.40, Math.min(1.0, (frameHf.clientWidth * 0.90) / 300));
+      ov.style.setProperty('--hf-fit', hfFit.toFixed(3));
+    }
   } else if (activeCap) {
     ov.innerHTML = PV.buildCaptionHtmlFromData(activeCap, selectedStyle, upper, effLineMode, curPlayT, overrideMainIdxs, Boolean(bdInfo));
   } else {
@@ -483,21 +496,19 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
           node.getAnimations?.().forEach((a) => a.cancel());
           const keyframes = isBounce
             ? [
-                { opacity: 0, transform: 'translateY(8px) scale(0.62)' },
-                { opacity: 1, transform: 'translateY(-2px) scale(1.13)', offset: 0.56 },
-                { opacity: 1, transform: 'translateY(0) scale(0.97)', offset: 0.82 },
+                { opacity: 0, transform: 'translateY(6px) scale(0.90)' },
+                { opacity: 1, transform: 'translateY(-1px) scale(1.03)', offset: 0.60 },
                 { opacity: 1, transform: 'none' },
               ]
             : [
-                { opacity: 0, transform: 'translateY(5px) scale(0.84)' },
-                { opacity: 1, transform: 'translateY(0) scale(1.05)', offset: 0.62 },
-                { opacity: 1, transform: 'none' },
+                { opacity: 0, transform: 'translateY(5px) scale(0.94)', filter: 'blur(1.2px)' },
+                { opacity: 1, transform: 'none', filter: 'blur(0px)' },
               ];
           node.animate(keyframes, {
-            duration: isBounce ? 260 : Math.max(150, Math.round(dSec * 560)),
-            delay: idx * (bdInfo ? 125 : 105),
+            duration: isBounce ? 310 : Math.max(220, Math.round(dSec * 720)),
+            delay: idx * (bdInfo ? 115 : 95),
             fill: 'both',
-            easing: 'cubic-bezier(.22,1,.36,1)',
+            easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
           });
         });
       } else {
@@ -1855,6 +1866,13 @@ function renderFxMiniPreview() {
     if (targetNode && draftFx && draftFx !== 'none') {
       PV.injectGraphicEffect(targetNode, draftFx, gfxCfg, gfxCfg.color || accentCol);
     }
+    mini.style.removeProperty('--mini-fit');
+    if (stg && stg.clientWidth) {
+      const availM = stg.clientWidth * 0.86;
+      const natM = mini.scrollWidth;
+      const fitM = natM > availM ? Math.max(0.55, availM / natM) : Math.min(1.16, availM / Math.max(natM, 1));
+      mini.style.setProperty('--mini-fit', fitM.toFixed(3));
+    }
   }
 }
 function startFxMiniLoop() {
@@ -2534,6 +2552,8 @@ function getCapBackdropFx(cap) {
       fx: saved.fx,
       fxIndices: saved.fx_indices || [],
       wordLine: (typeof saved.gfx_cfg?.word_line === 'boolean') ? saved.gfx_cfg.word_line : undefined,
+      gfxCfg: saved.gfx_cfg || null,
+      accentColor: saved.accent_color || '',
     };
   }
   const curIdx = currentCaptions.indexOf(cap);
@@ -2663,31 +2683,8 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
     }));
     if (!res.ok) throw new Error(res.error || 'Falha no Modo Diretor IA');
 
-    // 0) Adaptar estilo visual, acabamento, cor de destaque e animação ao conteúdo real deste vídeo
-    if (res.recommended_style && PV.STYLE_DEFAULTS[normStyleId(res.recommended_style)]) {
-      selectedStyle = normStyleId(res.recommended_style);
-      const stDef = PV.STYLE_DEFAULTS[selectedStyle];
-      if (stDef?.posY && $('posY')) $('posY').value = String(stDef.posY);
-      if (stDef?.textCol && $('textColor')) $('textColor').value = stDef.textCol;
-      const pillBtn = $('styleGrid')?.querySelector(`.style-pill[data-style="${selectedStyle}"]`);
-      if (pillBtn?.dataset?.cat) {
-        document.querySelectorAll('#catTabs .cat-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.cat === pillBtn.dataset.cat));
-        document.querySelectorAll('#styleGrid .style-pill').forEach((sp) => { sp.hidden = (sp.dataset.cat !== pillBtn.dataset.cat); });
-      }
-      $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
-    }
-    if (res.recommended_finish) {
-      const fin = res.recommended_finish === 'crisp' ? 'crisp3d' : res.recommended_finish;
-      if (['balanced', 'glass', 'crisp3d', 'neon'].includes(fin)) {
-        selectedFinish = fin;
-        $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.finish === selectedFinish));
-      }
-    }
-    if (res.recommended_accent && /^#[0-9A-Fa-f]{6}$/.test(res.recommended_accent)) {
-      if ($('customColorToggle')) $('customColorToggle').checked = true;
-      if ($('accentColor')) { $('accentColor').disabled = false; $('accentColor').value = res.recommended_accent; }
-      syncS3SwatchesUI(res.recommended_accent);
-    }
+    // 0) PRESERVAR 100% o modelo de legenda, cores, acabamento e animação escolhidos pelo usuário na Etapa 3!
+    // O Diretor IA atua EXCLUSIVAMENTE em efeitos, cenas Motion Pro, backgrounds e foco semântico das palavras.
 
     // 1) Aplicar refinamentos semânticos de destaque (1 palavra, expressão composta ou frase inteira)
     (res.highlight_fixes || []).forEach((hf) => {
@@ -2766,7 +2763,6 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
       });
     });
 
-    if (res.recommended_anim_in && $('animInSelect')) $('animInSelect').value = res.recommended_anim_in;
     if (res.recommended_filter && res.recommended_filter !== 'none') {
       selectedColorFilter = res.recommended_filter;
       $('filterGrid')?.querySelectorAll('.filter-chip').forEach((ch) => ch.classList.toggle('is-active', ch.dataset.filter === selectedColorFilter));

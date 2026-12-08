@@ -110,6 +110,12 @@
     'hf-alert-pulse': { hf: true, cls: 'is-bfx-crimson-alert', fg: '#FFF1F2', acc: '#EF4444', lightBg: false, anim: 'impact-punch' },
     'hf-focus-frame': { hf: true, cls: 'is-bfx-contrast-black', fg: '#E5E5EA', acc: '#F5F5F7', lightBg: false, anim: 'elastic-pop' },
     'hf-launchpad-cta': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#22C55E', lightBg: false, anim: 'elastic-pop' },
+    'hf-stat-pills': { hf: true, cls: 'is-bfx-sapphire-tech', fg: '#F4F4F5', acc: '#38BDF8', lightBg: false, anim: 'elastic-pop' },
+    'hf-browser-card': { hf: true, cls: 'is-bfx-sapphire-tech', fg: '#F4F4F5', acc: '#60A5FA', lightBg: false, anim: 'elastic-pop' },
+    'hf-social-proof': { hf: true, cls: 'is-bfx-obsidian-gold', fg: '#FFFBEB', acc: '#FACC15', lightBg: false, anim: 'elastic-pop' },
+    'hf-breaking-ticker': { hf: true, cls: 'is-bfx-crimson-alert', fg: '#FFFFFF', acc: '#F43F5E', lightBg: false, anim: 'impact-punch' },
+    'hf-price-anchor': { hf: true, cls: 'is-bfx-emerald-win', fg: '#F4F4F5', acc: '#10B981', lightBg: false, anim: 'elastic-pop' },
+    'hf-audio-wave': { hf: true, cls: 'is-bfx-violet-dream', fg: '#F5F3FF', acc: '#A78BFA', lightBg: false, anim: 'elastic-pop' },
   };
 
   const FONT_CSS_MAP = {
@@ -730,7 +736,31 @@
         }
         return renderRow(before, 0) + renderRow(mainW, mLo) + renderRow(after, mHi + 1);
       }
-      if (before.length) return renderRow(before, 0) + renderRow(mainW, mLo);
+      if (before.length) {
+        const befChars = before.join(' ').length;
+        if (reqLines >= 3 && before.length >= 4 && befChars >= 20) {
+          let bestK = Math.max(2, Math.floor(before.length / 2)), bestPen = 1e9;
+          for (let k = 2; k <= before.length - 2; k++) {
+            const cL = before.slice(0, k).join(' ').length;
+            const cR = before.slice(k).join(' ').length;
+            const pen = Math.abs(cL - cR) + (CONNECTORS_PT.has(cleanPtTok(before[k - 1])) ? 8 : 0);
+            if (pen < bestPen) { bestPen = pen; bestK = k; }
+          }
+          return renderRow(before.slice(0, bestK), 0) + renderRow(before.slice(bestK), bestK) + renderRow(mainW, mLo);
+        }
+        return renderRow(before, 0) + renderRow(mainW, mLo);
+      }
+      const aftChars = after.join(' ').length;
+      if (reqLines >= 3 && after.length >= 4 && aftChars >= 20) {
+        let bestK = Math.max(2, Math.floor(after.length / 2)), bestPen = 1e9;
+        for (let k = 2; k <= after.length - 2; k++) {
+          const cL = after.slice(0, k).join(' ').length;
+          const cR = after.slice(k).join(' ').length;
+          const pen = Math.abs(cL - cR) + (CONNECTORS_PT.has(cleanPtTok(after[k - 1])) ? 8 : 0);
+          if (pen < bestPen) { bestPen = pen; bestK = k; }
+        }
+        return renderRow(mainW, mLo) + renderRow(after.slice(0, bestK), mHi + 1) + renderRow(after.slice(bestK), mHi + 1 + bestK);
+      }
       return renderRow(mainW, mLo) + renderRow(after, mHi + 1);
     };
 
@@ -1203,6 +1233,46 @@
     } else if (fxId === 'hf-focus-frame') {
       ['tl', 'tr', 'bl', 'br'].forEach((c) => card.appendChild(mk('span', 'hf-pv-corner is-' + c)));
       card.append(makeKicker(kicker), mk('div', 'hf-pv-title', heroStr.toUpperCase()), mk('div', 'hf-pv-sub', subtext));
+
+    } else if (fxId === 'hf-stat-pills') {
+      card.appendChild(makeKicker(kicker));
+      const items = (Array.isArray(cfg.step_items) && cfg.step_items.length) ? cfg.step_items.slice(0, 3) : [heroStr, subtext || rawTxt].filter(Boolean);
+      items.forEach((it, idx) => {
+        const r = mk('div', 'hf-pv-check');
+        r.append(mk('span', 'hf-pv-chk-ic', '0' + (idx + 1)), mk('span', 'hf-pv-chk-tx', it));
+        card.appendChild(r);
+      });
+
+    } else if (fxId === 'hf-browser-card') {
+      const topBar = mk('div', 'hf-pv-headrow');
+      topBar.append(mk('span', 'hf-pv-sub', '● ● ●'), makeKicker(kicker));
+      card.append(topBar, mk('div', 'hf-pv-title', rawTxt));
+
+    } else if (fxId === 'hf-social-proof') {
+      card.append(mk('div', 'hf-pv-delta', '★ ★ ★ ★ ★'), mk('div', 'hf-pv-title', rawTxt), mk('div', 'hf-pv-sub', kicker));
+
+    } else if (fxId === 'hf-breaking-ticker') {
+      card.append(makeKicker(kicker, '#F43F5E'), mk('div', 'hf-pv-title', rawTxt));
+
+    } else if (fxId === 'hf-price-anchor') {
+      const mBox = mk('div', 'hf-pv-myth');
+      const mLine = mk('div', 'hf-pv-myth-txt', compLeft);
+      mLine.appendChild(mk('span', 'hf-pv-myth-slash'));
+      mBox.append(mLine);
+      const tBox = mk('div', 'hf-pv-truth');
+      tBox.append(makeKicker(kicker, acc), mk('div', 'hf-pv-title', heroStr.toUpperCase()));
+      card.append(mBox, tBox);
+
+    } else if (fxId === 'hf-audio-wave') {
+      const bars = mk('div', 'hf-pv-bars');
+      bars.style.height = '34px';
+      [35, 78, 52, 95, 62, 85, 44].forEach((h, bi) => {
+        const b = mk('span', 'hf-pv-bar' + (bi === 3 ? ' is-peak' : ''));
+        b.style.height = h + '%';
+        b.style.animationDelay = (bi * 55) + 'ms';
+        bars.appendChild(b);
+      });
+      card.append(bars, mk('div', 'hf-pv-title', rawTxt));
 
     } else {
       // hf-launchpad-cta

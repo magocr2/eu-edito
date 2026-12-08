@@ -145,6 +145,48 @@ HYPERFRAMES_SCENE_SPECS = {
         "fallback_plate": "emerald-win",
         "default_accent": "#22C55E",
     },
+    "hf-stat-pills": {
+        "id": "hf-stat-pills",
+        "name": "Pilha de Métricas",
+        "desc": "3 cápsulas KPI de vidro empilhando resultados em sequência",
+        "fallback_plate": "sapphire-tech",
+        "default_accent": "#38BDF8",
+    },
+    "hf-browser-card": {
+        "id": "hf-browser-card",
+        "name": "Card Navegador / App",
+        "desc": "Janela limpa de aplicativo/site destacando a funcionalidade falada",
+        "fallback_plate": "sapphire-tech",
+        "default_accent": "#60A5FA",
+    },
+    "hf-social-proof": {
+        "id": "hf-social-proof",
+        "name": "Prova Social 5★",
+        "desc": "Estrelas douradas animadas com selo verificado e resultado real",
+        "fallback_plate": "obsidian-gold",
+        "default_accent": "#FACC15",
+    },
+    "hf-breaking-ticker": {
+        "id": "hf-breaking-ticker",
+        "name": "Destaque Editorial",
+        "desc": "Faixa de manchete ao vivo com barra dinâmica de atenção",
+        "fallback_plate": "crimson-alert",
+        "default_accent": "#F43F5E",
+    },
+    "hf-price-anchor": {
+        "id": "hf-price-anchor",
+        "name": "Âncora de Valor",
+        "desc": "Contraste visual riscando custo antigo e revelando o valor real",
+        "fallback_plate": "emerald-win",
+        "default_accent": "#10B981",
+    },
+    "hf-audio-wave": {
+        "id": "hf-audio-wave",
+        "name": "Voz & Frequência",
+        "desc": "Barras de estúdio pulsando em sincronia com a frase falada",
+        "fallback_plate": "violet-dream",
+        "default_accent": "#A78BFA",
+    },
 }
 
 _PT_MULT = {
@@ -983,6 +1025,99 @@ def _build_composition_html(duration: float) -> str:
       hud.style.cssText = 'display:flex;justify-content:center;margin-bottom:28px;';
       hud.appendChild(makeBadge(v.kicker || v.hero_text, acc));
       card.appendChild(hud);
+      appendWordRows(card, v.line1, v.line2, acc, false);
+
+    }} else if (fx === 'hf-stat-pills') {{
+      card.style.borderColor = acc + '44';
+      const top = el('div'); top.style.cssText = 'display:flex;justify-content:center;margin-bottom:26px;';
+      top.appendChild(makeBadge(v.kicker || 'RESULTADOS', acc));
+      card.appendChild(top);
+      const list = el('div'); list.style.cssText = 'display:flex;flex-direction:column;gap:20px;';
+      const items = (Array.isArray(v.step_items) && v.step_items.length) ? v.step_items.slice(0, 3) : [v.hero_text || v.headline, v.subtext || v.full_text].filter(Boolean);
+      items.forEach((txt, i) => {{
+        const pill = el('div');
+        pill.style.cssText = `display:flex;align-items:center;justify-content:space-between;padding:24px 32px;border-radius:24px;background:${{i === items.length - 1 ? acc + '26' : 'rgba(255,255,255,0.06)'}};border:2px solid ${{i === items.length - 1 ? acc : 'rgba(255,255,255,0.14)'}};opacity:0;transform:translateX(-34px);`;
+        const lbl = el('div', '', txt);
+        lbl.style.cssText = 'font-family:HFSans,sans-serif;font-size:40px;font-weight:700;color:#FFF;';
+        const tag = el('div', '', `0${{i + 1}}`);
+        tag.style.cssText = `font-family:HFDisplay,sans-serif;font-size:32px;font-weight:900;color:${{acc}};`;
+        pill.append(lbl, tag);
+        list.appendChild(pill);
+        tl.to(pill, {{ opacity: 1, x: 0, duration: 0.34, ease: 'power3.out' }}, 0.10 + i * 0.16);
+      }});
+      card.appendChild(list);
+
+    }} else if (fx === 'hf-browser-card') {{
+      card.style.padding = '0';
+      card.style.borderColor = acc + '48';
+      const bar = el('div');
+      bar.style.cssText = 'display:flex;align-items:center;gap:14px;padding:24px 32px;background:rgba(255,255,255,0.05);border-bottom:1.5px solid rgba(255,255,255,0.10);';
+      ['#EF4444', '#FACC15', '#22C55E'].forEach((cDot) => {{
+        const d = el('span'); d.style.cssText = `width:16px;height:16px;border-radius:50%;background:${{cDot}};opacity:0.85;`;
+        bar.appendChild(d);
+      }});
+      const urlPill = el('div', '', (v.kicker || v.hero_text || 'app.studio').toLowerCase().replace(/\\s+/g, ''));
+      urlPill.style.cssText = 'margin-left:14px;flex:1;padding:10px 22px;border-radius:999px;background:rgba(0,0,0,0.42);border:1px solid rgba(255,255,255,0.12);font-family:HFSans,sans-serif;font-size:26px;color:#A1A1AA;';
+      bar.appendChild(urlPill);
+      const body = el('div');
+      body.style.cssText = 'padding:52px 54px;';
+      card.append(bar, body);
+      appendWordRows(body, v.line1, v.line2, acc, false);
+
+    }} else if (fx === 'hf-social-proof') {{
+      card.style.borderColor = 'rgba(250,204,21,0.45)';
+      card.style.textAlign = 'center';
+      const stars = el('div');
+      stars.style.cssText = 'display:flex;justify-content:center;gap:14px;margin-bottom:26px;';
+      for (let s = 0; s < 5; s++) {{
+        const st = el('span', '', '★');
+        st.style.cssText = 'font-size:58px;color:#FACC15;opacity:0;transform:scale(0.4);text-shadow:0 0 24px rgba(250,204,21,0.55);';
+        stars.appendChild(st);
+        tl.to(st, {{ opacity: 1, scale: 1, duration: 0.24, ease: 'back.out(2.2)' }}, 0.06 + s * 0.06);
+      }}
+      card.appendChild(stars);
+      appendWordRows(card, v.line1, v.line2, '#FACC15', false);
+
+    }} else if (fx === 'hf-breaking-ticker') {{
+      card.style.borderColor = acc + '60';
+      const bar = el('div');
+      bar.style.cssText = `display:inline-flex;align-items:center;gap:14px;padding:12px 26px;border-radius:14px;background:${{acc}};color:#FFFFFF;font-family:HFDisplay,sans-serif;font-size:28px;font-weight:900;letter-spacing:0.10em;margin-bottom:28px;transform:scaleX(0.3);opacity:0;transform-origin:left center;`;
+      bar.textContent = (v.kicker || 'ATUALIZAÇÃO').toUpperCase();
+      card.appendChild(bar);
+      tl.to(bar, {{ scaleX: 1, opacity: 1, duration: 0.30, ease: 'power3.out' }}, 0.06);
+      appendWordRows(card, v.line1, v.line2, '#FFFFFF', false);
+
+    }} else if (fx === 'hf-price-anchor') {{
+      card.style.borderColor = acc + '55';
+      const top = el('div'); top.style.cssText = 'display:flex;justify-content:center;margin-bottom:24px;';
+      top.appendChild(makeBadge(v.kicker || 'VALOR REAL', acc));
+      card.appendChild(top);
+      const oldBox = el('div');
+      oldBox.style.cssText = 'position:relative;display:inline-block;margin:0 auto 22px;font-family:HFSans,sans-serif;font-size:44px;color:#A1A1AA;';
+      oldBox.textContent = v.compare_left || 'JEITO ANTIGO';
+      const slash = el('div');
+      slash.style.cssText = 'position:absolute;left:-6%;right:-6%;top:54%;height:6px;background:#EF4444;border-radius:99px;transform-origin:left center;transform:scaleX(0);';
+      oldBox.appendChild(slash);
+      const newBox = el('div', '', (v.headline || v.hero_text || v.full_text).toUpperCase());
+      newBox.style.cssText = `padding:24px 36px;border-radius:26px;background:${{acc}}22;border:2.5px solid ${{acc}};font-family:HFDisplay,sans-serif;font-size:66px;font-weight:900;color:#FFFFFF;text-align:center;opacity:0;transform:scale(0.84);`;
+      const sub = el('div', '', v.full_text || '');
+      sub.style.cssText = 'margin-top:20px;font-family:HFSans,sans-serif;font-size:32px;color:#D4D4D8;text-align:center;';
+      card.style.textAlign = 'center';
+      card.append(oldBox, newBox, sub);
+      tl.to(slash, {{ scaleX: 1, duration: 0.32, ease: 'power2.out' }}, 0.14);
+      tl.to(newBox, {{ opacity: 1, scale: 1, duration: 0.36, ease: 'back.out(1.6)' }}, 0.28);
+
+    }} else if (fx === 'hf-audio-wave') {{
+      card.style.borderColor = acc + '52';
+      const eq = el('div');
+      eq.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:12px;height:86px;margin-bottom:28px;';
+      [28, 64, 42, 82, 54, 74, 36, 68, 46, 30].forEach((hPx, i) => {{
+        const b = el('div');
+        b.style.cssText = `width:12px;height:${{hPx}}px;border-radius:99px;background:${{acc}};transform:scaleY(0.25);box-shadow:0 0 18px ${{acc}}88;`;
+        eq.appendChild(b);
+        tl.to(b, {{ scaleY: 1, duration: 0.24, yoyo: true, repeat: 3, ease: 'sine.inOut' }}, 0.04 + (i % 4) * 0.07);
+      }});
+      card.appendChild(eq);
       appendWordRows(card, v.line1, v.line2, acc, false);
 
     }} else {{

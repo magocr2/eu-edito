@@ -26,6 +26,7 @@ from processor import (
     pick_impact_moments,
     prepare_hyperframes_clips,
     probe_video,
+    release_whisper_memory,
     render_video,
     resolve_export_size,
     sync_edited_captions,
@@ -60,6 +61,38 @@ JOBS_DIR = STORAGE_ROOT
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
 _TTL_HOURS = float(os.environ.get("EU_EDITO_TTL_HOURS", "4.0"))
 cleanup_stale_jobs(_TTL_HOURS)
+
+
+def _recover_interrupted_jobs_on_boot():
+    """If the container restarted while a job was rendering/transcribing, mark it cleanly so clients never stay stuck at 78%."""
+    try:
+        for item in list(JOBS_DIR.iterdir()):
+            if item.name.startswith("_") or not item.is_dir():
+                continue
+            jfile = item / "job.json"
+            if not jfile.exists():
+                continue
+            try:
+                jd = json.loads(jfile.read_text(encoding="utf-8"))
+                st = str(jd.get("status") or "")
+                if st in ("rendering", "queued", "cutting", "transcribing"):
+                    out_p = item / "eu_edito_pronto.mp4"
+                    if st == "rendering" and out_p.exists() and out_p.stat().st_size > 65536:
+                        jd["status"] = "done"
+                        jd["progress"] = 100
+                        jd["message"] = "Vídeo pronto em alta qualidade!"
+                    else:
+                        jd["status"] = "error"
+                        jd["progress"] = 0
+                        jd["message"] = "O servidor reiniciou durante o processamento. Clique em Gerar novamente."
+                    jfile.write_text(json.dumps(jd, ensure_ascii=False), encoding="utf-8")
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+_recover_interrupted_jobs_on_boot()
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 600 * 1024 * 1024  # 600 MB
@@ -425,6 +458,7 @@ def _run_transcribe_pipeline(job_id, opts):
 def _run_render_pipeline(job_id, opts):
     try:
         _render_queue_enter(job_id)
+        release_whisper_memory()
         j = _get_job(job_id)
         src_path = Path(j["src_path"])
         jdir = JOBS_DIR / job_id
@@ -469,6 +503,7 @@ def _run_render_pipeline(job_id, opts):
             captions,
             jdir,
             accent_hex=str(opts.get("accent_color", "")),
+            progress_cb=lambda p, m="Gerando cenas Motion Pro…": _set_job(job_id, status="rendering", progress=p, message=m),
         )
 
         # Resolve subtitles, shared typography/animation overrides, vector graphic FX & media compositions
@@ -661,6 +696,13 @@ def _run_render_pipeline(job_id, opts):
             compositions=resolved_compositions,
             backdrop_windows=backdrop_windows,
             hyperframes_clips=hf_clips,
+            light_transitions=bool(opts.get("light_transitions", True)),
+            progress_cb=lambda p: _set_job(
+                job_id,
+                status="rendering",
+                progress=p,
+                message=f"Renderizando vídeo em alta qualidade ({out_w}x{out_h}) · {p}%…",
+            ),
         )
 
         edited_dur = round(sum(s["e"] - s["s"] for s in keep_ranges), 1)
