@@ -616,7 +616,16 @@ def _validate_and_clean(raw: DirectorResult, captions, provider_name: str, profi
     hl_lookup = {hf.cap_idx: hf.main_indices for hf in merged_fixes}
 
     active_cnt = sum(1 for c in captions if not c.get("cut") and (c.get("text") or "").strip())
-    max_scenes = 4 if (profile == "viral" and active_cnt >= 12) else (3 if (profile == "viral" and active_cnt >= 8) else (2 if (profile in ("viral", "editorial") and active_cnt >= 4) else 1))
+    # Editorial restrained density: keep the video dynamic & memorable without overcrowding effects
+    if active_cnt <= 5:
+        max_scenes = 1
+    elif active_cnt <= 9:
+        max_scenes = 2 if profile == "viral" else 1
+    elif active_cnt <= 15:
+        max_scenes = 3 if profile == "viral" else 2
+    else:
+        max_scenes = 3 if profile in ("viral", "editorial") else 2
+    scene_min_gap = 2 if active_cnt >= 7 else 1
     fb_scene_by_idx = {sp.cap_idx: sp for sp in fallback.scene_picks}
     clean_picks = []
     used_idxs = set()
@@ -627,7 +636,7 @@ def _validate_and_clean(raw: DirectorResult, captions, provider_name: str, profi
             continue
         if p.fx not in VALID_SCENE_FX:
             p.fx = fb_scene_by_idx.get(p.cap_idx, ScenePick(cap_idx=p.cap_idx, fx="contrast-flash")).fx
-        if any(abs(p.cap_idx - u) <= 1 for u in used_idxs):
+        if any(abs(p.cap_idx - u) <= scene_min_gap for u in used_idxs):
             continue
         toks = str(captions[p.cap_idx].get("text") or "").replace("|", " ").replace("\n", " ").split()
         m_i = hl_lookup.get(p.cap_idx) or [0]
@@ -658,11 +667,18 @@ def _validate_and_clean(raw: DirectorResult, captions, provider_name: str, profi
 
     clean_wfx = []
     used_wfx = set()
-    max_wfx = min(6, max(2, active_cnt // 2)) if profile == "viral" else (3 if profile == "editorial" else 2)
+    if active_cnt <= 6:
+        max_wfx = 1
+    elif active_cnt <= 12:
+        max_wfx = 2
+    else:
+        max_wfx = 3 if profile == "viral" else 2
     for wf in raw.word_fx_picks:
         if not (0 <= wf.cap_idx < n) or captions[wf.cap_idx].get("cut"):
             continue
         if wf.cap_idx in scene_idxs or wf.cap_idx in used_wfx:
+            continue
+        if active_cnt >= 6 and any(abs(wf.cap_idx - u) <= 1 for u in used_wfx):
             continue
         if wf.fx not in VALID_WORD_FX:
             wf.fx = "underline-glow"
@@ -766,15 +782,20 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
         scored.append((sc, idx, fx, meta, reason))
 
     scored.sort(key=lambda x: x[0], reverse=True)
-    want_scenes = (
-        3 if (prof == "viral" and len(active) >= 8)
-        else (2 if (prof in ("viral", "editorial") and len(active) >= 4) else (1 if scored else 0))
-    )
+    if len(active) <= 5:
+        want_scenes = 1 if scored else 0
+    elif len(active) <= 9:
+        want_scenes = 2 if prof == "viral" else 1
+    elif len(active) <= 15:
+        want_scenes = 3 if prof == "viral" else 2
+    else:
+        want_scenes = 3 if prof in ("viral", "editorial") else 2
+    scene_gap_h = 2 if len(active) >= 7 else 1
     picks: List[ScenePick] = []
     scene_used = set()
     fx_used = set()
     for sc, idx, fx, meta, reason in scored:
-        if any(abs(idx - u) <= 1 for u in scene_used):
+        if any(abs(idx - u) <= scene_gap_h for u in scene_used):
             continue
         chosen_fx = fx
         # Avoid repeating the exact same Motion scene twice in the same short video
@@ -809,8 +830,13 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
             break
     picks.sort(key=lambda p: p.cap_idx)
 
-    # 3) Context-matched vector word FX on key phrases between scenes (chosen by word semantics, not blind modulo)
-    want_wfx = min(5, max(2, len(active) // 2)) if prof == "viral" else (3 if prof == "editorial" else 2)
+    # 3) Context-matched vector word FX on key phrases between scenes (restrained, breathable pacing)
+    if len(active) <= 6:
+        want_wfx = 1
+    elif len(active) <= 12:
+        want_wfx = 2
+    else:
+        want_wfx = 3 if prof == "viral" else 2
     word_fx_picks: List[WordFxPick] = []
     used_wfx_kinds = []
     for pos_i, (idx, c) in enumerate(active):

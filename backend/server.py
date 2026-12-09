@@ -421,10 +421,16 @@ def _run_transcribe_pipeline(job_id, opts):
                 face_timeline = []
         duration = dur or info.get("duration") or 0.0
 
-        _set_job(job_id, status="cutting", progress=85, message="Preparando decupagem e rastreamento facial…")
+        _set_job(job_id, status="cutting", progress=85, message="Decupando pausas, erros repetidos e rastreamento facial…")
         cuts_on = bool(opts.get("cuts", True))
+        remove_retakes = bool(opts.get("remove_retakes", True))
         rhythm = opts.get("rhythm", "natural")
-        keep_ranges = compute_keep_ranges(words, duration, cuts_enabled=cuts_on, rhythm=rhythm)
+        cut_meta = {}
+        keep_ranges = compute_keep_ranges(
+            words, duration, cuts_enabled=cuts_on, rhythm=rhythm,
+            remove_retakes=remove_retakes, meta_out=cut_meta,
+        )
+        retakes_removed = int(cut_meta.get("retakes_removed") or 0)
         captions = build_captions(words, keep_ranges, max_chars=int(opts.get("max_chars", 30)))
         # A posição dinâmica ("legenda caminhante", dyn_pos) é exclusiva do modelo
         # Editorial Dinâmico (editorial-motion) e é calculada na renderização,
@@ -439,14 +445,20 @@ def _run_transcribe_pipeline(job_id, opts):
             if ci in blur_idxs:
                 cap["auto_blur_focus"] = True
 
+        done_msg = (
+            f"Transcrição pronta! {retakes_removed} erro(s) repetido(s) cortado(s) automaticamente."
+            if retakes_removed > 0
+            else "Transcrição pronta! Confira e corrija as legendas antes de gerar o vídeo."
+        )
         _set_job(
             job_id,
             status="review",
             progress=100,
-            message="Transcrição pronta! Confira e corrija as legendas antes de gerar o vídeo.",
+            message=done_msg,
             info=info,
             duration=duration,
             keep_ranges=keep_ranges,
+            retakes_removed=retakes_removed,
             face_timeline=face_timeline,
             captions=captions,
             transcript=" ".join(w["w"] for w in words),

@@ -312,13 +312,10 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   }
   const modelDefFx = PV.STYLE_DEFAULTS[selectedStyle]?.fx || 'none';
   const activeFx = (currentStep === 4 && draftFx) ? draftFx : modelDefFx;
-  const activeCapFxs = (activeCap?.effects || []).map((ef) => ef.fx);
-  if (currentStep === 4 && isDraftFxPreviewing && draftFx) activeCapFxs.push(draftFx);
-  if (!activeCapFxs.length && modelDefFx !== 'none') activeCapFxs.push(modelDefFx);
-  const fxGapCls = classifyFxGapClass(activeCapFxs);
   const isDynMotion = (selectedStyle === 'editorial-motion' || activeCap?.style_id === 'editorial-motion') && !!activeCap?.dyn_pos;
   const effAlign = isDynMotion ? (activeCap.dyn_pos.align || 'center') : selectedAlign;
-  const fxCls = (modelDefFx !== 'none' ? ` has-fx-${modelDefFx}` : '') + fxGapCls;
+  // Effects must NEVER alter the user's caption spacing, shadows, or typography classes
+  const fxCls = (modelDefFx !== 'none' ? ` has-fx-${modelDefFx}` : '');
   const inKindCls = $('animInSelect')?.value || PV.STYLE_DEFAULTS[selectedStyle]?.animIn || 'pop';
   const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
   const hasColorAcc = (accentCol || '#FFFFFF').toUpperCase() !== '#FFFFFF';
@@ -481,39 +478,147 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   if (isLivePlaying && !previewExit) syncPlaybackWords();
 
   if (animate) {
-    let inKind = $('animInSelect')?.value || PV.STYLE_DEFAULTS[selectedStyle]?.animIn || 'pop';
-    if ($('blendAnimCheckbox')?.checked && activePreviewCaptionIdx >= 0 && (activePreviewCaptionIdx % 2 === 1)) {
-      inKind = (inKind === 'fade-in' || inKind === 'blur-fade') ? 'pop' : 'blur-fade';
-    }
-    const outKind = $('animOutSelect')?.value || 'fade-out';
+    const baseInKind = $('animInSelect')?.value || PV.STYLE_DEFAULTS[selectedStyle]?.animIn || 'pop';
+    const isBlend = !!$('blendAnimCheckbox')?.checked;
+    const capParity = Math.max(0, activePreviewCaptionIdx);
+    const blendSupportPool = ['blur-fade', 'slide-up', 'fade-in', 'reveal'];
+    const blendHeroPool = ['pop', 'scale-in', 'bounce', 'draw'];
+    const blendExitPool = ['fade-out', 'scale-in', 'slide-up', 'reveal'];
+    const outKind = isBlend
+      ? blendExitPool[capParity % blendExitPool.length]
+      : ($('animOutSelect')?.value || 'fade-out');
     const dSec = Number($('animDur')?.value || 0.28);
     const inten = Number($('animIntensity')?.value || 1.0);
+    const px = Math.round(14 * inten);
+
+    const buildInKeyframes = (kind) => {
+      switch (kind) {
+        case 'none':
+          return [{ opacity: 1, transform: 'none' }, { opacity: 1, transform: 'none' }];
+        case 'fade-in':
+          return [{ opacity: 0 }, { opacity: 1 }];
+        case 'blur-fade':
+          return [
+            { opacity: 0, transform: 'translateY(5px) scale(0.96)', filter: 'blur(3.2px)' },
+            { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+        case 'scale-in':
+          return [
+            { opacity: 0, transform: 'scale(0.80)' },
+            { opacity: 1, transform: 'scale(1.02)', offset: 0.70 },
+            { opacity: 1, transform: 'none' },
+          ];
+        case 'pop':
+          return [
+            { opacity: 0, transform: 'translateY(6px) scale(0.84)' },
+            { opacity: 1, transform: 'translateY(-1px) scale(1.07)', offset: 0.56 },
+            { opacity: 1, transform: 'none' },
+          ];
+        case 'bounce':
+          return [
+            { opacity: 0, transform: 'translateY(9px) scale(0.82)' },
+            { opacity: 1, transform: 'translateY(-2px) scale(1.09)', offset: 0.46 },
+            { opacity: 1, transform: 'translateY(1px) scale(0.965)', offset: 0.74 },
+            { opacity: 1, transform: 'none' },
+          ];
+        case 'slide-up':
+          return [
+            { opacity: 0, transform: `translateY(${px}px) scale(0.96)`, filter: 'blur(1px)' },
+            { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+        case 'slide-down':
+          return [
+            { opacity: 0, transform: `translateY(-${px}px) scale(0.96)`, filter: 'blur(1px)' },
+            { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+        case 'slide-left':
+          return [
+            { opacity: 0, transform: `translateX(${Math.round(px * 1.35)}px)`, filter: 'blur(1px)' },
+            { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+        case 'slide-right':
+          return [
+            { opacity: 0, transform: `translateX(-${Math.round(px * 1.35)}px)`, filter: 'blur(1px)' },
+            { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+        case 'reveal':
+          return [
+            { opacity: 0.2, clipPath: 'inset(100% 0 0 0)', transform: 'translateY(6px)' },
+            { opacity: 1, clipPath: 'inset(0 0 0 0)', transform: 'none' },
+          ];
+        case 'draw':
+          return [
+            { opacity: 0.2, clipPath: 'inset(0 100% 0 0)' },
+            { opacity: 1, clipPath: 'inset(0 0 0 0)' },
+          ];
+        case 'stagger':
+          return [
+            { opacity: 0, transform: 'translateY(10px) scale(0.91)', filter: 'blur(1px)' },
+            { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+        default:
+          return [
+            { opacity: 0, transform: 'translateY(5px) scale(0.94)', filter: 'blur(1.1px)' },
+            { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+      }
+    };
+
+    const buildOutKeyframes = (kind) => {
+      switch (kind) {
+        case 'none':
+          return [{ opacity: 1 }, { opacity: 1 }];
+        case 'scale-in':
+          return [{ opacity: 1, transform: 'none', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(0.84)', filter: 'blur(1.4px)' }];
+        case 'slide-up':
+          return [{ opacity: 1, clipPath: 'inset(0 0 0 0)' }, { opacity: 0, clipPath: 'inset(0 0 100% 0)' }];
+        case 'slide-down':
+          return [{ opacity: 1, clipPath: 'inset(0 0 0 0)' }, { opacity: 0, clipPath: 'inset(100% 0 0 0)' }];
+        case 'slide-left':
+          return [{ opacity: 1, clipPath: 'inset(0 0 0 0)' }, { opacity: 0, clipPath: 'inset(0 100% 0 0)' }];
+        case 'slide-right':
+          return [{ opacity: 1, clipPath: 'inset(0 0 0 0)' }, { opacity: 0, clipPath: 'inset(0 0 0 100%)' }];
+        case 'reveal':
+          return [{ opacity: 1, clipPath: 'inset(0 0 0 0)' }, { opacity: 0, clipPath: 'inset(50% 0 50% 0)' }];
+        default:
+          return [{ opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(1.4px)' }];
+      }
+    };
+
     if (!isLivePlaying) {
-      const tokens = [...ov.querySelectorAll('[data-widx]')];
+      const tokens = [...ov.querySelectorAll('[data-widx]')].sort((a, b) => Number(a.dataset.widx || 0) - Number(b.dataset.widx || 0));
       if (tokens.length) {
-        const isBounce = Boolean(bdInfo || inKind === 'bounce');
+        const stepDelay = (baseInKind === 'stagger') ? 120 : (bdInfo ? 110 : 90);
+        const durInMs = baseInKind === 'none' ? 1 : Math.max(210, Math.round(dSec * 820));
         tokens.forEach((node, idx) => {
           node.getAnimations?.().forEach((a) => a.cancel());
-          const keyframes = isBounce
-            ? [
-                { opacity: 0, transform: 'translateY(6px) scale(0.90)' },
-                { opacity: 1, transform: 'translateY(-1px) scale(1.03)', offset: 0.60 },
-                { opacity: 1, transform: 'none' },
-              ]
-            : [
-                { opacity: 0, transform: 'translateY(5px) scale(0.94)', filter: 'blur(1.2px)' },
-                { opacity: 1, transform: 'none', filter: 'blur(0px)' },
-              ];
-          node.animate(keyframes, {
-            duration: isBounce ? 310 : Math.max(220, Math.round(dSec * 720)),
-            delay: idx * (bdInfo ? 115 : 95),
+          const isHeroTok = node.tagName === 'STRONG' || !!node.closest('strong');
+          const tokKind = bdInfo
+            ? 'bounce'
+            : (isBlend ? (isHeroTok ? blendHeroPool[capParity % blendHeroPool.length] : blendSupportPool[capParity % blendSupportPool.length]) : baseInKind);
+          const aIn = node.animate(buildInKeyframes(tokKind), {
+            duration: tokKind === 'none' ? 1 : durInMs,
+            delay: idx * stepDelay,
             fill: 'both',
             easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
           });
+          if (previewExit && outKind !== 'none') {
+            const totalInEnd = tokens.length * stepDelay + durInMs + 420;
+            aIn.onfinish = () => {
+              setTimeout(() => {
+                if (isLivePlaying) return;
+                node.animate(buildOutKeyframes(outKind), {
+                  duration: Math.max(180, Math.round(dSec * 620)),
+                  fill: 'forwards',
+                  easing: 'cubic-bezier(0.4, 0, 1, 1)',
+                });
+              }, Math.max(240, totalInEnd - (idx * stepDelay + durInMs)));
+            };
+          }
         });
       } else {
         [...ov.querySelectorAll('.row-wrap')].forEach((node, idx) => {
-          PV.animateElementInOut(node, inKind, outKind, dSec, inten, false, idx * 35);
+          PV.animateElementInOut(node, baseInKind, outKind, dSec, inten, previewExit, idx * 35);
         });
       }
     }
@@ -1614,7 +1719,12 @@ async function runOneClickPipeline(chosenPreset = null) {
     }
     const tr = await safeJson(await fetch('/api/transcribe', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ job_id: currentJobId, cuts: $('cutsToggle')?.checked ?? true, rhythm: selectedRhythm || 'natural' }),
+      body: JSON.stringify({
+        job_id: currentJobId,
+        cuts: $('cutsToggle')?.checked ?? true,
+        remove_retakes: $('retakesToggle')?.checked ?? true,
+        rhythm: selectedRhythm || 'natural',
+      }),
     }));
     if (tr.error) throw new Error(tr.error);
     while (true) {
@@ -1709,7 +1819,12 @@ async function runTranscribeOnly() {
     }
     const tr = await safeJson(await fetch('/api/transcribe', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ job_id: currentJobId, cuts: $('cutsToggle').checked, rhythm: selectedRhythm }),
+      body: JSON.stringify({
+        job_id: currentJobId,
+        cuts: $('cutsToggle').checked,
+        remove_retakes: $('retakesToggle')?.checked ?? true,
+        rhythm: selectedRhythm,
+      }),
     }));
     if (tr.error) throw new Error(tr.error);
     while (true) {
@@ -2763,11 +2878,7 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
       });
     });
 
-    if (res.recommended_filter && res.recommended_filter !== 'none') {
-      selectedColorFilter = res.recommended_filter;
-      $('filterGrid')?.querySelectorAll('.filter-chip').forEach((ch) => ch.classList.toggle('is-active', ch.dataset.filter === selectedColorFilter));
-      syncVideoFilterClasses();
-    }
+    // Não alterar filtro de cor do vídeo nem estilo da legenda no Diretor IA — apenas efeitos e cenas!
 
     // 4) Guardar ideias de Capa Pro (Modelos 1, 2 e 3) e preencher o modelo ativo
     aiCoverIdeasMap = {};

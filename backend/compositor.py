@@ -255,13 +255,13 @@ def emit_ass_graphic_fx(
     fx_color = _hex_to_ass_bgr(raw_col) if raw_col else default_accent_ass
     thick_px = max(1.2, float(cfg.get("thickness") or 2.2)) * scale_f
     len_mult = max(0.55, min(1.40, float(cfg.get("length_pct") or cfg.get("size_pct") or 100) / 100.0))
-    draw_ms = min(max(180, min(1100, int(float(cfg.get("dur") or 0.36) * 1000))), max(130, int(dur_ms * 0.62)))
+    draw_ms = min(max(180, min(920, int(float(cfg.get("dur") or 0.30) * 1000))), max(130, int(dur_ms * 0.56)))
     anim_out = (cfg.get("anim_out") or "fade-out").lower()
     dy_off = int(float(cfg.get("pos_offset_y") or 0) * scale_f)
     cy_adj = cy + dy_off
-    exit_dur = min(130, max(70, int(dur_ms * 0.14)))
+    exit_dur = min(190, max(95, int(dur_ms * 0.18)))
     ex_s = max(min(draw_ms, max(120, dur_ms - exit_dur - 40)), dur_ms - exit_dur)
-    ex_t = f"\\t({ex_s},{dur_ms},0.45,\\alpha&HFF&)" if (dur_ms > exit_dur + 80 and anim_out != "none") else ""
+    ex_t = f"\\t({ex_s},{dur_ms},0.42,\\alpha&HFF&\\fscx97\\fscy97)" if (dur_ms > exit_dur + 80 and anim_out != "none") else ""
 
     def _emit_line_clip(bw_v, lh_v, x0_v, y0_v, path_str, direction="ltr", rot_tag="", layer=3, pad_y=6):
         c0 = f"\\clip({x0_v + bw_v - 4},{y0_v - pad_y},{x0_v + bw_v + 6},{y0_v + lh_v + pad_y})" if direction == "rtl" else f"\\clip({x0_v - 6},{y0_v - pad_y},{x0_v + 4},{y0_v + lh_v + pad_y})"
@@ -270,8 +270,8 @@ def emit_ass_graphic_fx(
         px = cx if rot_tag else x0_v
         events.append(
             f"Dialogue: {layer},{t0s},{t1s},Main,,0,0,0,,"
-            f"{{\\an{an}\\pos({px},{y0_v}){rot_tag}\\p1\\1c{fx_color}\\1a&H00&\\3c&H50000000&\\bord0.5\\shad0\\blur0.4"
-            f"{c0}\\t(20,{draw_ms},0.28,{c1}){ex_t}}}{path_str}{{\\p0}}"
+            f"{{\\an{an}\\pos({px},{y0_v}){rot_tag}\\p1\\1c{fx_color}\\1a&H00&\\bord0\\shad0\\blur0.3"
+            f"{c0}\\t(10,{draw_ms},0.22,{c1}){ex_t}}}{path_str}{{\\p0}}"
         )
 
     if fx_kind in ("pill", "bar", "hand-mark"):
@@ -280,23 +280,17 @@ def emit_ass_graphic_fx(
         rx = max(8, min(26, int(bh * (0.20 if fx_kind == "hand-mark" else 0.34))))
         x0, y0 = int(cx - bw // 2), int(cy_adj - bh // 2)
         rot = "\\frz-2" if fx_kind == "hand-mark" else ""
-        alpha = "&H24&" if fx_kind == "hand-mark" else "&H0A&"
+        alpha = "&H24&" if fx_kind == "hand-mark" else "&H0E&"
         path = (
             f"m {rx} 0 l {bw - rx} 0 b {bw} 0 {bw} {rx} {bw} {rx} "
             f"l {bw} {bh - rx} b {bw} {bh} {bw - rx} {bh} {bw - rx} {bh} "
             f"l {rx} {bh} b 0 {bh} 0 {bh - rx} 0 {bh - rx} l 0 {rx} b 0 0 {rx} 0 {rx} 0"
         )
-        # Soft spatial elevation shadow under the capsule so white/gold pills pop over bright clothes or walls
-        sh_y = y0 + max(2, int(3 * scale_f))
-        events.append(
-            f"Dialogue: 0,{t0s},{t1s},Main,,0,0,0,,"
-            f"{{\\an7\\pos({x0},{sh_y}){rot}\\p1\\1c&H000000&\\1a&H96&\\bord0\\shad0\\blur{round(max(4.5, 6.5 * scale_f), 1)}"
-            f"\\clip({x0 - 8},{y0 - 8},{x0 + 6},{y0 + bh + 12})\\t(0,{draw_ms},0.28,\\clip({x0 - 8},{y0 - 8},{x0 + bw + 8},{y0 + bh + 12})){ex_t}}}{path}{{\\p0}}"
-        )
+        # Clean, shadow-free capsule/marker draw so effects NEVER cast dark shadows onto captions
         events.append(
             f"Dialogue: 0,{t0s},{t1s},Main,,0,0,0,,"
             f"{{\\an7\\pos({x0},{y0}){rot}\\p1\\1c{fx_color}\\1a{alpha}\\bord0\\shad0"
-            f"\\clip({x0},{y0},{x0 + 6},{y0 + bh})\\t(0,{draw_ms},0.28,\\clip({x0},{y0},{x0 + bw},{y0 + bh})){ex_t}}}{path}{{\\p0}}"
+            f"\\clip({x0},{y0},{x0 + 6},{y0 + bh})\\t(0,{draw_ms},0.22,\\clip({x0},{y0},{x0 + bw},{y0 + bh})){ex_t}}}{path}{{\\p0}}"
         )
         return
 
@@ -394,8 +388,8 @@ def emit_ass_graphic_fx(
             )
             events.append(
                 f"Dialogue: 3,{t0s},{t1s},Main,,0,0,0,,"
-                f"{{\\an5\\pos({cx},{cy_adj + int(box_h * 0.03)})\\p1\\1c{fx_color}\\1a&H00&\\3c&H60000000&\\bord0.5\\shad0"
-                f"\\fscx116\\fscy116\\alpha&HAA&\\t(20,{draw_ms},0.26,\\fscx100\\fscy100\\alpha&H00&){ex_t}}}{bpath}{{\\p0}}"
+                f"{{\\an5\\pos({cx},{cy_adj + int(box_h * 0.03)})\\p1\\1c{fx_color}\\1a&H00&\\bord0\\shad0"
+                f"\\fscx114\\fscy114\\alpha&HAA&\\t(15,{draw_ms},0.22,\\fscx100\\fscy100\\alpha&H00&){ex_t}}}{bpath}{{\\p0}}"
             )
             return
         bw = max(100, int((box_w + 48 * scale_f) * len_mult))
