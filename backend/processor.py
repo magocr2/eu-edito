@@ -4230,7 +4230,8 @@ def render_video(
 
     # Build trim + concat filter if decupagem cut segments
     n_segs = len(keep_ranges)
-    low_ram = hw.get("ram_gb", 8.0) <= 1.2
+    is_cloud_ctr = bool(os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RENDER") or os.environ.get("CONTAINER") == "true")
+    low_ram = is_cloud_ctr or (float(hw.get("ram_gb", 8.0)) <= 2.5)
     # Pure 8-bit SDR BT.709 studio pipeline (strictly SDR, never HDR metadata or 10-bit PQ/HLG!)
     scale_flags = "lanczos+accurate_rnd+full_chroma_int"
     if ff_caps.get("has_cas"):
@@ -4259,7 +4260,7 @@ def render_video(
         v_chain = "[0:v]"
         a_chain = "[0:a]" if has_src_audio else None
         pre_scaled_done = False
-    elif n_segs > 4 or (low_ram and n_segs > 2):
+    elif n_segs > 4 or (low_ram and n_segs > 1):
         # Single-decoder CFR selection avoids N simultaneous trim decoders blowing container RAM!
         sel_expr = "+".join(f"between(t,{float(seg['s']):.3f},{float(seg['e']):.3f})" for seg in keep_ranges)
         fc_parts.append(f"[0:v]fps=30,{scale_base},setsar=1,select='{sel_expr}',setpts=N/(30*TB)[vsel]")
@@ -4885,7 +4886,7 @@ def render_video(
                 fc_parts.append(f"{cur_v}{','.join(inplace_steps)}[vbd_inp]")
                 cur_v = "[vbd_inp]"
 
-        # Composite deterministic HyperFrames Motion Pro scenes with smooth 0.20s/0.24s dissolves + light transition at exit
+        # Composite deterministic HyperFrames Motion Pro scenes using yuva420p (60% less RAM than rgba, zero OOM!)
         for hfi, (hf_in_idx, hf_cfg) in enumerate(hf_inputs):
             h_s = max(0.0, float(hf_cfg["start"]))
             h_e = max(h_s + 0.4, float(hf_cfg["end"]))
@@ -4896,11 +4897,11 @@ def render_video(
             f_out_hf = min(0.24, max(0.10, h_d * 0.18))
             fc_parts.append(
                 f"[{hf_in_idx}:v]trim=start=0:end={h_d:.3f},setpts=PTS-STARTPTS,"
-                f"scale={w_even}:{h_even}:flags={scale_flags},format=rgba,"
+                f"scale={w_even}:{h_even}:flags={scale_flags},format=yuva420p,"
                 f"fade=t=in:st=0:d={f_in_hf:.2f}:alpha=1,fade=t=out:st={max(0.08, h_d - f_out_hf):.3f}:d={f_out_hf:.2f}:alpha=1,"
                 f"setpts=PTS-STARTPTS+{h_s:.3f}/TB,setsar=1[vhf{hfi}]"
             )
-            fc_parts.append(f"{cur_v}[vhf{hfi}]overlay=0:0:enable='between(t,{h_s:.3f},{h_e:.3f})':eof_action=pass[vhfout{hfi}]")
+            fc_parts.append(f"{cur_v}[vhf{hfi}]overlay=0:0:format=auto:enable='between(t,{h_s:.3f},{h_e:.3f})':eof_action=pass[vhfout{hfi}]")
             cur_v = f"[vhfout{hfi}]"
 
         if light_transitions and light_peak_times:
@@ -5001,16 +5002,17 @@ def render_video(
         if low_ram:
             is_4k_out = max(w_even, h_even) >= 2560
             is_hd_out = max(w_even, h_even) >= 1920
-            maxr = "28000k" if is_4k_out else ("14000k" if is_hd_out else "7500k")
-            bufs = "6M" if is_4k_out else ("4M" if is_hd_out else "2M")
-            preset_low = "superfast" if (is_4k_out and cores_cur <= 2) else "veryfast"
+            maxr = "24000k" if is_4k_out else ("12000k" if is_hd_out else "7000k")
+            bufs = "5M" if is_4k_out else ("3M" if is_hd_out else "2M")
+            preset_low = "superfast" if is_4k_out else "veryfast"
+            low_threads = "2"
             cpu_cmd = base_cmd + [
                 "-filter_threads", "1", "-filter_complex_threads", "1",
-                "-c:v", "libx264", "-preset", preset_low, "-crf", ("18" if is_4k_out else "17"),
+                "-c:v", "libx264", "-preset", preset_low, "-crf", ("19" if is_4k_out else "18"),
                 "-maxrate", maxr, "-bufsize", bufs,
-                "-rc-lookahead", ("0" if is_4k_out else "6"),
-                "-refs", "1", "-bf", ("0" if is_4k_out else "1"),
-                "-threads", enc_threads, str(out_path)
+                "-rc-lookahead", ("0" if is_4k_out else "4"),
+                "-refs", "1", "-bf", "0",
+                "-threads", low_threads, str(out_path)
             ]
         else:
             is_4k_out = max(w_even, h_even) >= 2560

@@ -521,6 +521,7 @@ def _run_render_pipeline(job_id, opts):
             accent_hex=str(opts.get("accent_color", "")),
             progress_cb=lambda p, m="Gerando cenas Motion Pro…": _set_job(job_id, status="rendering", progress=p, message=m),
         )
+        release_whisper_memory()
 
         # Resolve subtitles, shared typography/animation overrides, vector graphic FX & media compositions
         def _sf(val, default):
