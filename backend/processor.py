@@ -330,8 +330,9 @@ def concat_videos(take_paths, take_names, out_path, hw=None):
         cur_t += dur
         cmd += ["-i", str(tp)]
         filter_parts.append(
-            f"[{i}:v]scale={base_w}:{base_h}:force_original_aspect_ratio=decrease,"
-            f"pad={base_w}:{base_h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30,format=yuv420p[v{i}]"
+            f"[{i}:v]scale={base_w}:{base_h}:force_original_aspect_ratio=decrease:out_color_matrix=bt709:out_range=tv,"
+            f"pad={base_w}:{base_h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30,format=yuv420p,"
+            f"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[v{i}]"
         )
         if info.get("has_audio"):
             filter_parts.append(f"[{i}:a]aresample=44100:async=1,aformat=sample_fmts=fltp:channel_layouts=stereo[a{i}]")
@@ -344,6 +345,7 @@ def concat_videos(take_paths, take_names, out_path, hw=None):
         "-filter_complex", ";".join(filter_parts),
         "-map", "[outv]", "-map", "[outa]",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "15", "-pix_fmt", "yuv420p",
+        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
         str(out_path),
     ]
@@ -4193,7 +4195,6 @@ def render_video(
 
     src_info = probe_video(src_path)
     has_src_audio = bool(src_info.get("has_audio", True))
-    is_src_hdr = bool(src_info.get("is_hdr", False))
 
     w_even = width - (width % 2)
     h_even = height - (height % 2)
@@ -4230,16 +4231,17 @@ def render_video(
     # Build trim + concat filter if decupagem cut segments
     n_segs = len(keep_ranges)
     low_ram = hw.get("ram_gb", 8.0) <= 1.2
-    # FFmpeg 9.1 Studio Scaling + Contrast Adaptive Sharpening (CAS)
-    # Note: avoid raw zscale=t=linear without explicit transfer validation because iPhone HLG/DV clips often throw
-    # 'code 3074: no path between colorspaces' in zscale; swscale + format=yuv420p handles all phone profiles safely.
+    # Pure 8-bit SDR BT.709 studio pipeline (strictly SDR, never HDR metadata or 10-bit PQ/HLG!)
     scale_flags = "lanczos+accurate_rnd+full_chroma_int"
-    hdr_tonemap = ""
     if ff_caps.get("has_cas"):
         sharp_filter = ",cas=strength=0.22" if max(w_even, h_even) >= 2160 else (",cas=strength=0.17" if max(w_even, h_even) >= 1920 else "")
     else:
         sharp_filter = ",unsharp=5:5:0.32:3:3:0.0" if max(w_even, h_even) >= 2160 else (",unsharp=3:3:0.24:3:3:0.0" if max(w_even, h_even) >= 1920 else "")
-    scale_base = f"{hdr_tonemap}scale={w_even}:{h_even}:force_original_aspect_ratio=decrease:flags={scale_flags},pad={w_even}:{h_even}:(ow-iw)/2:(oh-ih)/2:black{sharp_filter}"
+    scale_base = (
+        f"scale={w_even}:{h_even}:force_original_aspect_ratio=decrease:flags={scale_flags}:out_color_matrix=bt709:out_range=tv,"
+        f"pad={w_even}:{h_even}:(ow-iw)/2:(oh-ih)/2:black,format=yuv420p,"
+        f"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv{sharp_filter}"
+    )
 
     total_keep_dur = max(0.5, sum(max(0.1, float(seg["e"]) - float(seg["s"])) for seg in keep_ranges))
     cut_seams = []
@@ -4924,7 +4926,9 @@ def render_video(
 
     base_cmd = [ffmpeg, "-nostdin", "-y", "-i", str(src_path)] + extra_inputs + map_args + [
         "-map_metadata", "-1",
-        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"
+        "-pix_fmt", "yuv420p",
+        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"
     ]
 
     def _run_ffmpeg_with_progress(cmd_list, timeout_sec=420):
@@ -5020,7 +5024,11 @@ def render_video(
         rc_cpu, err_txt = _run_ffmpeg_with_progress(cpu_cmd, timeout_sec=420)
         if rc_cpu != 0 or not Path(out_path).exists() or Path(out_path).stat().st_size < 1024:
             # Safe low-memory fallback render: strips complex overlays/backdrop/audio filters that could OOM or fail on exotic phone codecs
-            safe_scale = f"scale={w_even}:{h_even}:force_original_aspect_ratio=decrease:flags=bilinear,pad={w_even}:{h_even}:(ow-iw)/2:(oh-ih)/2:black"
+            safe_scale = (
+                f"scale={w_even}:{h_even}:force_original_aspect_ratio=decrease:flags=bilinear:out_color_matrix=bt709:out_range=tv,"
+                f"pad={w_even}:{h_even}:(ow-iw)/2:(oh-ih)/2:black,format=yuv420p,"
+                f"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+            )
             if n_segs == 1 and keep_ranges[0]["s"] == 0.0 and float(keep_ranges[0]["e"]) >= max(0.0, src_dur_val - 0.15):
                 safe_map = [
                     "-vf", f"{safe_scale},subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'",
@@ -5036,7 +5044,9 @@ def render_video(
                     safe_map = ["-filter_complex", ";".join(safe_fc), "-map", "[vout]"]
             safe_cmd = [ffmpeg, "-nostdin", "-y", "-i", str(src_path)] + safe_map + [
                 "-map_metadata", "-1", "-filter_threads", "1", "-filter_complex_threads", "1",
-                "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "superfast", "-crf", "19",
+                "-pix_fmt", "yuv420p",
+                "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+                "-c:v", "libx264", "-preset", "superfast", "-crf", "19",
                 "-refs", "1", "-bf", "0", "-threads", "2",
                 "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out_path)
             ]
