@@ -498,41 +498,37 @@ def _match_specialist_scene_for_caption(cap: dict, prev_txt: str, next_txt: str,
         fx_q = "hf-quote-editorial" if profile in ("editorial", "storytelling") else "hf-editorial-highlight"
         return 4.9, fx_q, meta, f"Destaque editorial em '{hero_txt}'"
 
-    # Narrative climax fallback: vary cleanly between Kinetic Shutters, P&B Black, and P&B White based on video profile
+    # Narrative climax fallback: true Motion Pro retention variety (NEVER repetitive plain P&B plates in Viral/Retention!)
+    if profile == "viral":
+        _viral_rot = [
+            "hf-kinetic-shutters", "hf-focus-frame", "hf-breaking-ticker",
+            "hf-versus-split", "hf-stat-pills", "hf-audio-wave",
+            "hf-browser-card", "hf-social-proof", "hf-editorial-highlight",
+        ]
+        _v_seed = int(hashlib.md5((raw + hero_txt).encode("utf-8", "ignore")).hexdigest()[:8], 16)
+        v_fx = _viral_rot[(_v_seed + theme_info["digest"]) % len(_viral_rot)]
+        return 4.6, v_fx, meta, f"Quebra visual de retenção em '{hero_txt}'"
     if profile == "editorial":
-        meta["pb_theme"] = "white"
-        return 4.2, "contrast-white", meta, f"Cena P&B Branca limpa em '{hero_txt}'"
-    if theme_info["digest"] % 3 == 0:
-        return 4.4, "hf-kinetic-shutters", meta, f"Tipografia cinética para '{hero_txt}'"
-    pb_fx = "contrast-white" if (theme_info["digest"] % 2 == 1) else "contrast-flash"
-    meta["pb_theme"] = "white" if pb_fx == "contrast-white" else "black"
-    return 4.3, pb_fx, meta, f"Cena P&B em '{hero_txt}'"
+        return 4.3, "hf-quote-editorial", meta, f"Quadro editorial de autoridade em '{hero_txt}'"
+    return 4.3, "hf-editorial-highlight", meta, f"Destaque narrativo em '{hero_txt}'"
 
 
-_SYSTEM_PROMPT = """Você é o Diretor Criativo Sênior de Reels, TikTok e Shorts do estúdio EU EDITO (Brasil).
-Sua missão NÃO é aplicar uma fórmula repetida: você deve LER E ENTENDER a transcrição real deste vídeo específico, o ritmo da fala, o tema e o sentido de cada frase para dirigir:
-1. ESTILO E MOOD DO VÍDEO (recommended_style, recommended_finish, recommended_accent, recommended_anim_in):
-   - Escolha o modelo que combina com o conteúdo deste vídeo entre: frosted-glass, titanium-pro, classic, clean-9, clean-11, clean-15, editorial-noir, big-word, editorial-serif, layered-type, studio-pill-mono, highlight-words, clean-dynamic, anton-impact, oswald-clean, instrument-chic, playfair-lux.
-   - recommended_finish: 'glass' (vidro fosco translúcido), 'balanced' (sombra suave natural), 'crisp' (placa nítida), ou 'neon'.
-2. DESTAQUE INTELIGENTE DE PALAVRAS EM TODAS AS FRASES (highlight_fixes):
-   - Analise CADA frase (cap_idx) e escolha `main_indices`:
-     * Se uma palavra sozinha perde força sem a parceira, destaque as 2 a 4 palavras compostas juntas! Ex.: "meu aplicativo", "faria diferente", "mais de R$ 10.000", "inteligência artificial", "passo a passo", "não funciona".
-     * Se a frase for curta (2 a 3 palavras) e inteira de impacto ("Isso muda tudo!", "Presta atenção nisso"), destaque TODAS as palavras da frase!
-     * Se apenas 1 palavra for o núcleo forte e o resto tiver 2+ palavras de apoio, destaque só essa 1 palavra.
-     * REGRA DE OURO DE LINHAS: NUNCA deixe 1 única palavra solta não-destacada antes ou depois do destaque (ex.: em frase de 3 palavras, nunca destaque só a palavra do meio deixando 1 palavra solta antes e 1 depois).
-3. CENAS & MOTION PRO CONTEXTUAIS (scene_picks):
-   - NUNCA coloque cena em cap_idx=0 quando houver 3+ falas, e NUNCA cole duas cenas seguidas.
-   - Escolha entre as 16 cenas Motion Pro ('hf-*') e cenas P&B ('contrast-flash' = fundo todo preto, 'contrast-white' = fundo todo branco) conforme o que está sendo dito NAQUELA FRASE:
-     * hf-money-odometer (valores/R$/metas), hf-kpi-ring (%/taxas), hf-roi-multiplier (multiplicação/escala 2x/10x), hf-growth-chart (crescimento/resultados),
-     * hf-versus-split (comparação comum vs diferencial), hf-myth-truth (mito/erro riscado vs verdade),
-     * hf-timeline-steps (etapas 01->02->03), hf-checklist-steps (checklist validada),
-     * hf-search-spotlight (busca/app/ferramenta), hf-focus-frame (mira/foco técnico),
-     * hf-chat-notification (mensagem/fala/cliente), hf-launchpad-cta (chamada de ação/clique),
-     * hf-kinetic-shutters (pôster tipográfico de impacto), hf-quote-editorial (citação de autoridade), hf-editorial-highlight (grifo de revista), hf-alert-pulse (alerta/erro crítico),
-     * contrast-flash (Cena P&B toda preta), contrast-white (Cena P&B toda branca).
-   - PROIBIDO texto genérico como "DESTAQUE EM FOCO"! Preencha `kicker`, `headline`, `subtext` (e `compare_left`/`compare_right` ou `step_items` quando aplicável) com palavras REAIS extraídas do contexto da fala!
-4. EFEITOS GRÁFICOS NAS PALAVRAS ENTRE CENAS (word_fx_picks):
-   - Varie os traços de acordo com a intenção da palavra (underline-glow, hand-circle, pill, strike, box-draw, cam-frame, hand-mark, underline-wave, brackets, arrow-curved) sem repetir sempre o mesmo.
+_SYSTEM_PROMPT = """Você é o Diretor Criativo Sênior de Retenção de Reels, TikTok e Shorts do estúdio EU EDITO (Brasil), estilo edição profissional de After Effects / Premiere Pro.
+Sua missão NÃO é aplicar uma fórmula repetida nem poluir palavras com sublinhados/caixinhas genéricas: você deve LER E ENTENDER a transcrição real deste vídeo específico, identificar os momentos reais de QUEBRA DE PADRÃO / RETENÇÃO (gancho, virada, prova, número, contraste, explicação de produto, chamada final) e dirigir:
+1. DESTAQUE LIMPO DE PALAVRAS (highlight_fixes):
+   - Analise CADA frase (cap_idx) e escolha `main_indices` com no MÁXIMO 1 a 2 palavras-chave fortes por frase normal (só use 3+ palavras em frases raras de clímax de impacto).
+   - REGRA DE OURO DE LINHAS: NUNCA deixe 1 única palavra solta não-destacada antes ou depois do destaque.
+2. CENAS MOTION PRO FOCADAS EM RETENÇÃO REAL (scene_picks):
+   - NUNCA repita a mesma cena duas vezes no mesmo vídeo, e varie criativamente entre as 22 cenas Motion Pro ('hf-*') conforme o sentido exato daquela fala:
+     * Dados/Dinheiro/Escala: hf-money-odometer (R$/valores/metas), hf-kpi-ring (%/taxas), hf-roi-multiplier (2x/10x/escala), hf-growth-chart (crescimento/evolução), hf-stat-pills (pilha de métricas), hf-price-anchor (âncora de valor/oferta).
+     * Virada/Contraste/Verdade: hf-versus-split (antes vs depois), hf-myth-truth (mito riscado vs verdade), hf-alert-pulse (alerta/erro crítico), hf-breaking-ticker (novidade/mudança).
+     * Produto/Método/Prova: hf-browser-card (app/site/interface), hf-search-spotlight (pesquisa/descoberta), hf-timeline-steps (etapas 01->02->03), hf-checklist-steps (passos verificados), hf-social-proof (prova/resultado), hf-focus-frame (visor óptico técnico), hf-audio-wave (fala/estúdio), hf-chat-notification (mensagem/feedback).
+     * Clímax/Autoridade/CTA: hf-kinetic-shutters (tipografia cinética de impacto), hf-quote-editorial (frase de autoridade), hf-editorial-highlight (destaque de revista), hf-launchpad-cta (chamada de ação final).
+   - NO PERFIL 'viral': prefira SEMPRE cenas Motion Pro ('hf-*') bem espaçadas para gerar retenção visual real (quebras de padrão de estúdio). Evite telas P&B genéricas repetitivas.
+   - PROIBIDO texto genérico como "DESTAQUE EM FOCO"! Preencha `kicker`, `headline`, `subtext` (e `compare_left`/`compare_right` ou `step_items`) com texto REAL derivado da fala daquela frase.
+3. EFEITOS EM PALAVRAS (word_fx_picks):
+   - PROIBIDO aplicar 'pill', 'hand-mark' ou qualquer 'underline*' (palavras com fundo ou sublinhados poluem o vídeo e parecem edição amadora).
+   - NO PERFIL 'viral': deixe `word_fx_picks` VAZIO (`[]`) — retenção de alto nível vem de cenas Motion Pro limpas e ritmo, NÃO de rabiscos ou fundos em palavras!
 
 Responda EXCLUSIVAMENTE em JSON válido seguindo o schema DirectorResult."""
 
@@ -665,35 +661,31 @@ def _validate_and_clean(raw: DirectorResult, captions, provider_name: str, profi
     raw.scene_picks = clean_picks
     scene_idxs = set(used_idxs)
 
+    # Clean retention-focused word FX: ZERO ugly background pills or underlines in Viral/Retention mode!
+    _BANNED_AUTO_WFX = {"pill", "bar", "hand-mark", "underline", "underline-glow", "underline-double", "underline-wave", "hand-underline", "top-bar-line"}
     clean_wfx = []
-    used_wfx = set()
-    if active_cnt <= 6:
-        max_wfx = 1
-    elif active_cnt <= 12:
-        max_wfx = 2
-    else:
-        max_wfx = 3 if profile == "viral" else 2
-    for wf in raw.word_fx_picks:
-        if not (0 <= wf.cap_idx < n) or captions[wf.cap_idx].get("cut"):
-            continue
-        if wf.cap_idx in scene_idxs or wf.cap_idx in used_wfx:
-            continue
-        if active_cnt >= 6 and any(abs(wf.cap_idx - u) <= 1 for u in used_wfx):
-            continue
-        if wf.fx not in VALID_WORD_FX:
-            wf.fx = "underline-glow"
-        toks = str(captions[wf.cap_idx].get("text") or "").replace("|", " ").replace("\n", " ").split()
-        valid_wi = [int(i) for i in (wf.word_indices or []) if 0 <= int(i) < len(toks)][:4]
-        if not valid_wi and toks:
-            valid_wi = hl_lookup.get(wf.cap_idx) or [len(toks) - 1]
-        if valid_wi:
-            wf.word_indices = valid_wi
-            clean_wfx.append(wf)
-            used_wfx.add(wf.cap_idx)
-        if len(clean_wfx) >= max_wfx:
-            break
-    if not clean_wfx and fallback.word_fx_picks:
-        clean_wfx = [w for w in fallback.word_fx_picks if w.cap_idx not in scene_idxs][:max_wfx]
+    if profile != "viral":
+        used_wfx = set()
+        max_wfx = 1 if active_cnt <= 8 else 2
+        for wf in raw.word_fx_picks:
+            if not (0 <= wf.cap_idx < n) or captions[wf.cap_idx].get("cut"):
+                continue
+            if wf.cap_idx in scene_idxs or wf.cap_idx in used_wfx:
+                continue
+            if active_cnt >= 6 and any(abs(wf.cap_idx - u) <= 1 for u in used_wfx):
+                continue
+            if wf.fx not in VALID_WORD_FX or wf.fx in _BANNED_AUTO_WFX:
+                continue
+            toks = str(captions[wf.cap_idx].get("text") or "").replace("|", " ").replace("\n", " ").split()
+            valid_wi = [int(i) for i in (wf.word_indices or []) if 0 <= int(i) < len(toks)][:2]
+            if not valid_wi and toks:
+                valid_wi = (hl_lookup.get(wf.cap_idx) or [len(toks) - 1])[:2]
+            if valid_wi:
+                wf.word_indices = valid_wi
+                clean_wfx.append(wf)
+                used_wfx.add(wf.cap_idx)
+            if len(clean_wfx) >= max_wfx:
+                break
     raw.word_fx_picks = clean_wfx
 
     by_tpl = {ci.template_id: ci for ci in raw.cover_ideas if ci.template_id in ("model-1", "model-2", "model-3")}
@@ -798,18 +790,15 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
         if any(abs(idx - u) <= scene_gap_h for u in scene_used):
             continue
         chosen_fx = fx
-        # Avoid repeating the exact same Motion scene twice in the same short video
+        # Guarantee every Motion Pro scene in the video is unique (rotate across full specialist pool!)
         if chosen_fx in fx_used:
-            alt_pool = {
-                "hf-search-spotlight": "hf-focus-frame",
-                "hf-focus-frame": "hf-kinetic-shutters",
-                "hf-money-odometer": "hf-growth-chart",
-                "hf-growth-chart": "hf-roi-multiplier",
-                "hf-checklist-steps": "hf-timeline-steps",
-                "contrast-flash": "hf-kinetic-shutters",
-                "contrast-white": "hf-quote-editorial",
-            }
-            chosen_fx = alt_pool.get(chosen_fx, chosen_fx)
+            _alt_order = [
+                "hf-kinetic-shutters", "hf-browser-card", "hf-versus-split", "hf-stat-pills",
+                "hf-focus-frame", "hf-growth-chart", "hf-timeline-steps", "hf-breaking-ticker",
+                "hf-social-proof", "hf-roi-multiplier", "hf-audio-wave", "hf-checklist-steps",
+                "hf-price-anchor", "hf-editorial-highlight", "hf-quote-editorial", "hf-launchpad-cta",
+            ]
+            chosen_fx = next((a for a in _alt_order if a not in fx_used), chosen_fx)
         picks.append(ScenePick(
             cap_idx=idx,
             fx=chosen_fx,
@@ -830,50 +819,37 @@ def _heuristic_director(captions, profile: str = "viral", default_filter: str = 
             break
     picks.sort(key=lambda p: p.cap_idx)
 
-    # 3) Context-matched vector word FX on key phrases between scenes (restrained, breathable pacing)
-    if len(active) <= 6:
-        want_wfx = 1
-    elif len(active) <= 12:
-        want_wfx = 2
-    else:
-        want_wfx = 3 if prof == "viral" else 2
+    # 3) Clean architectural word accents ONLY for editorial/storytelling (ZERO pills or underlines in Viral/Retention!)
     word_fx_picks: List[WordFxPick] = []
-    used_wfx_kinds = []
-    for pos_i, (idx, c) in enumerate(active):
-        if len(word_fx_picks) >= want_wfx:
-            break
-        if idx in scene_used:
-            continue
-        if len(active) >= 6 and any(abs(idx - wf.cap_idx) <= 1 for wf in word_fx_picks):
-            continue
-        toks = str(c.get("text") or "").replace("|", " ").replace("\n", " ").split()
-        if not toks:
-            continue
-        m_span = hl_by_idx.get(idx) or _compute_semantic_highlight_indices(toks)
-        span_txt = " ".join(toks[i] for i in m_span if 0 <= i < len(toks))
-        low_span = _norm(span_txt)
-
-        if any(k in low_span for k in ("erro", "errado", "nao", "nunca", "mito", "antigo")):
-            cand_fx = "strike"
-        elif any(k in low_span for k in ("foco", "olha", "veja", "sistema", "app", "aplicativo", "tela")):
-            cand_fx = "cam-frame" if "cam-frame" not in used_wfx_kinds else "box-draw"
-        elif len(m_span) == 1 and len(span_txt) <= 9 and prof == "viral":
-            cand_fx = "hand-circle" if "hand-circle" not in used_wfx_kinds else "pill"
-        elif prof == "editorial":
-            cand_fx = "underline" if "underline" not in used_wfx_kinds else "brackets"
-        elif prof == "storytelling":
-            cand_fx = "hand-underline" if "hand-underline" not in used_wfx_kinds else "underline-wave"
-        else:
-            pool = ["underline-glow", "hand-mark", "pill", "underline-wave", "brackets"]
-            cand_fx = next((p for p in pool if p not in used_wfx_kinds), pool[(theme_info["digest"] + pos_i) % len(pool)])
-
-        used_wfx_kinds.append(cand_fx)
-        word_fx_picks.append(WordFxPick(
-            cap_idx=idx,
-            fx=cand_fx,
-            word_indices=m_span,
-            reason=f"Ênfase contextual em '{span_txt}'",
-        ))
+    if prof != "viral":
+        want_wfx = 1 if len(active) <= 8 else 2
+        used_wfx_kinds = []
+        for pos_i, (idx, c) in enumerate(active):
+            if len(word_fx_picks) >= want_wfx:
+                break
+            if idx in scene_used:
+                continue
+            if len(active) >= 6 and any(abs(idx - wf.cap_idx) <= 1 for wf in word_fx_picks):
+                continue
+            toks = str(c.get("text") or "").replace("|", " ").replace("\n", " ").split()
+            if not toks:
+                continue
+            m_span = (hl_by_idx.get(idx) or _compute_semantic_highlight_indices(toks))[:2]
+            span_txt = " ".join(toks[i] for i in m_span if 0 <= i < len(toks))
+            low_span = _norm(span_txt)
+            if any(k in low_span for k in ("erro", "errado", "nao", "nunca", "mito", "antigo")):
+                cand_fx = "strike"
+            elif any(k in low_span for k in ("foco", "olha", "veja", "sistema", "app", "aplicativo", "tela")):
+                cand_fx = "cam-frame"
+            else:
+                cand_fx = "brackets" if "brackets" not in used_wfx_kinds else "cam-frame"
+            used_wfx_kinds.append(cand_fx)
+            word_fx_picks.append(WordFxPick(
+                cap_idx=idx,
+                fx=cand_fx,
+                word_indices=m_span,
+                reason=f"Acento editorial limpo em '{span_txt}'",
+            ))
 
     words_clean = [re.sub(r"[^\wÀ-ÿ]", "", w) for w in full_text.split()]
     power = [w for w in words_clean if len(w) >= 4 and _norm(w) not in _WEAK_SOLO]

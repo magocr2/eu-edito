@@ -707,11 +707,142 @@ def transcribe_video(video_path, hw, language="pt"):
 _RETAKE_LEAD_SKIP = {
     "ah", "eh", "hm", "hmm", "uh", "uhm", "hum", "entao", "bom", "ne",
     "tipo", "ta", "certo", "olha", "veja", "ai", "e", "mas", "so", "pois",
+    "pessoal", "galera", "gente", "fala", "cara", "mano", "vamos", "la",
 }
 _RETAKE_ABORT_CUES = {
     "opa", "errei", "errado", "corta", "pera", "perai", "espera", "calma",
-    "ops", "putz", "droga", "desculpa",
+    "ops", "putz", "droga", "desculpa", "volta", "voltar", "recomecar",
 }
+_RETAKE_STOP_CONTENT = _RETAKE_LEAD_SKIP | {
+    "para", "como", "isso", "esse", "essa", "este", "esta", "aqui", "voce",
+    "voces", "quando", "onde", "porque", "muito", "mais", "tambem", "tudo",
+    "nada", "pode", "fazer", "feito", "agora", "hoje", "dela", "dele", "nosso",
+    "nossa", "seus", "suas", "meu", "minha", "sobre", "entre", "ainda",
+}
+
+
+def _ai_detect_retake_word_spans(words, duration):
+    """Use Groq Llama 3.3 70B or Gemini 2.5 Flash to identify repeated/aborted takes across the FULL transcript.
+
+    Understands natural Portuguese rephrasing, restarts, stutters, and multi-attempt retakes
+    far better than string heuristics alone. Returns list of (cut_start_s, cut_end_s) or None if unavailable.
+    """
+    if not words or len(words) < 6 or len(words) > 1200:
+        return None
+    groq_key = (os.environ.get("GROQ_API_KEY") or "").strip()
+    gem_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
+    if not groq_key and not gem_key:
+        return None
+
+    # Build indexed word transcript with pause markers so the editor sees exact rhythm & pauses
+    chunks = []
+    for idx, w in enumerate(words):
+        if idx > 0:
+            gap = float(w["s"]) - float(words[idx - 1]["e"])
+            if gap >= 0.35:
+                chunks.append(f"[PAUSA {gap:.1f}s]")
+        chunks.append(f"[{idx}]{w['w']}")
+    indexed_tx = " ".join(chunks)
+
+    sys_prompt = (
+        "Você é um editor sênior de decupagem (estilo Descript / Premiere Pro) para vídeos falados em português.\n"
+        "O falante gravou o vídeo de uma vez e pode ter errado frases, gaguejado, travado ou repetido a mesma ideia várias vezes até acertar.\n"
+        "SUA MISSÃO:\n"
+        "1. Leia a transcrição INTEIRA do início ao fim.\n"
+        "2. Sempre que o falante errar, abortar uma frase pela metade, gaguejar ou REPETIR a mesma frase/ideia (mesmo mudando 1 ou 2 palavras), "
+        "CORTE todas as tentativas anteriores e MANTENHA APENAS A ÚLTIMA VERSÃO CERTA E COMPLETA.\n"
+        "3. Se o falante acertou a primeira parte, errou a segunda e recomeçou do meio da frase, corte apenas a parte errada/duplicada para emendar limpo.\n"
+        "4. Nunca corte conteúdo único e correto; nunca corte a versão final boa.\n"
+        "Responda EXCLUSIVAMENTE em JSON válido: {\"cut_spans\": [[inicio_idx, fim_idx], ...]} "
+        "(índices inteiros inclusivos das palavras a REMOVER). Se não houver erros/repetições, retorne {\"cut_spans\": []}."
+    )
+
+    raw_json = None
+    if groq_key:
+        try:
+            from groq import Groq
+            client = Groq(api_key=groq_key, timeout=12.0)
+            resp = client.chat.completions.create(
+                model="llama-3.3-70b-versatile",
+                temperature=0.05,
+                max_tokens=900,
+                response_format={"type": "json_object"},
+                messages=[
+                    {"role": "system", "content": sys_prompt},
+                    {"role": "user", "content": indexed_tx},
+                ],
+            )
+            raw_json = resp.choices[0].message.content or ""
+        except Exception:
+            raw_json = None
+
+    if not raw_json and gem_key:
+        try:
+            from google import genai
+            from google.genai import types
+            client = genai.Client(api_key=gem_key)
+            resp = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=indexed_tx,
+                config=types.GenerateContentConfig(
+                    system_instruction=sys_prompt,
+                    temperature=0.05,
+                    response_mime_type="application/json",
+                ),
+            )
+            raw_json = resp.text or ""
+        except Exception:
+            raw_json = None
+
+    if not raw_json:
+        return None
+
+    try:
+        data = json.loads(raw_json)
+        spans = data.get("cut_spans") or []
+        if not isinstance(spans, list):
+            return None
+        n = len(words)
+        clean_spans = []
+        cut_word_set = set()
+        for sp in spans:
+            if not isinstance(sp, (list, tuple)) or len(sp) != 2:
+                continue
+            a, b = int(sp[0]), int(sp[1])
+            if a > b:
+                a, b = b, a
+            a = max(0, min(n - 1, a))
+            b = max(0, min(n - 1, b))
+            clean_spans.append((a, b))
+            for k in range(a, b + 1):
+                cut_word_set.add(k)
+        # Safety rail: never cut >= 82% of the whole video
+        if len(cut_word_set) >= int(n * 0.82) or len(cut_word_set) >= n - 2:
+            return None
+        if not clean_spans:
+            return []
+        # Merge adjacent/overlapping word spans and convert to tight timestamps
+        clean_spans.sort()
+        merged_idx = [list(clean_spans[0])]
+        for a, b in clean_spans[1:]:
+            if a <= merged_idx[-1][1] + 1:
+                merged_idx[-1][1] = max(merged_idx[-1][1], b)
+            else:
+                merged_idx.append([a, b])
+        regions = []
+        for a, b in merged_idx:
+            cs = max(0.0, float(words[a]["s"]) - 0.04)
+            ce = min(duration, float(words[b]["e"]) + 0.04)
+            # Also trim dead air right after the cut take, leaving a crisp 0.14s breath lead-in before next kept word
+            if b + 1 < n and (b + 1) not in cut_word_set:
+                nxt_s = float(words[b + 1]["s"])
+                if nxt_s > ce:
+                    ce = max(ce, min(duration, nxt_s - 0.14))
+            if ce - cs >= 0.08:
+                regions.append((cs, ce))
+        return regions
+    except Exception:
+        return None
 
 
 def _norm_retake_tok(text):
@@ -756,7 +887,10 @@ def _detect_retake_cut_regions(words, duration):
     if not words or len(words) < 4:
         return [], 0
 
-    # 1. Split full transcript into clauses/takes at pauses (>= 0.24s) or terminal punctuation
+    # 0. Tier 1: AI Full-Transcript Retake Editor (Groq Llama 3.3 / Gemini) — understands rephrasing & multi-take retries!
+    ai_regions = _ai_detect_retake_word_spans(words, duration)
+
+    # 1. Split full transcript into clauses/takes at pauses (>= 0.18s), terminal punctuation, or comma + pause (>= 0.10s)
     takes = []
     cur = [0]
     for i in range(1, len(words)):
@@ -765,7 +899,8 @@ def _detect_retake_cut_regions(words, duration):
         gap = float(cur_w["s"]) - float(prev_w["e"])
         prev_txt = (prev_w.get("w") or "").strip()
         ends_sent = prev_txt.endswith((".", "!", "?", "…"))
-        if gap >= 0.24 or ends_sent:
+        ends_comma_pause = prev_txt.endswith((",", ";", ":")) and gap >= 0.10
+        if gap >= 0.18 or ends_sent or ends_comma_pause:
             takes.append(cur)
             cur = [i]
         else:
@@ -776,6 +911,7 @@ def _detect_retake_cut_regions(words, duration):
     # Precompute normalized token lists per take
     take_norms = []
     take_core = []
+    take_content = []
     for idxs in takes:
         norms = [_norm_retake_tok(words[k]["w"]) for k in idxs]
         norms_clean = [t for t in norms if t]
@@ -784,18 +920,20 @@ def _detect_retake_cut_regions(words, duration):
             start_trim += 1
         take_norms.append(norms_clean)
         take_core.append(norms_clean[start_trim:])
+        take_content.append([t for t in norms_clean if len(t) >= 4 and t not in _RETAKE_STOP_CONTENT])
 
     bad_take_indices = set()
-    partial_tail_cuts = {}  # take_idx -> first word index in takes[take_idx] to cut (keeps good Part A, stitches cleanly into Part B!)
+    partial_tail_cuts = {}
     n_takes = len(takes)
 
-    # 2. Global cross-take comparison across the full transcript (lookahead up to 8 takes / 45s)
+    # 2. Global cross-take comparison across the full transcript (lookahead up to 12 takes / 60s)
     for i in range(n_takes):
         if i in bad_take_indices:
             continue
         ti_idxs = takes[i]
         ti_all = take_norms[i]
         ti_core = take_core[i]
+        ti_cont = take_content[i]
         if not ti_all:
             continue
         ti_end = float(words[ti_idxs[-1]]["e"])
@@ -809,23 +947,24 @@ def _detect_retake_cut_regions(words, duration):
                 continue
 
         # Pattern F: Short aborted fragment ending in a dangling connector/preposition before a pause
-        if i + 1 < n_takes and len(ti_all) <= 6 and ti_all[-1] in _RETAKE_DANGLING_ENDS:
+        if i + 1 < n_takes and len(ti_all) <= 7 and ti_all[-1] in _RETAKE_DANGLING_ENDS:
             gap_next = float(words[takes[i + 1][0]]["s"]) - ti_end
-            if gap_next >= 0.34:
+            if gap_next >= 0.28:
                 bad_take_indices.add(i)
                 continue
 
-        for j in range(i + 1, min(n_takes, i + 9)):
+        for j in range(i + 1, min(n_takes, i + 13)):
             tj_idxs = takes[j]
             tj_start = float(words[tj_idxs[0]]["s"])
-            if tj_start - ti_end > 45.0:
+            if tj_start - ti_end > 60.0:
                 break
             tj_all = take_norms[j]
             tj_core = take_core[j]
+            tj_cont = take_content[j]
             if not tj_all:
                 continue
 
-            # Pattern A: Shared opening prefix (speaker started, stumbled, and restarted)
+            # Pattern A: Shared opening prefix (even if one take had a leading greeting/filler stripped)
             pref = 0
             for a, b in zip(ti_core, tj_core):
                 if a == b:
@@ -842,26 +981,31 @@ def _detect_retake_cut_regions(words, duration):
                     or (ti_core[1] in tj_core[:4])
                 )
             )
-            if (pref >= 2 or fuzzy_second) and (len(tj_all) >= len(ti_all) or len(ti_all) <= 8):
+            if pref >= 2 or fuzzy_second:
                 bad_take_indices.add(i)
                 break
 
-            # Pattern B: Near-duplicate phrase re-spoken (ordered LCS token overlap)
-            if len(ti_all) >= 3 and len(tj_all) >= len(ti_all) - 1:
+            # Pattern B: Near-duplicate or rephrased retake (even if failed rambling take was slightly longer than crisp final take!)
+            if len(ti_all) >= 3 and len(tj_all) >= 3:
                 lcs = _lcs_len(ti_all, tj_all)
                 ratio = lcs / max(1, len(ti_all))
-                ci = [t for t in ti_all if len(t) >= 4 and t not in _RETAKE_LEAD_SKIP]
-                cj_set = set(t for t in tj_all if len(t) >= 4)
-                c_hits = sum(1 for t in ci if t in cj_set)
-                c_ratio = c_hits / max(1, len(ci)) if ci else 0.0
-                if ratio >= 0.56 or (len(ci) >= 2 and c_hits >= 2 and c_ratio >= 0.64 and ratio >= 0.44):
+                cj_set = set(tj_cont)
+                c_hits = sum(1 for t in ti_cont if t in cj_set)
+                c_ratio = c_hits / max(1, len(ti_cont)) if ti_cont else 0.0
+                # Also check shared ordered 2-word content bigram
+                ti_bigrams = {(ti_cont[k], ti_cont[k + 1]) for k in range(len(ti_cont) - 1)}
+                tj_bigrams = {(tj_cont[k], tj_cont[k + 1]) for k in range(len(tj_cont) - 1)}
+                shared_bigram = bool(ti_bigrams & tj_bigrams)
+                if (
+                    ratio >= 0.52
+                    or (len(ti_cont) >= 2 and c_hits >= 2 and c_ratio >= 0.55)
+                    or (shared_bigram and c_ratio >= 0.45)
+                ):
                     bad_take_indices.add(i)
                     break
 
             # Pattern E: Partial mid-sentence restart & stitch!
-            # Speaker got Part A right, stumbled in Part B, and restarted from the end of Part A / start of Part B.
-            # Keep the good Part A of Take i and cut ONLY the duplicated/aborted tail from overlap_pos onward!
-            if j <= i + 3 and len(ti_idxs) >= 5 and len(tj_all) >= 3:
+            if j <= i + 4 and len(ti_idxs) >= 4 and len(tj_all) >= 3:
                 ti_word_norms = [_norm_retake_tok(words[k]["w"]) for k in ti_idxs]
                 best_cut_local = None
                 for cand_head_src in (tj_all, tj_core):
@@ -869,7 +1013,6 @@ def _detect_retake_cut_regions(words, duration):
                         if len(cand_head_src) < n_ov:
                             continue
                         head_j = cand_head_src[:n_ov]
-                        # Search inside the second half of Take i (at least 2 words preserved in Part A)
                         for pos_i in range(2, len(ti_word_norms) - n_ov + 1):
                             if ti_word_norms[pos_i:pos_i + n_ov] == head_j:
                                 best_cut_local = pos_i
@@ -879,7 +1022,6 @@ def _detect_retake_cut_regions(words, duration):
                     if best_cut_local is not None:
                         break
                 if best_cut_local is not None:
-                    # Cut from best_cut_local to the end of Take i (plus any intermediate aborted takes between i and j)
                     partial_tail_cuts[i] = min(partial_tail_cuts.get(i, best_cut_local), best_cut_local)
                     for mid_k in range(i + 1, j):
                         bad_take_indices.add(mid_k)
@@ -889,8 +1031,8 @@ def _detect_retake_cut_regions(words, duration):
     if len(bad_take_indices) >= n_takes and n_takes > 0:
         bad_take_indices.discard(n_takes - 1)
 
-    cut_regions = []
-    cut_count = 0
+    cut_regions = list(ai_regions) if ai_regions else []
+    cut_count = len(cut_regions)
 
     for i in sorted(bad_take_indices):
         ti_idxs = takes[i]
@@ -909,7 +1051,7 @@ def _detect_retake_cut_regions(words, duration):
             cut_regions.append((cs, ce))
             cut_count += 1
 
-    # Apply Pattern E partial-tail stitches (preserve good Part A, cut aborted/repeated tail cleanly)
+    # Apply Pattern E partial-tail stitches
     for i, local_cut in sorted(partial_tail_cuts.items()):
         if i in bad_take_indices:
             continue
@@ -931,7 +1073,7 @@ def _detect_retake_cut_regions(words, duration):
             cut_regions.append((cs, ce))
             cut_count += 1
 
-    # 3. Pattern D: Inline mid-clause stutter/restart within kept takes ("eu vou te eu vou te mostrar")
+    # 3. Pattern D: Inline mid-clause stutter/restart within kept takes (up to 14 words / 8s window!)
     for i, idxs in enumerate(takes):
         if i in bad_take_indices or len(idxs) < 4:
             continue
@@ -949,10 +1091,10 @@ def _detect_retake_cut_regions(words, duration):
                 seq = norms[pos:pos + n_gram]
                 if not all(seq):
                     continue
-                for b in range(pos + n_gram, min(L - n_gram + 1, pos + n_gram + 5)):
+                for b in range(pos + n_gram, min(L - n_gram + 1, pos + n_gram + 14)):
                     if norms[b:b + n_gram] == seq:
                         dt = float(words[lim_idxs[b]]["s"]) - float(words[lim_idxs[pos]]["s"])
-                        if dt <= 3.6:
+                        if dt <= 8.0:
                             matched_span = (pos, b)
                             break
                 if matched_span:
@@ -972,7 +1114,7 @@ def _detect_retake_cut_regions(words, duration):
 
 
 def compute_keep_ranges(words, duration, cuts_enabled=True, rhythm="natural", remove_retakes=True, meta_out=None):
-    if not cuts_enabled or not words or duration <= 0.5:
+    if (not cuts_enabled and not remove_retakes) or not words or duration <= 0.5:
         if isinstance(meta_out, dict):
             meta_out["retakes_removed"] = 0
         return [{"s": 0.0, "e": round(duration, 3)}]
@@ -992,26 +1134,27 @@ def compute_keep_ranges(words, duration, cuts_enabled=True, rhythm="natural", re
     if isinstance(meta_out, dict):
         meta_out["retakes_removed"] = retakes_removed
 
-    # 1. Remove leading/trailing long silences softly without chopping breaths or first/last words
-    if words[0]["s"] > (0.42 if is_firm else 0.60):
-        cut_regions.append((0.0, max(0.0, words[0]["s"] - pad_before_word)))
-    if duration - words[-1]["e"] > (0.52 if is_firm else 0.72):
-        cut_regions.append((min(duration, words[-1]["e"] + pad_after_word), duration))
+    if cuts_enabled:
+        # 1. Remove leading/trailing long silences softly without chopping breaths or first/last words
+        if words[0]["s"] > (0.42 if is_firm else 0.60):
+            cut_regions.append((0.0, max(0.0, words[0]["s"] - pad_before_word)))
+        if duration - words[-1]["e"] > (0.52 if is_firm else 0.72):
+            cut_regions.append((min(duration, words[-1]["e"] + pad_after_word), duration))
 
-    # 2. Remove isolated vocal hesitations (ONLY when surrounded by genuine silence on both sides) and dead pauses >= min_gap
-    for i, w in enumerate(words):
-        clean = re.sub(r"[^\wà-úÀ-Ú]", "", w["w"].lower())
-        gap_prev = (w["s"] - words[i - 1]["e"]) if i > 0 else w["s"]
-        gap_next = (words[i + 1]["s"] - w["e"]) if i + 1 < len(words) else (duration - w["e"])
-        if clean in _FILLERS and gap_prev >= 0.24 and gap_next >= 0.24:
-            cut_regions.append((max(0.0, w["s"] - 0.01), min(duration, w["e"] + 0.01)))
-        if i + 1 < len(words):
-            gap = words[i + 1]["s"] - w["e"]
-            if gap >= min_gap:
-                cs = w["e"] + pad_after_word
-                ce = words[i + 1]["s"] - pad_before_word
-                if ce - cs >= (0.20 if is_firm else 0.32):
-                    cut_regions.append((cs, ce))
+        # 2. Remove isolated vocal hesitations (ONLY when surrounded by genuine silence on both sides) and dead pauses >= min_gap
+        for i, w in enumerate(words):
+            clean = re.sub(r"[^\wà-úÀ-Ú]", "", w["w"].lower())
+            gap_prev = (w["s"] - words[i - 1]["e"]) if i > 0 else w["s"]
+            gap_next = (words[i + 1]["s"] - w["e"]) if i + 1 < len(words) else (duration - w["e"])
+            if clean in _FILLERS and gap_prev >= 0.24 and gap_next >= 0.24:
+                cut_regions.append((max(0.0, w["s"] - 0.01), min(duration, w["e"] + 0.01)))
+            if i + 1 < len(words):
+                gap = words[i + 1]["s"] - w["e"]
+                if gap >= min_gap:
+                    cs = w["e"] + pad_after_word
+                    ce = words[i + 1]["s"] - pad_before_word
+                    if ce - cs >= (0.20 if is_firm else 0.32):
+                        cut_regions.append((cs, ce))
 
     if not cut_regions:
         return [{"s": 0.0, "e": round(duration, 3)}]
@@ -3664,36 +3807,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             return True
 
         def _compute_hero_extend_end(cur_end_s):
-            """Zero-blink Highlight Anchor Continuity: if the next adjacent normal caption starts
-            with plain support words (>= 0.22s before its own highlight word), extend THIS caption's
-            highlight row directly as ONE continuous event up to (next_main_s - 0.02) — zero flicker!"""
-            if eff_req_lines < 2 or (cap_idx + 1) >= len(captions):
-                return cur_end_s
-            nxt_idx = cap_idx + 1
-            if nxt_idx in _hf_skip or nxt_idx in backdrop_map:
-                return cur_end_s
-            nc = captions[nxt_idx]
-            if nc.get("cut"):
-                return cur_end_s
-            n_words = nc.get("words") or []
-            if len(n_words) < 3:
-                return cur_end_s
-            nc_s = max(float(nc.get("s", 0.0)), float(n_words[0].get("s", 0.0)))
-            if nc_s - float(cur_end_s) > 0.42 or nc_s < float(cur_end_s) - 0.08:
-                return cur_end_s
-            if nc.get("main_indices"):
-                nm_idxs = [int(i) for i in nc["main_indices"] if 0 <= int(i) < len(n_words)]
-            elif nc.get("main_idx") is not None and 0 <= int(nc["main_idx"]) < len(n_words):
-                nm_idxs = [int(nc["main_idx"])]
-            else:
-                nm_idxs = [max(range(len(n_words)), key=lambda i: _word_score(n_words[i]))]
-            n_lo, n_hi, _, n_inline = _normalize_anti_orphan_span(n_words, set(nm_idxs), max_rows=eff_req_lines)
-            if n_inline or n_lo <= 0 or n_lo >= len(n_words):
-                return cur_end_s
-            n_bef_last_s = float(n_words[n_lo - 1].get("s", nc_s)) + 0.045
-            n_main_s = max(nc_s, n_bef_last_s, float(n_words[n_lo].get("s", nc_s)))
-            if n_main_s - nc_s >= 0.22 and n_main_s - 0.02 > float(cur_end_s) + 0.08:
-                return round(n_main_s - 0.02, 3)
+            """Each caption's highlight ends cleanly together with its own phrase (no carry-over)."""
             return cur_end_s
 
         def _emit_isolated_caption(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset=0, depth=0):
