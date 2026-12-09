@@ -538,49 +538,57 @@ def _build_composition_html(duration: float) -> str:
     transform: scale(0.6666667); transform-origin: 0 0;
     display: flex; align-items: center; justify-content: center;
     overflow: hidden;
-    background: radial-gradient(circle at 50% 42%, #11151C 0%, #050608 74%);
+    background: linear-gradient(180deg, #09090C 0%, #050507 100%);
   }}
   .bg-grid {{
     position: absolute; inset: 0;
     background-image:
-      linear-gradient(rgba(255,255,255,0.036) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255,255,255,0.036) 1px, transparent 1px);
-    background-size: 72px 72px;
-    mask-image: radial-gradient(circle at 50% 50%, black 26%, transparent 82%);
+      linear-gradient(rgba(255,255,255,0.026) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.026) 1px, transparent 1px);
+    background-size: 90px 90px;
+    mask-image: radial-gradient(circle at 50% 48%, black 18%, transparent 78%);
   }}
   .ambient-orb {{
-    position: absolute; width: 900px; height: 900px; border-radius: 50%;
-    left: 50%; top: 47%; transform: translate(-50%, -50%);
-    filter: blur(92px); opacity: 0.24; pointer-events: none;
+    position: absolute; width: 780px; height: 420px; border-radius: 50%;
+    left: 50%; top: 34%; transform: translate(-50%, -50%);
+    filter: blur(130px); opacity: 0.08; pointer-events: none;
   }}
   .stage-card {{
-    position: relative; z-index: 2; width: 920px;
-    border-radius: 46px; padding: 64px 60px; overflow: hidden;
-    background: linear-gradient(165deg, rgba(24,27,34,0.88), rgba(9,11,15,0.95));
-    border: 1.8px solid rgba(255,255,255,0.14);
-    box-shadow: 0 44px 110px rgba(0,0,0,0.78), inset 0 1.5px 0 rgba(255,255,255,0.18);
-    opacity: 0; transform: translateY(38px) scale(0.91);
+    position: relative; z-index: 2; width: 936px;
+    border-radius: 18px; padding: 62px 58px; overflow: hidden;
+    background: linear-gradient(180deg, rgba(16,17,22,0.96), rgba(9,10,13,0.98));
+    border: 1px solid rgba(255,255,255,0.11);
+    box-shadow: 0 40px 100px rgba(0,0,0,0.82), inset 0 1px 0 rgba(255,255,255,0.14);
+    opacity: 0; transform: translateY(28px) scale(0.95);
+  }}
+  .stage-card::before {{
+    content: ''; position: absolute; top: 0; left: 58px; right: 58px; height: 1px;
+    background: linear-gradient(90deg, rgba(255,255,255,0.28), rgba(255,255,255,0.04));
+    pointer-events: none;
   }}
   .glass-sheen {{
-    position: absolute; top: -40%; bottom: -40%; width: 240px; left: -320px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.11), transparent);
-    transform: rotate(22deg); pointer-events: none;
+    position: absolute; top: -40%; bottom: -40%; width: 180px; left: -320px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent);
+    transform: rotate(18deg); pointer-events: none;
   }}
   .kicker-row {{
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    margin-bottom: 28px;
+    margin-bottom: 30px; padding-bottom: 18px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
   }}
   .badge-pill {{
     display: inline-flex; align-items: center; gap: 12px;
-    padding: 10px 22px; border-radius: 999px;
-    font-size: 21px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
+    padding: 4px 0 4px 16px !important; border-radius: 0 !important;
+    background: transparent !important; border: none !important;
+    border-left: 3px solid currentColor !important;
+    font-size: 20px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
   }}
-  .badge-dot {{ width: 11px; height: 11px; border-radius: 50%; }}
+  .badge-dot {{ display: none; }}
   .lines-stack {{ display: flex; flex-direction: column; gap: 16px; align-items: center; text-align: center; }}
   .word-row {{ display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 18px; }}
-  .w-tok {{ display: inline-block; opacity: 0; transform: translateY(22px) scale(0.76); }}
-  .w-tok.is-ctx {{ font-family: 'HFSans', sans-serif; font-size: 50px; font-weight: 500; color: #E4E4E7; }}
-  .w-tok.is-hero {{ font-family: 'HFDisplay', sans-serif; font-size: 78px; font-weight: 900; text-transform: uppercase; letter-spacing: -0.025em; }}
+  .w-tok {{ display: inline-block; opacity: 0; transform: translateY(22px) scale(0.84); }}
+  .w-tok.is-ctx {{ font-family: 'HFSans', sans-serif; font-size: 48px; font-weight: 400; color: #D4D4D8; letter-spacing: -0.01em; }}
+  .w-tok.is-hero {{ font-family: 'HFDisplay', sans-serif; font-size: 76px; font-weight: 900; text-transform: uppercase; letter-spacing: -0.03em; }}
 
   /* Paper Editorial Theme */
   #stage.theme-paper {{

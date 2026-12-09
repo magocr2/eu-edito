@@ -478,16 +478,23 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   if (isLivePlaying && !previewExit) syncPlaybackWords();
 
   if (animate) {
-    const baseInKind = $('animInSelect')?.value || PV.STYLE_DEFAULTS[selectedStyle]?.animIn || 'pop';
+    let baseInKind = $('animInSelect')?.value || PV.STYLE_DEFAULTS[selectedStyle]?.animIn || 'kinetic-snap';
+    if (baseInKind === 'auto-simple') {
+      const wCnt = (activeCap?.words || (activeCap?.text || '').split(/\s+/)).length;
+      const capDur = Math.max(0.4, Number(activeCap?.e || 1.6) - Number(activeCap?.s || 0));
+      const wps = wCnt / capDur;
+      baseInKind = wps >= 3.1 ? 'slide-up' : (wps >= 2.2 ? 'blur-fade' : 'fade-in');
+    }
     const isBlend = !!$('blendAnimCheckbox')?.checked;
+    const isSimpleTier = ['fade-in', 'blur-fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'none'].includes(baseInKind);
     const capParity = Math.max(0, activePreviewCaptionIdx);
-    const blendSupportPool = ['blur-fade', 'slide-up', 'fade-in', 'reveal'];
-    const blendHeroPool = ['pop', 'scale-in', 'bounce', 'draw'];
-    const blendExitPool = ['fade-out', 'scale-in', 'slide-up', 'reveal'];
+    const blendSupportPool = isSimpleTier ? ['blur-fade', 'slide-up', 'fade-in', 'slide-left'] : ['curtain-rise', 'blur-fade', 'slide-up', 'type-wipe'];
+    const blendHeroPool = isSimpleTier ? ['slide-up', 'blur-fade', 'fade-in', 'slide-down'] : ['kinetic-snap', 'elastic-spring', 'whip-blur', 'focus-pull'];
+    const blendExitPool = isSimpleTier ? ['fade-out', 'slide-up', 'fade-out', 'slide-down'] : ['curtain-close', 'whip-out', 'focus-out', 'snap-down'];
     const outKind = isBlend
       ? blendExitPool[capParity % blendExitPool.length]
       : ($('animOutSelect')?.value || 'fade-out');
-    const dSec = Number($('animDur')?.value || 0.28);
+    const dSec = Number($('animDur')?.value || 0.30);
     const inten = Number($('animIntensity')?.value || 1.0);
     const px = Math.round(14 * inten);
 
@@ -501,6 +508,39 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
           return [
             { opacity: 0, transform: 'translateY(5px) scale(0.96)', filter: 'blur(3.2px)' },
             { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+        case 'kinetic-snap':
+          return [
+            { opacity: 0, transform: `translateY(${Math.round(13 * inten)}px) scale(0.86)`, letterSpacing: '0.09em', filter: 'blur(2.2px)' },
+            { opacity: 1, transform: 'translateY(-1px) scale(1.05)', letterSpacing: '0em', filter: 'blur(0px)', offset: 0.50 },
+            { opacity: 1, transform: 'none', letterSpacing: 'normal', filter: 'blur(0px)' },
+          ];
+        case 'elastic-spring':
+          return [
+            { opacity: 0, transform: `translateY(${Math.round(11 * inten)}px) scale(0.78) rotate(-2.4deg)` },
+            { opacity: 1, transform: 'translateY(-2px) scale(1.10) rotate(0.6deg)', offset: 0.44 },
+            { opacity: 1, transform: 'translateY(1px) scale(0.965) rotate(0deg)', offset: 0.72 },
+            { opacity: 1, transform: 'none' },
+          ];
+        case 'whip-blur':
+          return [
+            { opacity: 0, transform: `translateX(${Math.round(30 * inten)}px) scaleX(1.16) scaleY(0.92)`, filter: 'blur(4.5px)' },
+            { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+        case 'curtain-rise':
+          return [
+            { opacity: 0.15, clipPath: 'inset(100% 0 0 0)', transform: `translateY(${Math.round(16 * inten)}px)` },
+            { opacity: 1, clipPath: 'inset(0 0 0 0)', transform: 'none' },
+          ];
+        case 'focus-pull':
+          return [
+            { opacity: 0, transform: 'scale(1.10)', filter: 'blur(5.5px)' },
+            { opacity: 1, transform: 'none', filter: 'blur(0px)' },
+          ];
+        case 'type-wipe':
+          return [
+            { opacity: 0.15, clipPath: 'inset(0 100% 0 0)', letterSpacing: '0.06em' },
+            { opacity: 1, clipPath: 'inset(0 0 0 0)', letterSpacing: 'normal' },
           ];
         case 'scale-in':
           return [
@@ -568,6 +608,14 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
       switch (kind) {
         case 'none':
           return [{ opacity: 1 }, { opacity: 1 }];
+        case 'whip-out':
+          return [{ opacity: 1, transform: 'none', filter: 'blur(0px)' }, { opacity: 0, transform: 'translateX(-26px) scaleX(1.14) scaleY(0.90)', filter: 'blur(4px)' }];
+        case 'curtain-close':
+          return [{ opacity: 1, clipPath: 'inset(0 0 0 0)' }, { opacity: 0, clipPath: 'inset(100% 0 0 0)' }];
+        case 'focus-out':
+          return [{ opacity: 1, transform: 'none', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(1.08)', filter: 'blur(5px)' }];
+        case 'snap-down':
+          return [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(12px) scale(0.92)', filter: 'blur(1.2px)' }];
         case 'scale-in':
           return [{ opacity: 1, transform: 'none', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(0.84)', filter: 'blur(1.4px)' }];
         case 'slide-up':
@@ -853,9 +901,32 @@ $('pickHarmonyPairBtn')?.addEventListener('click', () => {
   });
 });
 
+$('animTierGrid')?.querySelectorAll('.res-pill').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tier = btn.dataset.animtier || 'dynamic';
+    $('animTierGrid').querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b === btn));
+    if ($('animInSelect')) {
+      $('animInSelect').value = (tier === 'simple') ? 'auto-simple' : 'kinetic-snap';
+    }
+    if ($('animOutSelect')) {
+      $('animOutSelect').value = (tier === 'simple') ? 'fade-out' : 'whip-out';
+    }
+    syncOverlay(true, true);
+    markDirtyAfterRender();
+  });
+});
+
 ['fontSelect', 'smallFontSelect', 'animInSelect', 'animOutSelect', 'animDur', 'animIntensity', 'blendAnimCheckbox'].forEach((id) => {
-  $(id)?.addEventListener('change', () => { syncOverlay(true); markDirtyAfterRender(); });
-  $(id)?.addEventListener('input', () => { syncOverlay(true); markDirtyAfterRender(); });
+  $(id)?.addEventListener('change', () => {
+    if (id === 'animInSelect') {
+      const v = $('animInSelect')?.value || '';
+      const isS = ['auto-simple', 'fade-in', 'blur-fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'none'].includes(v);
+      $('animTierGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.animtier === (isS ? 'simple' : 'dynamic')));
+    }
+    syncOverlay(true, id === 'animOutSelect');
+    markDirtyAfterRender();
+  });
+  $(id)?.addEventListener('input', () => { syncOverlay(true, id === 'animOutSelect'); markDirtyAfterRender(); });
 });
 
 $('gfxReplayBtn')?.addEventListener('click', () => {
@@ -2398,7 +2469,15 @@ $('downloadSrt')?.addEventListener('click', async (e) => {
     triggerSafeBlobDownload(b, `eu-edito-${currentJobId || 'pronto'}.srt`);
   } catch { window.open(href, '_blank', 'noopener'); }
 });
-$('newVideoBtn')?.addEventListener('click', () => window.location.reload());
+$('newVideoBtn')?.addEventListener('click', () => {
+  try { clearSessionJob(); } catch {}
+  try { sessionStorage.clear(); } catch {}
+  currentJobId = '';
+  lastVideoUrl = '';
+  cachedVideoBlob = null;
+  cachedShareFile = null;
+  window.location.reload();
+});
 
 // ---- v36: Camera Filters, Saved Style Presets & Auto Preset Picker ----
 const PRESET_STORAGE_KEY = 'eu_edito_presets_v1';
@@ -2692,9 +2771,20 @@ function getCapBackdropFx(cap) {
   if (selectedStyle === 'editorial-motion' || cap.style_id === 'editorial-motion') {
     if (cap.auto_contrast_cut) return { fx: 'contrast-flash', fxIndices: [] };
     if (cap.auto_blur_focus) {
-      // Owner (2026-12-04): blur/spotlight scene FX removed — no auto assignment.
       return null;
     }
+  }
+  // Auto-Backdrop Rule: whenever 3 or more words are highlighted together, automatically use an editorial backdrop stage
+  const mIdxs = Array.isArray(cap.main_indices) ? [...new Set(cap.main_indices)] : [];
+  if (mIdxs.length >= 3) {
+    const autoPool = ['contrast-flash', 'blur-focus', 'contrast-white'];
+    const autoFx = autoPool[Math.max(0, curIdx) % autoPool.length];
+    return {
+      fx: autoFx,
+      fxIndices: mIdxs,
+      wordLine: true,
+      _auto3hl: true,
+    };
   }
   return null;
 }

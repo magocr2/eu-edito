@@ -538,37 +538,67 @@
           </div>
         </div>
 
-        <!-- SUBETAPA 3.4: Animações de Entrada e Saída -->
+        <!-- SUBETAPA 3.4: Animações de Entrada e Saída (Simples vs Dinâmicas Pro) -->
         <div class="substep-pane" data-s3pane="anim" hidden>
           <div class="guide-box">
+            <span class="res-label" style="margin-top:0">Estilo de movimento das legendas</span>
+            <div class="rhythm-grid" id="animTierGrid" style="margin-bottom:10px">
+              <button type="button" class="res-pill" data-animtier="simple"><strong>Simples (Auto)</strong><small>Fade, deslizar e desfoque suave</small></button>
+              <button type="button" class="res-pill is-active" data-animtier="dynamic"><strong>Dinâmicas Pro</strong><small>Cinéticas padrão After Effects</small></button>
+            </div>
             <div class="row-2">
               <label class="field"><span>Animação de Entrada</span>
                 <select id="animInSelect">
-                  <option value="">Padrão do modelo</option>
-                  <option value="blur-fade">Blur Editorial</option>
-                  <option value="fade-in">Fade In</option><option value="scale-in">Scale In</option>
-                  <option value="slide-up">Slide Up</option><option value="slide-down">Slide Down</option>
-                  <option value="slide-left">Slide Left</option><option value="slide-right">Slide Right</option>
-                  <option value="pop">Pop</option><option value="bounce">Bounce Suave</option><option value="reveal">Reveal</option>
-                  <option value="draw">Draw</option><option value="stagger">Stagger</option><option value="none">Corte direto</option>
+                  <optgroup label="Simples (Limpo &amp; Editorial)" data-tier="simple">
+                    <option value="auto-simple">Auto Inteligente (melhor pro vídeo)</option>
+                    <option value="fade-in">Fade Limpo</option>
+                    <option value="blur-fade">Desfoque Óptico</option>
+                    <option value="slide-up">Deslizar para Cima</option>
+                    <option value="slide-down">Deslizar para Baixo</option>
+                    <option value="slide-left">Deslizar da Direita</option>
+                    <option value="slide-right">Deslizar da Esquerda</option>
+                    <option value="none">Corte Direto</option>
+                  </optgroup>
+                  <optgroup label="Dinâmicas Pro (After Effects / Premiere)" data-tier="dynamic">
+                    <option value="kinetic-snap" selected>Snap Cinético (Tracking + Impacto)</option>
+                    <option value="elastic-spring">Mola Editorial (Inclinação + Settle)</option>
+                    <option value="whip-blur">Whip Motion Blur (Chicote Lateral)</option>
+                    <option value="curtain-rise">Cortina Editorial (Máscara Base)</option>
+                    <option value="focus-pull">Foco de Lente (Rack Focus)</option>
+                    <option value="type-wipe">Traço Preciso (Wipe Horizontal)</option>
+                    <option value="pop">Pop Orgânico</option>
+                    <option value="bounce">Elástico 3 Tempos</option>
+                    <option value="scale-in">Zoom Editorial</option>
+                    <option value="reveal">Reveal Vertical</option>
+                    <option value="draw">Draw Horizontal</option>
+                    <option value="stagger">Cascata Rítmica</option>
+                  </optgroup>
                 </select>
               </label>
               <label class="field"><span>Animação de Saída</span>
                 <select id="animOutSelect">
-                  <option value="fade-out">Fade Out Suave</option><option value="scale-in">Scale Out</option>
-                  <option value="slide-up">Slide Up</option><option value="slide-down">Slide Down</option>
-                  <option value="slide-left">Slide Left</option><option value="slide-right">Slide Right</option>
-                  <option value="reveal">Reveal Out</option><option value="none">Corte direto</option>
+                  <option value="fade-out">Fade Suave</option>
+                  <option value="whip-out">Whip Out (Chicote Lateral)</option>
+                  <option value="curtain-close">Cortina Fechando</option>
+                  <option value="focus-out">Desfoque de Lente</option>
+                  <option value="snap-down">Snap para Baixo</option>
+                  <option value="scale-in">Scale Out</option>
+                  <option value="slide-up">Slide Up</option>
+                  <option value="slide-down">Slide Down</option>
+                  <option value="slide-left">Slide Left</option>
+                  <option value="slide-right">Slide Right</option>
+                  <option value="reveal">Reveal Out</option>
+                  <option value="none">Corte direto</option>
                 </select>
               </label>
             </div>
             <div class="row-2" style="margin-top:8px">
-              <label class="field"><span>Velocidade (<b id="animDurVal">0.34s</b>)</span><input type="range" id="animDur" min="0.16" max="0.90" step="0.02" value="0.34"></label>
+              <label class="field"><span>Velocidade (<b id="animDurVal">0.30s</b>)</span><input type="range" id="animDur" min="0.16" max="0.90" step="0.02" value="0.30"></label>
               <label class="field"><span>Intensidade (<b id="animIntVal">1.0x</b>)</span><input type="range" id="animIntensity" min="0.4" max="1.5" step="0.1" value="1.0"></label>
             </div>
             <label class="field" style="margin-top:6px;display:flex;gap:8px;align-items:flex-start">
-              <input type="checkbox" id="blendAnimCheckbox" style="margin-top:3px">
-              <span><b>Mesclar animações</b><br><small style="opacity:.75">Alterna entradas fortes nos destaques e suaves no texto de apoio.</small></span>
+              <input type="checkbox" id="blendAnimCheckbox" checked style="margin-top:3px">
+              <span><b>Mesclar animações</b><br><small style="opacity:.75">Combina movimentos dinâmicos nos destaques com entradas fluidas no texto de apoio.</small></span>
             </label>
             <button type="button" id="animReplayBtn" class="media-preview-btn" style="margin-top:6px;width:100%;padding:10px">▶ Reproduzir Animação na Prévia Acima</button>
           </div>

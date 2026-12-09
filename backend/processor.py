@@ -737,16 +737,26 @@ def _lcs_len(a, b):
     return dp[-1]
 
 
-def _detect_retake_cut_regions(words, duration):
-    """Detect repeated/aborted speech takes and inline restarts, returning (cut_regions, count).
+_RETAKE_DANGLING_ENDS = {
+    "de", "do", "da", "dos", "das", "para", "pra", "que", "com", "em", "no", "na",
+    "nos", "nas", "um", "uma", "por", "como", "quando", "se", "e", "o", "a", "os", "as",
+    "ao", "ou", "mas", "porque", "pois", "esse", "essa", "este", "esta", "seu", "sua",
+}
 
-    When a speaker stumbles on a sentence and repeats it until getting it right,
-    this keeps ONLY the final good take and returns cut spans for the aborted earlier takes.
+
+def _detect_retake_cut_regions(words, duration):
+    """Full-transcript global retake, stutter, and mid-sentence stitch analyzer.
+
+    Analyzes the ENTIRE transcript to:
+    - Cut repeated/aborted takes (keeping ONLY the final clean take)
+    - Stitch mid-sentence restarts cleanly (keeping the good Part A and cutting only the aborted/duplicated tail before Part B)
+    - Remove explicit self-correction cues ('opa', 'errei', 'corta', 'de novo') & aborted dangling fragments
+    - Remove inline mid-clause stutters without clipping the final clean ending.
     """
     if not words or len(words) < 4:
         return [], 0
 
-    # 1. Split words into clauses/takes at natural pauses (>= 0.24s) or terminal punctuation
+    # 1. Split full transcript into clauses/takes at pauses (>= 0.24s) or terminal punctuation
     takes = []
     cur = [0]
     for i in range(1, len(words)):
@@ -769,7 +779,6 @@ def _detect_retake_cut_regions(words, duration):
     for idxs in takes:
         norms = [_norm_retake_tok(words[k]["w"]) for k in idxs]
         norms_clean = [t for t in norms if t]
-        # Strip leading hesitation tokens when comparing opening prefixes
         start_trim = 0
         while start_trim < len(norms_clean) - 1 and norms_clean[start_trim] in _RETAKE_LEAD_SKIP:
             start_trim += 1
@@ -777,9 +786,10 @@ def _detect_retake_cut_regions(words, duration):
         take_core.append(norms_clean[start_trim:])
 
     bad_take_indices = set()
+    partial_tail_cuts = {}  # take_idx -> first word index in takes[take_idx] to cut (keeps good Part A, stitches cleanly into Part B!)
     n_takes = len(takes)
 
-    # 2. Cross-take comparison: earlier aborted or re-spoken takes vs later clean take
+    # 2. Global cross-take comparison across the full transcript (lookahead up to 8 takes / 45s)
     for i in range(n_takes):
         if i in bad_take_indices:
             continue
@@ -798,18 +808,24 @@ def _detect_retake_cut_regions(words, duration):
                 bad_take_indices.add(i)
                 continue
 
-        # Look ahead up to 4 subsequent takes within 22s
-        for j in range(i + 1, min(n_takes, i + 5)):
+        # Pattern F: Short aborted fragment ending in a dangling connector/preposition before a pause
+        if i + 1 < n_takes and len(ti_all) <= 6 and ti_all[-1] in _RETAKE_DANGLING_ENDS:
+            gap_next = float(words[takes[i + 1][0]]["s"]) - ti_end
+            if gap_next >= 0.34:
+                bad_take_indices.add(i)
+                continue
+
+        for j in range(i + 1, min(n_takes, i + 9)):
             tj_idxs = takes[j]
             tj_start = float(words[tj_idxs[0]]["s"])
-            if tj_start - ti_end > 22.0:
+            if tj_start - ti_end > 45.0:
                 break
             tj_all = take_norms[j]
             tj_core = take_core[j]
             if not tj_all:
                 continue
 
-            # Pattern A: Shared opening prefix (speaker started, stopped, and restarted)
+            # Pattern A: Shared opening prefix (speaker started, stumbled, and restarted)
             pref = 0
             for a, b in zip(ti_core, tj_core):
                 if a == b:
@@ -826,7 +842,7 @@ def _detect_retake_cut_regions(words, duration):
                     or (ti_core[1] in tj_core[:4])
                 )
             )
-            if (pref >= 2 or fuzzy_second) and (len(tj_all) >= len(ti_all) or len(ti_all) <= 7):
+            if (pref >= 2 or fuzzy_second) and (len(tj_all) >= len(ti_all) or len(ti_all) <= 8):
                 bad_take_indices.add(i)
                 break
 
@@ -834,13 +850,39 @@ def _detect_retake_cut_regions(words, duration):
             if len(ti_all) >= 3 and len(tj_all) >= len(ti_all) - 1:
                 lcs = _lcs_len(ti_all, tj_all)
                 ratio = lcs / max(1, len(ti_all))
-                # Also check strong content words (len >= 4)
                 ci = [t for t in ti_all if len(t) >= 4 and t not in _RETAKE_LEAD_SKIP]
                 cj_set = set(t for t in tj_all if len(t) >= 4)
                 c_hits = sum(1 for t in ci if t in cj_set)
                 c_ratio = c_hits / max(1, len(ci)) if ci else 0.0
-                if ratio >= 0.58 or (len(ci) >= 2 and c_hits >= 2 and c_ratio >= 0.65 and ratio >= 0.45):
+                if ratio >= 0.56 or (len(ci) >= 2 and c_hits >= 2 and c_ratio >= 0.64 and ratio >= 0.44):
                     bad_take_indices.add(i)
+                    break
+
+            # Pattern E: Partial mid-sentence restart & stitch!
+            # Speaker got Part A right, stumbled in Part B, and restarted from the end of Part A / start of Part B.
+            # Keep the good Part A of Take i and cut ONLY the duplicated/aborted tail from overlap_pos onward!
+            if j <= i + 3 and len(ti_idxs) >= 5 and len(tj_all) >= 3:
+                ti_word_norms = [_norm_retake_tok(words[k]["w"]) for k in ti_idxs]
+                best_cut_local = None
+                for cand_head_src in (tj_all, tj_core):
+                    for n_ov in (4, 3, 2):
+                        if len(cand_head_src) < n_ov:
+                            continue
+                        head_j = cand_head_src[:n_ov]
+                        # Search inside the second half of Take i (at least 2 words preserved in Part A)
+                        for pos_i in range(2, len(ti_word_norms) - n_ov + 1):
+                            if ti_word_norms[pos_i:pos_i + n_ov] == head_j:
+                                best_cut_local = pos_i
+                                break
+                        if best_cut_local is not None:
+                            break
+                    if best_cut_local is not None:
+                        break
+                if best_cut_local is not None:
+                    # Cut from best_cut_local to the end of Take i (plus any intermediate aborted takes between i and j)
+                    partial_tail_cuts[i] = min(partial_tail_cuts.get(i, best_cut_local), best_cut_local)
+                    for mid_k in range(i + 1, j):
+                        bad_take_indices.add(mid_k)
                     break
 
     # Safety: never cut EVERY take in the video
@@ -854,7 +896,6 @@ def _detect_retake_cut_regions(words, duration):
         ti_idxs = takes[i]
         ts = float(words[ti_idxs[0]]["s"])
         te = float(words[ti_idxs[-1]]["e"])
-        # Preserve a clean breath pad before the next kept word so its first consonant is crisp
         next_kept_s = None
         for k in range(i + 1, n_takes):
             if k not in bad_take_indices:
@@ -863,8 +904,29 @@ def _detect_retake_cut_regions(words, duration):
         cs = max(0.0, ts - 0.04)
         ce = min(duration, te + 0.04)
         if next_kept_s is not None and next_kept_s > ce:
-            # Also trim dead air right after the aborted take, leaving 0.14s lead-in before the good take
             ce = max(ce, min(duration, next_kept_s - 0.14))
+        if ce - cs >= 0.08:
+            cut_regions.append((cs, ce))
+            cut_count += 1
+
+    # Apply Pattern E partial-tail stitches (preserve good Part A, cut aborted/repeated tail cleanly)
+    for i, local_cut in sorted(partial_tail_cuts.items()):
+        if i in bad_take_indices:
+            continue
+        ti_idxs = takes[i]
+        if not (1 <= local_cut < len(ti_idxs)):
+            continue
+        ts = float(words[ti_idxs[local_cut]]["s"])
+        te = float(words[ti_idxs[-1]]["e"])
+        next_kept_s = None
+        for k in range(i + 1, n_takes):
+            if k not in bad_take_indices:
+                next_kept_s = float(words[takes[k][0]]["s"])
+                break
+        cs = max(0.0, ts - 0.03)
+        ce = min(duration, te + 0.04)
+        if next_kept_s is not None and next_kept_s > ce:
+            ce = max(ce, min(duration, next_kept_s - 0.12))
         if ce - cs >= 0.08:
             cut_regions.append((cs, ce))
             cut_count += 1
@@ -873,9 +935,12 @@ def _detect_retake_cut_regions(words, duration):
     for i, idxs in enumerate(takes):
         if i in bad_take_indices or len(idxs) < 4:
             continue
-        norms = [_norm_retake_tok(words[k]["w"]) for k in idxs]
+        lim_idxs = idxs[:partial_tail_cuts[i]] if i in partial_tail_cuts else idxs
+        if len(lim_idxs) < 4:
+            continue
+        norms = [_norm_retake_tok(words[k]["w"]) for k in lim_idxs]
         pos = 0
-        L = len(idxs)
+        L = len(lim_idxs)
         while pos < L - 3:
             matched_span = None
             for n_gram in (4, 3, 2):
@@ -886,7 +951,7 @@ def _detect_retake_cut_regions(words, duration):
                     continue
                 for b in range(pos + n_gram, min(L - n_gram + 1, pos + n_gram + 5)):
                     if norms[b:b + n_gram] == seq:
-                        dt = float(words[idxs[b]]["s"]) - float(words[idxs[pos]]["s"])
+                        dt = float(words[lim_idxs[b]]["s"]) - float(words[lim_idxs[pos]]["s"])
                         if dt <= 3.6:
                             matched_span = (pos, b)
                             break
@@ -894,8 +959,8 @@ def _detect_retake_cut_regions(words, duration):
                     break
             if matched_span:
                 a_i, b_i = matched_span
-                cs = max(0.0, float(words[idxs[a_i]]["s"]) - 0.02)
-                ce = min(duration, float(words[idxs[b_i]]["s"]) - 0.03)
+                cs = max(0.0, float(words[lim_idxs[a_i]]["s"]) - 0.02)
+                ce = min(duration, float(words[lim_idxs[b_i]]["s"]) - 0.03)
                 if ce - cs >= 0.10:
                     cut_regions.append((cs, ce))
                     cut_count += 1
@@ -1786,6 +1851,19 @@ def resolve_caption_backdrop_state(captions, style_id="classic"):
                 flagged_b = set()
         # No automatic scene FX anymore (owner, 2026-12-04): the old pool
         # (blur-focus / freeze-zoom / duotone-noir) was removed.
+
+    # Auto-Backdrop Rule (3+ highlighted words): normal on-video captions keep at most 2 highlighted words;
+    # whenever 3 or more words are highlighted together, automatically elevate into an editorial backdrop stage!
+    _auto_3hl_pool = ("contrast-flash", "blur-focus", "contrast-white")
+    _auto_3hl_n = 0
+    for idx_3, c3 in enumerate(captions or []):
+        if idx_3 in backdrop_map or c3.get("cut"):
+            continue
+        m_idxs = c3.get("main_indices") or []
+        if isinstance(m_idxs, (list, tuple, set)) and len(set(m_idxs)) >= 3:
+            chosen_bd = _auto_3hl_pool[_auto_3hl_n % len(_auto_3hl_pool)]
+            _auto_3hl_n += 1
+            backdrop_map[idx_3] = (chosen_bd, sorted(set(int(i) for i in m_idxs)), {"word_line": True}, "")
 
     return backdrop_map
 
@@ -2680,7 +2758,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             in_w_ms = min(max(195, int(in_ms * 0.96)), max(125, wdur_ms - out_fad_ms - 18))
             fad_in_w = 0 if tok_in_kind == "none" else min(160, max(90, int(in_w_ms * 0.66)))
 
-            # Distinct, silky exit transforms for ALL 7 exit animation models
+            # Distinct, silky After Effects / Premiere exit transforms for ALL exit models
             ex_tail_fg = ""
             has_clip_exit = False
             bx0 = max(0, int(round(tok_cx - tok_w_sc * 0.62 - 14 * scale_f)))
@@ -2692,6 +2770,21 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 if w_out_kind == "scale-in":
                     s_ex = max(34, int(round(fit_pct * 0.84)))
                     ex_tail_fg = f"\\t({ex_t0},{wdur_ms},1.35,\\blur1.4\\fscx{s_ex}\\fscy{s_ex})"
+                elif w_out_kind == "whip-out":
+                    has_clip_exit = True
+                    s_wx = int(round(fit_pct * 1.14))
+                    s_wy = max(36, int(round(fit_pct * 0.90)))
+                    ex_tail_fg = f"\\t({ex_t0},{wdur_ms},1.45,\\clip({bx0},{by0},{bx0 + 2},{by1})\\blur4.0\\fscx{s_wx}\\fscy{s_wy})"
+                elif w_out_kind == "curtain-close":
+                    has_clip_exit = True
+                    ex_tail_fg = f"\\t({ex_t0},{wdur_ms},1.30,\\clip({bx0},{by1 - 2},{bx1},{by1}))"
+                elif w_out_kind == "focus-out":
+                    s_fo = int(round(fit_pct * 1.08))
+                    ex_tail_fg = f"\\t({ex_t0},{wdur_ms},1.35,\\blur5.0\\fscx{s_fo}\\fscy{s_fo})"
+                elif w_out_kind == "snap-down":
+                    has_clip_exit = True
+                    s_sd = max(36, int(round(fit_pct * 0.92)))
+                    ex_tail_fg = f"\\t({ex_t0},{wdur_ms},1.40,\\clip({bx0},{by1 - 2},{bx1},{by1})\\fscx{s_sd}\\fscy{s_sd}\\blur1.2)"
                 elif w_out_kind == "slide-up":
                     has_clip_exit = True
                     ex_tail_fg = f"\\t({ex_t0},{wdur_ms},1.25,\\clip({bx0},{by0},{bx1},{by0 + 2})\\blur1.0)"
@@ -2717,17 +2810,76 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 b0 = "" if is_shadow else "\\blur1.1"
                 b_end = "" if is_shadow else "\\blur0"
                 tail = "" if is_shadow else ex_tail_fg
-                clip_open = f"\\clip({bx0},{by0},{bx1},{by1})" if (has_clip_exit and not is_shadow and tok_in_kind not in ("reveal", "draw")) else ""
+                clip_open = f"\\clip({bx0},{by0},{bx1},{by1})" if (has_clip_exit and not is_shadow and tok_in_kind not in ("reveal", "draw", "curtain-rise", "type-wipe")) else ""
                 if tok_in_kind == "none":
                     return f"\\pos({tok_cx},{y_target})\\fscx{fit_pct}\\fscy{fit_pct}\\fad(0,{out_fad_ms}){clip_open}{tail}"
                 if tok_in_kind == "fade-in":
-                    # Pure clean opacity dissolve — zero scale jump, zero blur
                     return f"\\pos({tok_cx},{y_target})\\fad({fad_in_w},{out_fad_ms})\\fscx{fit_pct}\\fscy{fit_pct}{clip_open}{tail}"
                 if tok_in_kind == "blur-fade":
                     s0 = max(36, int(round(fit_pct * 0.96)))
                     b_heavy = "" if is_shadow else "\\blur3.2"
                     dy_bf = max(3, int(5 * scale_f))
                     return f"\\move({tok_cx},{y_target + dy_bf},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b_heavy}\\fscx{s0}\\fscy{s0}{clip_open}\\t(0,{in_w_ms},0.52,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                # ---- After Effects / Premiere Pro Dynamic Kinetic Models ----
+                if tok_in_kind == "kinetic-snap":
+                    # Fast whip-up + optical tracking tighten (\fsp) + crisp settle
+                    s0 = max(34, int(round(fit_pct * (0.86 if is_m else 0.92))))
+                    spk = int(round(fit_pct * (1.05 if is_m else 1.02)))
+                    t_pk = max(70, int(in_w_ms * 0.48))
+                    dy_ks = max(6, int(13 * scale_f * inten))
+                    fsp_hi = int(round(fsp_base + (10 if is_m else 6) * scale_f))
+                    return (
+                        f"\\move({tok_cx},{y_target + dy_ks},{tok_cx},{y_target},0,{t_pk})\\fad({min(95, fad_in_w)},{out_fad_ms})"
+                        f"{'' if is_shadow else '\\blur2.2'}\\fsp{fsp_hi}\\fscx{s0}\\fscy{s0}{clip_open}"
+                        f"\\t(0,{t_pk},0.28,{b_end}\\fsp{fsp_base}\\fscx{spk}\\fscy{spk})"
+                        f"\\t({t_pk},{in_w_ms},0.58,\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                    )
+                if tok_in_kind == "elastic-spring":
+                    # True 3-beat Premiere/AE spring curve with subtle micro-tilt (-2.2° -> +0.6° -> 0°)
+                    s0 = max(32, int(round(fit_pct * (0.78 if is_m else 0.88))))
+                    spk = int(round(fit_pct * (1.10 if is_m else 1.04)))
+                    sdip = max(34, int(round(fit_pct * 0.965)))
+                    t1_e = max(68, int(in_w_ms * 0.42))
+                    t2_e = max(t1_e + 42, int(in_w_ms * 0.72))
+                    dy_e = max(6, int(11 * scale_f * inten))
+                    ang0 = "-2.4" if (idx % 2 == 0) else "2.4"
+                    ang1 = "0.6" if (idx % 2 == 0) else "-0.6"
+                    return (
+                        f"\\move({tok_cx},{y_target + dy_e},{tok_cx},{y_target},0,{t1_e})\\fad({min(105, fad_in_w)},{out_fad_ms}){b0}{clip_open}"
+                        f"\\frz{ang0}\\fscx{s0}\\fscy{s0}"
+                        f"\\t(0,{t1_e},0.32,{b_end}\\frz{ang1}\\fscx{spk}\\fscy{spk})"
+                        f"\\t({t1_e},{t2_e},0.52,\\frz0\\fscx{sdip}\\fscy{sdip})"
+                        f"\\t({t2_e},{max(t2_e + 35, in_w_ms)},0.68,\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                    )
+                if tok_in_kind == "whip-blur":
+                    # Directional horizontal whip with AE motion-blur stretch (\fscx116 -> 100, \blur4.5 -> 0)
+                    dx_wb = int(round(max(20, 34 * scale_f * inten)))
+                    sx0 = int(round(fit_pct * 1.16))
+                    sy0 = max(36, int(round(fit_pct * 0.92)))
+                    t_wb = max(75, int(in_w_ms * 0.56))
+                    b_wb = "" if is_shadow else "\\blur4.5"
+                    return (
+                        f"\\move({tok_cx + dx_wb},{y_target},{tok_cx},{y_target},0,{t_wb})\\fad({min(80, fad_in_w)},{out_fad_ms}){b_wb}{clip_open}"
+                        f"\\fscx{sx0}\\fscy{sy0}\\t(0,{t_wb},0.26,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                    )
+                if tok_in_kind == "curtain-rise":
+                    # Classic AE Lower-Third baseline mask reveal + smooth upward glide
+                    dy_cr = max(9, int(18 * scale_f * inten))
+                    c_in = f"\\clip({bx0},{by1 - 2},{bx1},{by1})\\t(0,{in_w_ms},0.26,\\clip({bx0},{by0},{bx1},{by1}))" if not is_shadow else ""
+                    return f"\\move({tok_cx},{y_target + dy_cr},{tok_cx},{y_target},0,{in_w_ms})\\fad({min(65, fad_in_w)},{out_fad_ms})\\fscx{fit_pct}\\fscy{fit_pct}{c_in}{tail}"
+                if tok_in_kind == "focus-pull":
+                    # Cinematic shallow-DoF rack focus (\blur5.5 -> 0 + gentle 110% -> 100% optical breathe)
+                    s0 = int(round(fit_pct * (1.10 if is_m else 1.05)))
+                    b_fp = "" if is_shadow else "\\blur5.5"
+                    return (
+                        f"\\pos({tok_cx},{y_target})\\fad({fad_in_w},{out_fad_ms}){b_fp}{clip_open}"
+                        f"\\fscx{s0}\\fscy{s0}\\t(0,{in_w_ms},0.34,{b_end}\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
+                    )
+                if tok_in_kind == "type-wipe":
+                    # Razor-sharp editorial wipe left-to-right + micro tracking lock
+                    fsp_tw = int(round(fsp_base + 5 * scale_f))
+                    c_in = f"\\clip({bx0},{by0},{bx0 + 3},{by1})\\t(0,{in_w_ms},0.26,\\clip({bx0},{by0},{bx1},{by1}))" if not is_shadow else ""
+                    return f"\\pos({tok_cx},{y_target})\\fad({min(55, fad_in_w)},{out_fad_ms})\\fsp{fsp_tw}\\fscx{fit_pct}\\fscy{fit_pct}{c_in}\\t(0,{in_w_ms},0.32,\\fsp{fsp_base}){tail}"
                 if tok_in_kind == "scale-in":
                     s0 = max(32, int(round(fit_pct * (0.80 if is_m else 0.86))))
                     spk = int(round(fit_pct * 1.02))
@@ -2773,12 +2925,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     dx_r = int(round(d_px * 1.35))
                     return f"\\move({tok_cx - dx_r},{y_target},{tok_cx},{y_target},0,{in_w_ms})\\fad({fad_in_w},{out_fad_ms}){b0}{clip_open}\\fscx{fit_pct}\\fscy{fit_pct}\\t(0,{int(in_w_ms * 0.78)},0.48,{b_end}){tail}"
                 if tok_in_kind == "reveal":
-                    # Silky vertical curtain reveal (bottom-to-top wipe)
                     dy_rv = max(4, int(7 * scale_f))
                     c_in = f"\\clip({bx0},{by1 - 2},{bx1},{by1})\\t(0,{in_w_ms},0.34,\\clip({bx0},{by0},{bx1},{by1}))" if not is_shadow else ""
                     return f"\\move({tok_cx},{y_target + dy_rv},{tok_cx},{y_target},0,{in_w_ms})\\fad({min(70, fad_in_w)},{out_fad_ms})\\fscx{fit_pct}\\fscy{fit_pct}{c_in}{tail}"
                 if tok_in_kind == "draw":
-                    # Silky horizontal wipe left-to-right
                     c_in = f"\\clip({bx0},{by0},{bx0 + 3},{by1})\\t(0,{in_w_ms},0.34,\\clip({bx0},{by0},{bx1},{by1}))" if not is_shadow else ""
                     return f"\\pos({tok_cx},{y_target})\\fad({min(60, fad_in_w)},{out_fad_ms})\\fscx{fit_pct}\\fscy{fit_pct}{c_in}{tail}"
                 if tok_in_kind == "stagger":
@@ -3274,12 +3424,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         return set(range(lo, hi + 1))
 
     _hf_skip = set(hf_skip_indices or [])
+    # Smart Simple Auto: picks the cleanest simple editorial animation matching the video's speech pace
+    if in_anim == "auto-simple":
+        tot_w = sum(len((c.get("words") or (c.get("text") or "").split())) for c in captions)
+        tot_s = max(1.0, (float(captions[-1].get("e", 1.0)) - float(captions[0].get("s", 0.0))) if captions else 1.0)
+        wps = tot_w / tot_s
+        in_anim = "slide-up" if wps >= 3.1 else ("blur-fade" if wps >= 2.2 else "fade-in")
     _blend_cur_support_in = in_anim
     _blend_cur_hero_in = in_anim
-    _blend_support_pool = ["blur-fade", "slide-up", "fade-in", "reveal"]
-    _blend_hero_pool = ["pop", "scale-in", "bounce", "draw"]
-    _blend_exit_pool = ["fade-out", "scale-in", "slide-up", "reveal"]
-    prev_hero_anchor = None
+    _is_simple_tier = in_anim in ("fade-in", "blur-fade", "slide-up", "slide-down", "slide-left", "slide-right", "none")
+    _blend_support_pool = ["blur-fade", "slide-up", "fade-in", "slide-left"] if _is_simple_tier else ["curtain-rise", "blur-fade", "slide-up", "type-wipe"]
+    _blend_hero_pool = ["slide-up", "blur-fade", "fade-in", "slide-down"] if _is_simple_tier else ["kinetic-snap", "elastic-spring", "whip-blur", "focus-pull"]
+    _blend_exit_pool = ["fade-out", "slide-up", "fade-out", "slide-down"] if _is_simple_tier else ["curtain-close", "whip-out", "focus-out", "snap-down"]
 
     for cap_idx, c in enumerate(captions):
         if cap_idx in _hf_skip:
@@ -3484,54 +3640,38 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 _emit_mixed_line(seg_w, c_pos_x, ry, ss, ee, t0s, t1s, main_local_set=loc_m, inline_main_scale=0.94, row_fx=cap_fx, cine_local_set=loc_c, fx_local_set=loc_f, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + a, len(seg_w)), row_align=c_align, max_w_override=c_max_w)
             return True
 
-        def _record_hero_anchor(hero_toks, hero_y, anchor_end_s):
-            nonlocal prev_hero_anchor
-            if eff_req_lines >= 2 and hero_toks:
-                prev_hero_anchor = {
-                    "tokens": list(hero_toks),
-                    "y_row": hero_y,
-                    "x": c_pos_x,
-                    "align": c_align,
-                    "max_w": c_max_w,
-                    "eff_end": float(anchor_end_s),
-                    "card_cfg": card_cfg,
-                    "card_acc_ass": card_acc_ass,
-                }
+        def _compute_hero_extend_end(cur_end_s):
+            """Zero-blink Highlight Anchor Continuity: if the next adjacent normal caption starts
+            with plain support words (>= 0.22s before its own highlight word), extend THIS caption's
+            highlight row directly as ONE continuous event up to (next_main_s - 0.02) — zero flicker!"""
+            if eff_req_lines < 2 or (cap_idx + 1) >= len(captions):
+                return cur_end_s
+            nxt_idx = cap_idx + 1
+            if nxt_idx in _hf_skip or nxt_idx in backdrop_map:
+                return cur_end_s
+            nc = captions[nxt_idx]
+            if nc.get("cut"):
+                return cur_end_s
+            n_words = nc.get("words") or []
+            if len(n_words) < 3:
+                return cur_end_s
+            nc_s = max(float(nc.get("s", 0.0)), float(n_words[0].get("s", 0.0)))
+            if nc_s - float(cur_end_s) > 0.42 or nc_s < float(cur_end_s) - 0.08:
+                return cur_end_s
+            if nc.get("main_indices"):
+                nm_idxs = [int(i) for i in nc["main_indices"] if 0 <= int(i) < len(n_words)]
+            elif nc.get("main_idx") is not None and 0 <= int(nc["main_idx"]) < len(n_words):
+                nm_idxs = [int(nc["main_idx"])]
             else:
-                prev_hero_anchor = None
-
-        def _emit_carried_hero_if_ready(target_hero_y, cur_seg_s, new_main_start_s):
-            nonlocal prev_hero_anchor
-            anc = prev_hero_anchor
-            if not anc or eff_req_lines < 2:
-                return
-            gap_from_prev = float(cur_seg_s) - float(anc["eff_end"])
-            lead_window = float(new_main_start_s) - float(cur_seg_s)
-            if -0.05 <= gap_from_prev <= 0.42 and lead_window >= 0.22:
-                carry_s = max(float(anc["eff_end"]), float(cur_seg_s) - 0.02)
-                carry_e = max(carry_s + 0.14, float(new_main_start_s) - 0.02)
-                if carry_e > carry_s + 0.12:
-                    c_toks = anc["tokens"]
-                    _emit_mixed_line(
-                        c_toks,
-                        anc["x"],
-                        target_hero_y,
-                        carry_s,
-                        carry_e,
-                        _fmt_ass_time(carry_s),
-                        _fmt_ass_time(carry_e),
-                        main_local_set=set(range(len(c_toks))),
-                        inline_main_scale=1.0,
-                        row_fx="none",
-                        card_accent_ass=anc["card_acc_ass"],
-                        card_in_anim="none",
-                        card_out_anim="fade-out",
-                        card_cfg=anc["card_cfg"],
-                        row_align=anc["align"],
-                        max_w_override=anc["max_w"],
-                        block_reveal=True,
-                    )
-            prev_hero_anchor = None
+                nm_idxs = [max(range(len(n_words)), key=lambda i: _word_score(n_words[i]))]
+            n_lo, n_hi, _, n_inline = _normalize_anti_orphan_span(n_words, set(nm_idxs), max_rows=eff_req_lines)
+            if n_inline or n_lo <= 0 or n_lo >= len(n_words):
+                return cur_end_s
+            n_bef_last_s = float(n_words[n_lo - 1].get("s", nc_s)) + 0.045
+            n_main_s = max(nc_s, n_bef_last_s, float(n_words[n_lo].get("s", nc_s)))
+            if n_main_s - nc_s >= 0.22 and n_main_s - 0.02 > float(cur_end_s) + 0.08:
+                return round(n_main_s - 0.02, 3)
+            return cur_end_s
 
         def _emit_isolated_caption(seg_words, seg_m_set, seg_c_set, seg_fx_set, seg_s, seg_e, seg_t0s, seg_t1s, tok_offset=0, depth=0):
             if not seg_words:
@@ -3633,12 +3773,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 bef_floor = float(s_bef[-1].get("s", seg_s)) + 0.045
                 main_floor = max(seg_s, bef_floor)
                 main_first_s = max(main_floor, float(s_main[0].get("s", main_floor)))
-                _emit_carried_hero_if_ready(ys[1], seg_s, main_first_s)
+                hero_e = _compute_hero_extend_end(seg_e) if abs(seg_e - eff_end) <= 0.02 else seg_e
+                hero_t1s = _fmt_ass_time(hero_e) if hero_e > seg_e else seg_t1s
                 _emit_mixed_line(s_bef, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(s_bef)), row_align=c_align, max_w_override=c_max_w)
-                _emit_mixed_line(s_main, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w, min_start_s=main_floor)
+                _emit_mixed_line(s_main, c_pos_x, ys[1], seg_s, hero_e, seg_t0s, hero_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w, min_start_s=main_floor)
                 aft_floor = max(main_first_s + 0.045, float(s_main[-1].get("s", main_first_s)) + 0.045)
                 _emit_mixed_line(s_aft, c_pos_x, ys[2], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1, len(s_aft)), row_align=c_align, max_w_override=c_max_w, min_start_s=aft_floor)
-                _record_hero_anchor(s_main, ys[1], seg_e)
             elif s_bef:
                 cb = {i for i in seg_c_set if i < len(s_bef)}
                 fb = {i for i in seg_fx_set if i < len(s_bef)}
@@ -3648,7 +3788,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 bef_chars = sum(len(w["w"]) for w in s_bef) + max(0, len(s_bef) - 1)
                 bef_floor = float(s_bef[-1].get("s", seg_s)) + 0.045
                 main_floor = max(seg_s, bef_floor)
-                main_first_s = max(main_floor, float(s_main[0].get("s", main_floor)))
+                hero_e = _compute_hero_extend_end(seg_e) if abs(seg_e - eff_end) <= 0.02 else seg_e
+                hero_t1s = _fmt_ass_time(hero_e) if hero_e > seg_e else seg_t1s
                 # Balanced anti-orphan 3-line split when support row above highlight is wide (e.g. "saindo como está" / "funcionando essa" / "SECRETARIA" — NEVER 1 loose word!)
                 if eff_req_lines >= 3 and len(s_bef) >= 4 and bef_chars >= 20:
                     best_bk, best_bc = max(2, len(s_bef) // 2), 1e9
@@ -3660,12 +3801,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                             best_bc, best_bk = pen, bk
                     b1, b2 = s_bef[:best_bk], s_bef[best_bk:]
                     ys = _stack_rows_y([_row_visual_h(b1, set(), int(m_size * 0.94)), _row_visual_h(b2, set(), int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size)], c_pos_y, fx_extra, hero_idx=2)
-                    _emit_carried_hero_if_ready(ys[2], seg_s, main_first_s)
                     _emit_mixed_line(b1, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set={i for i in cb if i < best_bk}, fx_local_set={i for i in fb if i < best_bk}, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(b1)), row_align=c_align, max_w_override=c_max_w)
                     b2_floor = float(b1[-1].get("s", seg_s)) + 0.045
                     _emit_mixed_line(b2, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set={i - best_bk for i in cb if i >= best_bk}, fx_local_set={i - best_bk for i in fb if i >= best_bk}, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + best_bk, len(b2)), row_align=c_align, max_w_override=c_max_w, min_start_s=b2_floor)
-                    _emit_mixed_line(s_main, c_pos_x, ys[2], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w, min_start_s=main_floor)
-                    _record_hero_anchor(s_main, ys[2], seg_e)
+                    _emit_mixed_line(s_main, c_pos_x, ys[2], seg_s, hero_e, seg_t0s, hero_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w, min_start_s=main_floor)
                 elif eff_req_lines == 2 and len(s_bef) >= 5 and bef_chars >= 26 and (seg_e - seg_s) >= 1.10 and depth < 1:
                     bk = max(2, len(s_bef) // 2)
                     t_sp = max(seg_s + 0.44, min(seg_e - 0.50, float(s_bef[bk - 1].get("e", (seg_s + seg_e) * 0.45))))
@@ -3677,10 +3816,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     _emit_isolated_caption(p2_w, {i - bk for i in seg_m_set if i >= bk}, {i - bk for i in seg_c_set if i >= bk}, {i - bk for i in seg_fx_set if i >= bk}, t_sp, seg_e, ts_sp2, seg_t1s, tok_offset=tok_offset + bk, depth=depth + 1)
                 else:
                     ys = _stack_rows_y([_row_visual_h(s_bef, set(), int(m_size * 0.94)), _row_visual_h(s_main, mm, m_size)], c_pos_y, fx_extra, hero_idx=1)
-                    _emit_carried_hero_if_ready(ys[1], seg_s, main_first_s)
                     _emit_mixed_line(s_bef, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set=cb, fx_local_set=fb, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset, len(s_bef)), row_align=c_align, max_w_override=c_max_w)
-                    _emit_mixed_line(s_main, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w, min_start_s=main_floor)
-                    _record_hero_anchor(s_main, ys[1], seg_e)
+                    _emit_mixed_line(s_main, c_pos_x, ys[1], seg_s, hero_e, seg_t0s, hero_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w, min_start_s=main_floor)
             else:
                 ca = {i - (s_hi + 1) for i in seg_c_set if i > s_hi}
                 fa = {i - (s_hi + 1) for i in seg_fx_set if i > s_hi}
@@ -3689,6 +3826,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 fm = {i - s_lo for i in seg_fx_set if s_lo <= i <= s_hi}
                 aft_chars = sum(len(w["w"]) for w in s_aft) + max(0, len(s_aft) - 1)
                 aft_floor = max(seg_s + 0.045, float(s_main[-1].get("s", seg_s)) + 0.045)
+                hero_e = _compute_hero_extend_end(seg_e) if abs(seg_e - eff_end) <= 0.02 else seg_e
+                hero_t1s = _fmt_ass_time(hero_e) if hero_e > seg_e else seg_t1s
                 if eff_req_lines >= 3 and len(s_aft) >= 4 and aft_chars >= 20:
                     best_ak, best_ac = max(2, len(s_aft) // 2), 1e9
                     for ak in range(2, len(s_aft) - 1):
@@ -3699,16 +3838,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                             best_ac, best_ak = pen, ak
                     a1, a2 = s_aft[:best_ak], s_aft[best_ak:]
                     ys = _stack_rows_y([_row_visual_h(s_main, mm, m_size), _row_visual_h(a1, set(), int(m_size * 0.94)), _row_visual_h(a2, set(), int(m_size * 0.94))], c_pos_y, fx_extra, hero_idx=0)
-                    _emit_mixed_line(s_main, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
+                    _emit_mixed_line(s_main, c_pos_x, ys[0], seg_s, hero_e, seg_t0s, hero_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
                     _emit_mixed_line(a1, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set={i for i in ca if i < best_ak}, fx_local_set={i for i in fa if i < best_ak}, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1, len(a1)), row_align=c_align, max_w_override=c_max_w, min_start_s=aft_floor)
                     a2_floor = max(aft_floor, float(a1[-1].get("s", aft_floor)) + 0.045)
                     _emit_mixed_line(a2, c_pos_x, ys[2], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set={i - best_ak for i in ca if i >= best_ak}, fx_local_set={i - best_ak for i in fa if i >= best_ak}, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1 + best_ak, len(a2)), row_align=c_align, max_w_override=c_max_w, min_start_s=a2_floor)
-                    _record_hero_anchor(s_main, ys[0], seg_e)
                 else:
                     ys = _stack_rows_y([_row_visual_h(s_main, mm, m_size), _row_visual_h(s_aft, set(), int(m_size * 0.94))], c_pos_y, fx_extra, hero_idx=0)
-                    _emit_mixed_line(s_main, c_pos_x, ys[0], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
+                    _emit_mixed_line(s_main, c_pos_x, ys[0], seg_s, hero_e, seg_t0s, hero_t1s, main_local_set=mm, inline_main_scale=1.0, row_fx=cap_fx, cine_local_set=cm, fx_local_set=fm, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_lo, len(s_main)), row_align=c_align, max_w_override=c_max_w)
                     _emit_mixed_line(s_aft, c_pos_x, ys[1], seg_s, seg_e, seg_t0s, seg_t1s, main_local_set=set(), row_fx=cap_fx, cine_local_set=ca, fx_local_set=fa, card_gfx_cfg=card_gfx, card_accent_ass=card_acc_ass, card_cfg=card_cfg, extra_fx_rows=_slice_extra_fx(tok_offset + s_hi + 1, len(s_aft)), row_align=c_align, max_w_override=c_max_w, min_start_s=aft_floor)
-                    _record_hero_anchor(s_main, ys[0], seg_e)
 
         _emit_isolated_caption(words, m_set_all, cine_set_all, fx_set_all, cap_s, eff_end, t0s, t1s)
 
