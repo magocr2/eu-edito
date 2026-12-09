@@ -2828,9 +2828,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     t_pk = max(70, int(in_w_ms * 0.48))
                     dy_ks = max(6, int(13 * scale_f * inten))
                     fsp_hi = int(round(fsp_base + (10 if is_m else 6) * scale_f))
+                    blur_tag = "" if is_shadow else "\\blur2.2"
                     return (
                         f"\\move({tok_cx},{y_target + dy_ks},{tok_cx},{y_target},0,{t_pk})\\fad({min(95, fad_in_w)},{out_fad_ms})"
-                        f"{'' if is_shadow else '\\blur2.2'}\\fsp{fsp_hi}\\fscx{s0}\\fscy{s0}{clip_open}"
+                        f"{blur_tag}\\fsp{fsp_hi}\\fscx{s0}\\fscy{s0}{clip_open}"
                         f"\\t(0,{t_pk},0.28,{b_end}\\fsp{fsp_base}\\fscx{spk}\\fscy{spk})"
                         f"\\t({t_pk},{in_w_ms},0.58,\\fscx{fit_pct}\\fscy{fit_pct}){tail}"
                     )
