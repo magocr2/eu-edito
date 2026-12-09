@@ -464,7 +464,11 @@ def _run_transcribe_pipeline(job_id, opts):
             transcript=" ".join(w["w"] for w in words),
         )
     except Exception as exc:
-        _set_job(job_id, status="error", progress=0, message=safe_public_error(exc, "Falha ao processar o vídeo."))
+        import traceback
+        print(f"[RENDER ERROR] job={job_id}: {type(exc).__name__}: {exc}", flush=True)
+        traceback.print_exc()
+        pub_msg = safe_public_error(exc, f"Falha ao renderizar o vídeo ({type(exc).__name__}). Tente novamente.")
+        _set_job(job_id, status="error", progress=0, message=pub_msg)
 
 
 def _run_render_pipeline(job_id, opts):
@@ -519,44 +523,56 @@ def _run_render_pipeline(job_id, opts):
         )
 
         # Resolve subtitles, shared typography/animation overrides, vector graphic FX & media compositions
+        def _sf(val, default):
+            try:
+                return default if val in (None, "") else float(val)
+            except Exception:
+                return default
+
+        def _si(val, default):
+            try:
+                return default if val in (None, "") else int(float(val))
+            except Exception:
+                return default
+
         generate_srt(captions, srt_path)
         generate_ass(
             captions,
             ass_path,
             width=out_w,
             height=out_h,
-            style_id=opts.get("style", "classic"),
-            accent_hex=opts.get("accent_color", ""),
-            text_color=opts.get("text_color", "#FFFFFF"),
-            pos_y_pct=float(opts.get("pos_y", 74)),
-            alignment=str(opts.get("alignment", "center")),
-            caption_lines=int(opts.get("caption_lines", 3)),
-            caption_scale=float(opts.get("caption_scale", 100)),
-            letter_spacing=float(opts.get("letter_spacing", 0)),
-            word_spacing=float(opts.get("word_spacing", 1.0)),
-            line_spacing=float(opts.get("line_spacing", 1.0)),
-            outline_val=float(opts.get("outline_val", 0.8)),
-            shadow_val=float(opts.get("shadow_val", 2.0)),
-            anim_in=str(opts.get("anim_in", "")),
-            anim_out=str(opts.get("anim_out", "fade-out")),
-            anim_dur=float(opts.get("anim_dur", 0.28)),
-            anim_intensity=float(opts.get("anim_intensity", 1.0)),
+            style_id=opts.get("style") or "classic",
+            accent_hex=opts.get("accent_color") or "",
+            text_color=opts.get("text_color") or "#FFFFFF",
+            pos_y_pct=_sf(opts.get("pos_y"), 74.0),
+            alignment=str(opts.get("alignment") or "center"),
+            caption_lines=_si(opts.get("caption_lines"), 3),
+            caption_scale=_sf(opts.get("caption_scale"), 100.0),
+            letter_spacing=_sf(opts.get("letter_spacing"), 0.0),
+            word_spacing=_sf(opts.get("word_spacing"), 1.0),
+            line_spacing=_sf(opts.get("line_spacing"), 1.0),
+            outline_val=_sf(opts.get("outline_val"), 0.8),
+            shadow_val=_sf(opts.get("shadow_val"), 2.0),
+            anim_in=str(opts.get("anim_in") or ""),
+            anim_out=str(opts.get("anim_out") or "fade-out"),
+            anim_dur=_sf(opts.get("anim_dur"), 0.28),
+            anim_intensity=_sf(opts.get("anim_intensity"), 1.0),
             anim_blend=bool(opts.get("anim_blend", False)),
-            main_font_id=opts.get("main_font", ""),
-            small_font_id=opts.get("small_font", ""),
+            main_font_id=opts.get("main_font") or "",
+            small_font_id=opts.get("small_font") or "",
             caption_bold=bool(opts.get("caption_bold", False)),
-            highlight_fx=str(opts.get("highlight_fx", "auto")),
+            highlight_fx=str(opts.get("highlight_fx") or "auto"),
             gfx_cfg=opts.get("gfx_cfg") if isinstance(opts.get("gfx_cfg"), dict) else None,
-            fullscreen_mode=str(opts.get("fullscreen_mode", "auto")),
+            fullscreen_mode=str(opts.get("fullscreen_mode") or "auto"),
             cine_mode="off",
-            cine_intensity=int(opts.get("cine_intensity", 45)),
-            cine_trans_dur=float(opts.get("cine_trans_dur", 0.26)),
-            cine_hold_pad=float(opts.get("cine_hold_pad", 0.12)),
-            cine_scale=int(opts.get("cine_scale", 116)),
-            cine_color=str(opts.get("cine_color", "")),
+            cine_intensity=_si(opts.get("cine_intensity"), 45),
+            cine_trans_dur=_sf(opts.get("cine_trans_dur"), 0.26),
+            cine_hold_pad=_sf(opts.get("cine_hold_pad"), 0.12),
+            cine_scale=_si(opts.get("cine_scale"), 116),
+            cine_color=str(opts.get("cine_color") or ""),
             cine_bold=bool(opts.get("cine_bold", True)),
             cine_glow=bool(opts.get("cine_glow", True)),
-            highlight_finish=str(opts.get("highlight_finish", "balanced")),
+            highlight_finish=str(opts.get("highlight_finish") or "balanced"),
             smart_harmony=bool(opts.get("smart_harmony", True)),
             hf_skip_indices=hf_skip_indices,
         )
@@ -736,7 +752,11 @@ def _run_render_pipeline(job_id, opts):
             transcript=" ".join(c["text"] for c in captions),
         )
     except Exception as exc:
-        _set_job(job_id, status="error", progress=0, message=safe_public_error(exc, "Falha ao processar o vídeo."))
+        import traceback
+        print(f"[RENDER ERROR] job={job_id}: {type(exc).__name__}: {exc}", flush=True)
+        traceback.print_exc()
+        pub_msg = safe_public_error(exc, f"Falha ao renderizar o vídeo ({type(exc).__name__}). Tente novamente.")
+        _set_job(job_id, status="error", progress=0, message=pub_msg)
     finally:
         _render_queue_exit()
 

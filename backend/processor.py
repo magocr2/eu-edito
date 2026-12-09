@@ -1547,8 +1547,12 @@ def sync_edited_captions(edited_captions):
                 if not isinstance(ef, dict) or not ef.get("fx"):
                     continue
                 ef_indices = [int(x) for x in (ef.get("fx_indices") or []) if 0 <= int(x) < len(words)]
+                ef_scope = str(ef.get("scope") or "").strip().lower()
                 if not ef_indices:
-                    continue
+                    if ef_scope in ("phrase", "scene") or str(ef.get("fx") or "").startswith("hf-"):
+                        ef_indices = list(range(len(words)))
+                    else:
+                        continue
                 try:
                     _ef_span = max(1, int(ef.get("span") or 1))
                 except Exception:
@@ -4207,17 +4211,30 @@ def render_video(
 
     hf_items = [h for h in (hyperframes_clips or []) if h.get("path") and Path(h["path"]).exists()][:6]
 
+    # Sanitize keep_ranges strictly inside [0, src_duration] so FFmpeg trim/select NEVER receives invalid or empty spans
+    src_dur_val = float(src_info.get("duration") or 0.0)
+    clean_keep = []
+    for seg in (keep_ranges or []):
+        try:
+            ss = max(0.0, float(seg.get("s", 0.0)))
+            ee = float(seg.get("e", src_dur_val))
+            if src_dur_val > 0.2:
+                ss = min(ss, max(0.0, src_dur_val - 0.05))
+                ee = min(ee, src_dur_val)
+            if ee - ss >= 0.06:
+                clean_keep.append({"s": round(ss, 3), "e": round(ee, 3)})
+        except Exception:
+            continue
+    keep_ranges = clean_keep or [{"s": 0.0, "e": round(max(0.5, src_dur_val), 3)}]
+
     # Build trim + concat filter if decupagem cut segments
     n_segs = len(keep_ranges)
     low_ram = hw.get("ram_gb", 8.0) <= 1.2
-    # FFmpeg 9.1 Studio Scaling + HDR-to-SDR Hable Tonemapping + Contrast Adaptive Sharpening (CAS)
+    # FFmpeg 9.1 Studio Scaling + Contrast Adaptive Sharpening (CAS)
+    # Note: avoid raw zscale=t=linear without explicit transfer validation because iPhone HLG/DV clips often throw
+    # 'code 3074: no path between colorspaces' in zscale; swscale + format=yuv420p handles all phone profiles safely.
     scale_flags = "lanczos+accurate_rnd+full_chroma_int"
-    hdr_tonemap = (
-        "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
-        "tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,"
-        if (is_src_hdr and ff_caps.get("has_zscale") and ff_caps.get("has_tonemap") and not low_ram)
-        else ""
-    )
+    hdr_tonemap = ""
     if ff_caps.get("has_cas"):
         sharp_filter = ",cas=strength=0.22" if max(w_even, h_even) >= 2160 else (",cas=strength=0.17" if max(w_even, h_even) >= 1920 else "")
     else:
@@ -5001,8 +5018,33 @@ def render_video(
                 "-threads", enc_threads, str(out_path)
             ]
         rc_cpu, err_txt = _run_ffmpeg_with_progress(cpu_cmd, timeout_sec=420)
-        if rc_cpu != 0:
-            raise RuntimeError(f"Erro no FFmpeg: {(err_txt or '')[-400:]}")
+        if rc_cpu != 0 or not Path(out_path).exists() or Path(out_path).stat().st_size < 1024:
+            # Safe low-memory fallback render: strips complex overlays/backdrop/audio filters that could OOM or fail on exotic phone codecs
+            safe_scale = f"scale={w_even}:{h_even}:force_original_aspect_ratio=decrease:flags=bilinear,pad={w_even}:{h_even}:(ow-iw)/2:(oh-ih)/2:black"
+            if n_segs == 1 and keep_ranges[0]["s"] == 0.0 and float(keep_ranges[0]["e"]) >= max(0.0, src_dur_val - 0.15):
+                safe_map = [
+                    "-vf", f"{safe_scale},subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'",
+                    "-map", "0:v:0",
+                ] + (["-map", "0:a?"] if has_src_audio else [])
+            else:
+                sel_safe = "+".join(f"between(t,{float(seg['s']):.3f},{float(seg['e']):.3f})" for seg in keep_ranges)
+                safe_fc = [f"[0:v]fps=30,{safe_scale},setsar=1,select='{sel_safe}',setpts=N/(30*TB),subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'[vout]"]
+                if has_src_audio:
+                    safe_fc.append(f"[0:a]aresample=44100,aselect='{sel_safe}',asetpts=N/(44100*TB)[aout]")
+                    safe_map = ["-filter_complex", ";".join(safe_fc), "-map", "[vout]", "-map", "[aout]"]
+                else:
+                    safe_map = ["-filter_complex", ";".join(safe_fc), "-map", "[vout]"]
+            safe_cmd = [ffmpeg, "-nostdin", "-y", "-i", str(src_path)] + safe_map + [
+                "-map_metadata", "-1", "-filter_threads", "1", "-filter_complex_threads", "1",
+                "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "superfast", "-crf", "19",
+                "-refs", "1", "-bf", "0", "-threads", "2",
+                "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out_path)
+            ]
+            rc_safe, err_safe = _run_ffmpeg_with_progress(safe_cmd, timeout_sec=360)
+            if rc_safe != 0 or not Path(out_path).exists():
+                tail = (err_safe or err_txt or "").strip().splitlines()
+                short_err = tail[-1][:140] if tail else f"exit={rc_cpu}/{rc_safe}"
+                raise RuntimeError(f"Erro FFmpeg ({rc_cpu}/{rc_safe}): {short_err}")
     finally:
         for tp in temp_artifacts:
             try:
