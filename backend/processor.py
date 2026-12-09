@@ -2219,10 +2219,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     events = []
     req_lines = 1 if cfg.get("force_single_line") else int(caption_lines or 3)
     s_pil = m_pil = None
-    # Calibrated FreeType/libass glyph width parity (0.89 gives exact 1-space editorial kerning: zero overlap, zero excess gap)
-    s_ass_wscale = m_ass_wscale = 0.89
-    s_line_h = float(s_size) * 0.78
-    m_line_h = float(m_size) * 0.82
+    # Exact libass FreeType scaling: libass scales FontSize by (ascent + descent), NOT em-square!
+    s_ass_wscale = m_ass_wscale = 0.81
+    s_line_h = float(s_size) * 0.76
+    m_line_h = float(m_size) * 0.80
     try:
         from PIL import ImageFont
         s_fp = FONTS_DIR / cfg["small_file"]
@@ -2231,14 +2231,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             s_pil = ImageFont.truetype(str(s_fp), s_size)
             sa, sd = s_pil.getmetrics()
             if (sa + sd) > 0:
-                s_h_sc = min(0.92, max(0.64, float(s_size) / float(sa + sd)))
-                s_line_h = min(float(s_size) * 0.80, max(float(s_size) * 0.68, float(sa) * s_h_sc * 0.98))
+                s_ass_wscale = min(0.92, max(0.74, float(s_size) / float(sa + sd)))
+                s_line_h = min(float(s_size) * 0.78, max(float(s_size) * 0.66, float(sa) * s_ass_wscale * 0.96))
         if m_fp.exists():
             m_pil = ImageFont.truetype(str(m_fp), m_size)
             ma_m, md_m = m_pil.getmetrics()
             if (ma_m + md_m) > 0:
-                m_h_sc = min(0.92, max(0.64, float(m_size) / float(ma_m + md_m)))
-                m_line_h = min(float(m_size) * 0.84, max(float(m_size) * 0.72, float(ma_m) * m_h_sc * 0.98))
+                m_ass_wscale = min(0.92, max(0.74, float(m_size) / float(ma_m + md_m)))
+                m_line_h = min(float(m_size) * 0.82, max(float(m_size) * 0.70, float(ma_m) * m_ass_wscale * 0.96))
     except Exception:
         s_pil = m_pil = None
 
@@ -2276,7 +2276,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             clamped = max(int(height * 0.10), min(int(height * 0.89), int(base_y)))
             return [clamped]
         min_h = min(row_heights)
-        base_gap = (-min_h * 0.14) if (is_ed_contrast and fx_pad_px == 0) else (min_h * 0.12)
+        base_gap = (-min_h * 0.14) if (is_ed_contrast and fx_pad_px == 0) else (min_h * 0.04)
         gap_px = base_gap + fx_pad_px * 0.36
         if line_mult < 1.0:
             gap_px = max(-min_h * 0.18, gap_px - (1.0 - line_mult) * min_h * 0.42)
@@ -2303,7 +2303,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             cursor_y += rh + gap_px
         return ys
 
-    space_unit_px = max(float(s_size) * 0.21, min(float(s_size) * 0.28, _measure(" ", is_main=False))) * w_space_mult
+    space_unit_px = max(float(s_size) * 0.17, min(float(s_size) * 0.22, _measure(" ", is_main=False))) * w_space_mult
     space_sep_tag = f"\\fsp{round((w_space_mult - 1.0) * s_size * 0.34, 1)}" if abs(w_space_mult - 1.0) > 0.06 else ""
 
     def _join_chunks(chunks, reset_style_tag):
@@ -2562,7 +2562,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         )
         # Clean, natural 1-space editorial word spacing proportional to font size
         is_pure_hero_row = has_main and (len(m_set) == len(tokens))
-        base_row_sp = max(float(inline_m_sz) * 0.21, min(float(inline_m_sz) * 0.28, _measure(" ", is_main=True, custom_sz=inline_m_sz))) * w_space_mult if is_pure_hero_row else space_unit_px
+        base_row_sp = max(float(inline_m_sz) * 0.17, min(float(inline_m_sz) * 0.22, _measure(" ", is_main=True, custom_sz=inline_m_sz))) * w_space_mult if is_pure_hero_row else space_unit_px
         eff_sp_px = (base_row_sp + 10.0 * scale_f) if need_wide_gap else base_row_sp
         def _row_width(main_sz):
             tw = 0.0
@@ -3186,9 +3186,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     raw_bd_rows = _wrap_wide_hero_row(sub_words[:e_hi + 1], 0) + [(sub_words[e_hi + 1:], e_hi + 1)]
             bd_rows = raw_bd_rows
 
-            p_hero_sz = float(hero_sz) * (0.90 if len(bd_rows) >= 3 else (0.94 if len(bd_rows) == 1 and n_sub >= 3 else 1.00))
-            p_ctx_sz = float(ctx_sz) * 1.02
-            hero_bd_sp = max(float(p_hero_sz) * 0.21, min(float(p_hero_sz) * 0.28, _measure(" ", is_main=True, custom_sz=p_hero_sz))) * w_space_mult
+            p_hero_sz = float(hero_sz) * (0.92 if len(bd_rows) >= 3 else (0.96 if len(bd_rows) == 1 and n_sub >= 3 else 1.02))
+            p_ctx_sz = float(ctx_sz) * 0.94
+            # True typographic hierarchy: never promote weak leading prepositions/articles ("com", "de", "e", "o", "a") into giant bold hero words
+            if len(local_emph_set) >= 2:
+                _first_e = min(local_emph_set)
+                if _clean_pt_tok(sub_words[_first_e]["w"]) in _NO_ORPHAN_END and (_first_e + 1) in local_emph_set:
+                    local_emph_set = set(local_emph_set) - {_first_e}
+            hero_bd_sp = max(float(p_hero_sz) * 0.17, min(float(p_hero_sz) * 0.22, _measure(" ", is_main=True, custom_sz=p_hero_sz))) * w_space_mult
 
             # Compute spoken start timestamps across sub_words (strictly inside [ps, pe))
             ws_phase = []
@@ -3200,7 +3205,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     ws_raw = min(pe - 0.10, ws_phase[wi - 1] + 0.070)
                 ws_phase.append(ws_raw)
 
-            # Compute row heights & vertical centers with generous lateral breathing margin (width * 0.80)
+            # Compute row heights & vertical centers with crisp editorial lockup
             row_specs = []
             for r_toks, r_off in bd_rows:
                 has_h_in_row = any((r_off + j) in local_emph_set for j in range(len(r_toks)))
@@ -3211,11 +3216,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     txt_j = wt["w"].upper() if (is_e and cfg.get("upper")) else wt["w"]
                     w_unsc_r.append(_measure(txt_j, is_main=is_e, custom_sz=(p_hero_sz if is_e else p_ctx_sz)))
                 tot_u = sum(w_unsc_r) + r_sp * max(0, len(r_toks) - 1)
-                fit_r = min(100, max(42, int((width * 0.80 / max(tot_u, 1.0)) * 100)))
-                rh_px = (p_hero_sz if has_h_in_row else p_ctx_sz) * (fit_r / 100.0) * 1.08
+                fit_r = min(100, max(44, int((width * 0.84 / max(tot_u, 1.0)) * 100)))
+                rh_px = (p_hero_sz if has_h_in_row else p_ctx_sz) * (fit_r / 100.0) * 0.94
                 row_specs.append((r_toks, r_off, w_unsc_r, tot_u, fit_r, rh_px, r_sp))
 
-            gap_bd = max(12.0 * scale_f, min(r[5] for r in row_specs) * 0.18) if len(row_specs) > 1 else 0.0
+            gap_bd = max(4.0 * scale_f, min(r[5] for r in row_specs) * 0.07) if len(row_specs) > 1 else 0.0
             tot_bd_h = sum(r[5] for r in row_specs) + gap_bd * max(0, len(row_specs) - 1)
             cur_ry = base_cy - tot_bd_h * 0.5
             out_bd_fad = 0 if cont_after else min(95, max(55, int(dur_ms_p * 0.08)))
