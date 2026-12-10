@@ -1724,9 +1724,22 @@ function buildRenderPayload() {
 
 async function pollRenderCompletion() {
   saveSessionJob();
+  let transientErrs = 0;
   while (true) {
-    await new Promise((r) => setTimeout(r, 1400));
-    const st = await safeJson(await fetch('/api/jobs/' + currentJobId));
+    await new Promise((r) => setTimeout(r, 1500));
+    let st;
+    try {
+      st = await safeJson(await fetch('/api/jobs/' + currentJobId));
+      transientErrs = 0;
+    } catch (netErr) {
+      transientErrs += 1;
+      if (transientErrs <= 8) {
+        $('progressText').textContent = `Reconectando ao servidor (${transientErrs}/8)…`;
+        await new Promise((r) => setTimeout(r, 2000));
+        continue;
+      }
+      throw netErr;
+    }
     if (st.error) {
       if (/job não encontrado/i.test(st.error)) throw new Error('O servidor reiniciou durante o processamento e a sessão se perdeu. Envie o vídeo novamente.');
       throw new Error(st.error);

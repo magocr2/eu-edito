@@ -523,19 +523,19 @@ def _build_composition_html(duration: float) -> str:
   }}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
-    width: 720px; height: 1280px; overflow: hidden;
+    width: 540px; height: 960px; overflow: hidden;
     font-family: 'HFSans', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     background: #050608;
   }}
   #root {{
-    position: relative; width: 720px; height: 1280px; overflow: hidden;
+    position: relative; width: 540px; height: 960px; overflow: hidden;
     background: #050608;
   }}
   #stage {{
     position: absolute; left: 0; top: 0;
     width: 1080px; height: 1920px;
-    transform: scale(0.6666667); transform-origin: 0 0;
+    transform: scale(0.5); transform-origin: 0 0;
     display: flex; align-items: center; justify-content: center;
     overflow: hidden;
     background: linear-gradient(180deg, #09090C 0%, #050507 100%);
@@ -617,7 +617,7 @@ def _build_composition_html(duration: float) -> str:
 </style>
 </head>
 <body>
-  <div id="root" data-composition-id="root" data-width="720" data-height="1280" data-fps="30" data-duration="{duration:.2f}">
+  <div id="root" data-composition-id="root" data-width="540" data-height="960" data-fps="24" data-duration="{duration:.2f}">
     <div id="stage">
       <div class="ambient-orb" id="orb"></div>
       <div class="bg-grid"></div>
@@ -1355,7 +1355,7 @@ def render_hyperframes_scene_clip(
             "-o", str(out_mp4),
             str(work_dir),
         ]
-        timeout_s = min(180, max(120, int(dur * 45)))
+        timeout_s = min(75, max(45, int(dur * 22)))
         with _HF_RENDER_LOCK:
             res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout_s)
         ok = res.returncode == 0 and Path(out_mp4).exists() and Path(out_mp4).stat().st_size > 1024
