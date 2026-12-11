@@ -297,14 +297,18 @@ def probe_video(video_path):
 
 
 def concat_videos(take_paths, take_names, out_path, hw=None):
-    """Concatenate multiple video takes into one normalized MP4 and return take_ranges."""
+    """Concatenate up to 20 video takes cleanly with ZERO OOM:
+    Normalizes each take sequentially (1 decoder at a time in RAM, pure SDR BT.709, 30fps, 44.1kHz stereo)
+    and then stream-copies into one seamless MP4 via FFmpeg concat demuxer!
+    """
     ffmpeg, _ = find_ffmpeg()
     infos = [probe_video(p) for p in take_paths]
     base_w = max(360, int(infos[0].get("width") or 1080))
     base_h = max(360, int(infos[0].get("height") or 1920))
-    # Cap target size on low-RAM containers so concat stays fast and stable
-    # Preserve up to 4K source resolution when merging multiple takes so 1080p/4K exports never blur
-    max_side = 2160 if (hw and hw.get("ram_gb", 8.0) <= 0.65) else 3840
+    is_cloud_ctr = bool(os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RENDER") or os.environ.get("CONTAINER") == "true")
+    low_ram = is_cloud_ctr or (hw and float(hw.get("ram_gb", 8.0)) <= 2.5)
+    # Cloud containers normalize multi-take merges at crisp 1080p (1920 long side) so 5-20 takes NEVER OOM!
+    max_side = 1920 if low_ram else 3840
     if max(base_w, base_h) > max_side:
         scale_r = max_side / max(base_w, base_h)
         base_w = int(round(base_w * scale_r))
@@ -312,47 +316,93 @@ def concat_videos(take_paths, take_names, out_path, hw=None):
     base_w = base_w if base_w % 2 == 0 else base_w - 1
     base_h = base_h if base_h % 2 == 0 else base_h - 1
 
-    cmd = [ffmpeg, "-y"]
-    filter_parts = []
-    concat_inputs = []
+    work_dir = Path(out_path).parent
+    norm_files = []
     take_ranges = []
     cur_t = 0.0
+    scale_fl = "bicubic" if low_ram else "lanczos"
+    enc_preset = "superfast" if low_ram else "veryfast"
+    enc_threads = "2" if low_ram else "4"
 
-    for i, (tp, info) in enumerate(zip(take_paths, infos)):
-        dur = max(0.1, float(info.get("duration") or 0.0))
-        take_ranges.append({
-            "index": i,
-            "filename": take_names[i] if i < len(take_names) else tp.name,
-            "s": round(cur_t, 3),
-            "e": round(cur_t + dur, 3),
-            "duration": round(dur, 3),
-        })
-        cur_t += dur
-        cmd += ["-i", str(tp)]
-        filter_parts.append(
-            f"[{i}:v]scale={base_w}:{base_h}:force_original_aspect_ratio=decrease:out_color_matrix=bt709:out_range=tv,"
-            f"pad={base_w}:{base_h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30,format=yuv420p,"
-            f"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[v{i}]"
-        )
-        if info.get("has_audio"):
-            filter_parts.append(f"[{i}:a]aresample=44100:async=1,aformat=sample_fmts=fltp:channel_layouts=stereo[a{i}]")
-        else:
-            filter_parts.append(f"anullsrc=r=44100:cl=stereo:d={dur:.3f}[a{i}]")
-        concat_inputs.append(f"[v{i}][a{i}]")
+    try:
+        for i, (tp, info) in enumerate(zip(take_paths, infos)):
+            dur = max(0.1, float(info.get("duration") or 0.0))
+            norm_p = work_dir / f"_norm_take_{i:02d}.mp4"
+            vf = (
+                f"scale={base_w}:{base_h}:force_original_aspect_ratio=decrease:flags={scale_fl}:out_color_matrix=bt709:out_range=tv,"
+                f"pad={base_w}:{base_h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30,format=yuv420p,"
+                f"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+            )
+            if info.get("has_audio"):
+                cmd_t = [
+                    ffmpeg, "-nostdin", "-y", "-i", str(tp),
+                    "-vf", vf,
+                    "-af", "aresample=44100:async=1,aformat=sample_fmts=fltp:channel_layouts=stereo",
+                    "-filter_threads", "1",
+                    "-c:v", "libx264", "-preset", enc_preset, "-crf", "18", "-pix_fmt", "yuv420p",
+                    "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+                    "-refs", "1", "-bf", "0", "-threads", enc_threads,
+                    "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2",
+                    "-movflags", "+faststart", str(norm_p),
+                ]
+            else:
+                cmd_t = [
+                    ffmpeg, "-nostdin", "-y", "-i", str(tp),
+                    "-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=44100:cl=stereo",
+                    "-map", "0:v:0", "-map", "1:a:0", "-shortest",
+                    "-vf", vf,
+                    "-filter_threads", "1",
+                    "-c:v", "libx264", "-preset", enc_preset, "-crf", "18", "-pix_fmt", "yuv420p",
+                    "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+                    "-refs", "1", "-bf", "0", "-threads", enc_threads,
+                    "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2",
+                    "-movflags", "+faststart", str(norm_p),
+                ]
+            res_t = subprocess.run(cmd_t, capture_output=True, text=True, timeout=300)
+            if res_t.returncode != 0 or not norm_p.exists():
+                raise RuntimeError(f"Erro ao preparar take {i + 1}: {(res_t.stderr or '')[-240:]}")
+            n_info = probe_video(norm_p)
+            real_dur = max(0.1, float(n_info.get("duration") or dur))
+            take_ranges.append({
+                "index": i,
+                "filename": take_names[i] if i < len(take_names) else tp.name,
+                "s": round(cur_t, 3),
+                "e": round(cur_t + real_dur, 3),
+                "duration": round(real_dur, 3),
+            })
+            cur_t += real_dur
+            norm_files.append(norm_p)
+            # Free raw uploaded take immediately to save disk space on large multi-take projects
+            try:
+                Path(tp).unlink(missing_ok=True)
+            except Exception:
+                pass
 
-    filter_parts.append(f"{''.join(concat_inputs)}concat=n={len(take_paths)}:v=1:a=1[outv][outa]")
-    cmd += [
-        "-filter_complex", ";".join(filter_parts),
-        "-map", "[outv]", "-map", "[outa]",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "15", "-pix_fmt", "yuv420p",
-        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-        str(out_path),
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
-    if res.returncode != 0:
-        raise RuntimeError(f"Erro ao unir múltiplos vídeos: {(res.stderr or '')[-300:]}")
-    return take_ranges
+        list_txt = work_dir / "_concat_list.txt"
+        lines = []
+        for nf in norm_files:
+            escaped = str(nf.resolve()).replace("\\", "/").replace("'", "'\\''")
+            lines.append(f"file '{escaped}'")
+        list_txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        cmd_c = [
+            ffmpeg, "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", str(list_txt),
+            "-c", "copy", "-movflags", "+faststart", str(out_path),
+        ]
+        res_c = subprocess.run(cmd_c, capture_output=True, text=True, timeout=180)
+        if res_c.returncode != 0 or not Path(out_path).exists():
+            raise RuntimeError(f"Erro ao unir takes: {(res_c.stderr or '')[-240:]}")
+        return take_ranges
+    finally:
+        for nf in norm_files:
+            try:
+                nf.unlink(missing_ok=True)
+            except Exception:
+                pass
+        try:
+            (work_dir / "_concat_list.txt").unlink(missing_ok=True)
+        except Exception:
+            pass
 
 
 _PT_WHISPER_PROMPT = (
@@ -637,17 +687,42 @@ def transcribe_video(video_path, hw, language="pt"):
     if groq_key:
         mp3_path = Path(video_path).with_suffix(".16k.mp3")
         try:
+            # 48kbps 16kHz mono MP3 keeps up to ~65 minutes under Groq's 25MB audio limit!
             subprocess.run(
-                [ffmpeg, "-y", "-i", str(video_path), "-vn", "-af", af_voice, "-ac", "1", "-ar", "16000", "-b:a", "64k", str(mp3_path)],
-                capture_output=True, timeout=120
+                [ffmpeg, "-y", "-i", str(video_path), "-vn", "-af", af_voice, "-ac", "1", "-ar", "16000", "-b:a", "48k", str(mp3_path)],
+                capture_output=True, timeout=240
             )
             if mp3_path.exists() and mp3_path.stat().st_size > 1000:
-                try:
-                    w_groq, d_groq = _transcribe_groq(mp3_path, groq_key, language=language)
-                except Exception as e1:
-                    print("Groq attempt 1 failed, retrying once:", e1)
-                    w_groq, d_groq = _transcribe_groq(mp3_path, groq_key, language=language)
-                return _align_words_to_audio_energy(w_groq, video_path), d_groq
+                if mp3_path.stat().st_size <= 24 * 1024 * 1024:
+                    try:
+                        w_groq, d_groq = _transcribe_groq(mp3_path, groq_key, language=language)
+                    except Exception as e1:
+                        print("Groq attempt 1 failed, retrying once:", e1)
+                        w_groq, d_groq = _transcribe_groq(mp3_path, groq_key, language=language)
+                    return _align_words_to_audio_energy(w_groq, video_path), d_groq
+                # Ultra-long videos (>24MB MP3): split into clean 15-minute chunks and merge timestamps seamlessly
+                v_dur_tot = float(probe_video(video_path).get("duration") or 0.0)
+                chunk_s = 900.0
+                all_w = []
+                off = 0.0
+                c_idx = 0
+                while off < max(1.0, v_dur_tot):
+                    ch_p = Path(video_path).with_suffix(f".ch{c_idx}.mp3")
+                    try:
+                        subprocess.run(
+                            [ffmpeg, "-y", "-ss", f"{off:.2f}", "-t", f"{chunk_s:.2f}", "-i", str(mp3_path), "-c", "copy", str(ch_p)],
+                            capture_output=True, timeout=60
+                        )
+                        if ch_p.exists() and ch_p.stat().st_size > 1000:
+                            wc, _ = _transcribe_groq(ch_p, groq_key, language=language)
+                            for w_it in wc:
+                                all_w.append({"w": w_it["w"], "s": round(float(w_it["s"]) + off, 3), "e": round(float(w_it["e"]) + off, 3)})
+                    finally:
+                        ch_p.unlink(missing_ok=True)
+                    off += chunk_s
+                    c_idx += 1
+                if all_w:
+                    return _align_words_to_audio_energy(all_w, video_path), v_dur_tot
         except Exception as e:
             print("Groq fallback to local Whisper:", e)
         finally:
@@ -729,8 +804,20 @@ def _ai_detect_retake_word_spans(words, duration):
     Understands natural Portuguese rephrasing, restarts, stutters, and multi-attempt retakes
     far better than string heuristics alone. Returns list of (cut_start_s, cut_end_s) or None if unavailable.
     """
-    if not words or len(words) < 6 or len(words) > 1200:
+    if not words or len(words) < 6 or len(words) > 4500:
         return None
+    # For long videos (>900 words), analyze in overlapping 600-word windows so long talking-head videos get full AI retake cutting!
+    if len(words) > 900:
+        merged_ai = []
+        win_sz, step_sz = 600, 500
+        for st_i in range(0, len(words), step_sz):
+            sub_w = words[st_i:st_i + win_sz]
+            if len(sub_w) < 6:
+                continue
+            sub_res = _ai_detect_retake_word_spans(sub_w, duration)
+            if sub_res:
+                merged_ai.extend(sub_res)
+        return merged_ai
     groq_key = (os.environ.get("GROQ_API_KEY") or "").strip()
     gem_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
     if not groq_key and not gem_key:
@@ -5025,7 +5112,8 @@ def render_video(
                 "-rc-lookahead", "10",
                 "-threads", enc_threads, str(out_path)
             ]
-        rc_cpu, err_txt = _run_ffmpeg_with_progress(cpu_cmd, timeout_sec=420)
+        dyn_timeout = max(420, min(1500, int(total_keep_dur * 5.0 + 180)))
+        rc_cpu, err_txt = _run_ffmpeg_with_progress(cpu_cmd, timeout_sec=dyn_timeout)
         if rc_cpu != 0 or not Path(out_path).exists() or Path(out_path).stat().st_size < 1024:
             # Safe low-memory fallback render: strips complex overlays/backdrop/audio filters that could OOM or fail on exotic phone codecs
             safe_scale = (

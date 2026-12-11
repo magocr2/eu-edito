@@ -95,7 +95,7 @@ def _recover_interrupted_jobs_on_boot():
 _recover_interrupted_jobs_on_boot()
 
 app = Flask(__name__, static_folder=None)
-app.config["MAX_CONTENT_LENGTH"] = 600 * 1024 * 1024  # 600 MB
+app.config["MAX_CONTENT_LENGTH"] = 850 * 1024 * 1024  # 850 MB (vídeos maiores e múltiplos takes)
 
 
 @app.before_request
@@ -114,7 +114,7 @@ def _security_after_request(resp):
 
 @app.errorhandler(413)
 def _err_too_large(_e):
-    return jsonify({"error": "Arquivo acima do limite permitido (máximo 550 MB)."}), 413
+    return jsonify({"error": "Arquivo acima do limite permitido (máximo 850 MB)."}), 413
 
 
 @app.errorhandler(500)
@@ -309,8 +309,8 @@ def api_upload():
     files = [f for f in request.files.getlist("video") if f and f.filename]
     if not files:
         return jsonify({"error": "Nenhum vídeo enviado."}), 400
-    if len(files) > 10:
-        return jsonify({"error": "Máximo de 10 vídeos por projeto."}), 400
+    if len(files) > 20:
+        return jsonify({"error": "Máximo de 20 takes por projeto."}), 400
     job_id = new_secure_id()
     jdir = JOBS_DIR / job_id
     jdir.mkdir(parents=True, exist_ok=True)

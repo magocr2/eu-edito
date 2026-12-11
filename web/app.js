@@ -1125,15 +1125,19 @@ function renderVideoQueue() {
     return;
   }
   box.hidden = false;
-  if (ttl) ttl.textContent = `Vídeos na sequência (${selectedFiles.length})`;
   const totalMB = selectedFiles.reduce((acc, it) => acc + it.sizeMB, 0);
+  const totalDur = selectedFiles.reduce((acc, it) => acc + (Number(it.duration) || 0), 0);
+  if (ttl) {
+    const durTag = totalDur > 0 ? ` · ${fmtMMSS(totalDur)}` : '';
+    ttl.textContent = `Vídeos na sequência (${selectedFiles.length}/20)${durTag} · ${totalMB.toFixed(1)} MB`;
+  }
   if ($('uploadTitle')) {
     $('uploadTitle').textContent = selectedFiles.length === 1
       ? selectedFiles[0].name
-      : `${selectedFiles.length} vídeos selecionados`;
+      : `${selectedFiles.length} takes selecionados`;
   }
   if ($('uploadSub')) {
-    $('uploadSub').textContent = `${totalMB.toFixed(1)} MB · Clique em ＋ Adicionar para incluir mais takes`;
+    $('uploadSub').textContent = `${totalMB.toFixed(1)} MB / 850 MB · Use ↑ ↓ para ordenar ou ＋ Mais vídeo (até 20 takes)`;
   }
   list.replaceChildren();
   selectedFiles.forEach((item, idx) => {
@@ -1206,16 +1210,29 @@ async function handleVideoFilesSelected(fileList, append = false) {
     $('errorMsg').hidden = false;
     return;
   }
-  const tooBig = valid.find((f) => (f.size || 0) > 550 * 1024 * 1024);
-  if (tooBig) {
-    $('errorMsg').textContent = `O arquivo "${tooBig.name}" excede o limite de 550 MB.`;
+  const MAX_TAKES = 20;
+  const MAX_TOTAL_BYTES = 850 * 1024 * 1024;
+  const existingBytes = append ? selectedFiles.reduce((acc, it) => acc + (it.file?.size || 0), 0) : 0;
+  const incomingBytes = valid.reduce((acc, f) => acc + (f.size || 0), 0);
+  if ((existingBytes + incomingBytes) > MAX_TOTAL_BYTES) {
+    $('errorMsg').textContent = `O total selecionado (${((existingBytes + incomingBytes) / (1024 * 1024)).toFixed(0)} MB) excede o limite de 850 MB por projeto.`;
     $('errorMsg').hidden = false;
     return;
+  }
+  const slotsLeft = append ? Math.max(0, MAX_TAKES - selectedFiles.length) : MAX_TAKES;
+  if (slotsLeft <= 0) {
+    $('errorMsg').textContent = `Limite de ${MAX_TAKES} takes por projeto atingido. Remova um vídeo antes de adicionar outro.`;
+    $('errorMsg').hidden = false;
+    return;
+  }
+  const toAdd = valid.slice(0, slotsLeft);
+  if (valid.length > slotsLeft) {
+    flash(`Máximo de ${MAX_TAKES} takes por projeto — adicionados os primeiros ${slotsLeft}.`);
   }
   $('errorMsg').hidden = true;
   if (!append) selectedFiles = [];
 
-  for (const f of valid) {
+  for (const f of toAdd) {
     const meta = await probeLocalVideoMeta(f);
     selectedFiles.push({
       file: f,
@@ -1516,11 +1533,18 @@ $('nextCardBtn')?.addEventListener('click', () => focusCaptionCard(Math.min(curr
   markDirtyAfterRender();
 });
 
+let lastRetakesRemoved = 0;
+
 function renderCaptionEditor(captions) {
   currentCaptions = (captions || []).map((c) => ({ ...c }));
   const stats = analyzeCaptionsSmart(currentCaptions, false);
   if ($('reviewAnalysisSummary')) {
-    $('reviewAnalysisSummary').textContent = `${stats.total} blocos · ${stats.suggestedHighlights} destaques · ${stats.suggestedCines} sugestões de holofote`;
+    const retakeTag = lastRetakesRemoved > 0
+      ? ` · 🎯 ${lastRetakesRemoved} erro${lastRetakesRemoved > 1 ? 's' : ''} repetido${lastRetakesRemoved > 1 ? 's' : ''} cortado${lastRetakesRemoved > 1 ? 's' : ''}`
+      : '';
+    const fxCount = currentCaptions.reduce((acc, c) => acc + (Array.isArray(c.effects) ? c.effects.length : 0), 0);
+    const fxTag = fxCount > 0 ? ` · 🎬 ${fxCount} efeito${fxCount > 1 ? 's' : ''} IA` : '';
+    $('reviewAnalysisSummary').textContent = `${stats.total} blocos · ${stats.suggestedHighlights} destaques${retakeTag}${fxTag}`;
   }
   const list = $('captionEditorList'); list.replaceChildren();
 
@@ -1668,12 +1692,16 @@ function uploadWithProgress(filesOrFile) {
   const list = Array.isArray(filesOrFile) ? filesOrFile.map((x) => x.file || x) : [filesOrFile];
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest(); xhr.open('POST', '/api/upload', true);
+    xhr.timeout = 600000; // 10 min para vídeos grandes (até 850 MB / 20 takes)
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
+      if (e.lengthComputable && e.total > 0) {
+        const rawPct = Math.round((e.loaded / e.total) * 100);
         const pct = Math.min(25, Math.max(5, Math.round((e.loaded / e.total) * 25)));
+        const loadedMB = (e.loaded / (1024 * 1024)).toFixed(1);
+        const totalMB = (e.total / (1024 * 1024)).toFixed(1);
         $('progressText').textContent = list.length > 1
-          ? `Enviando ${list.length} vídeos… (${Math.round((e.loaded / e.total) * 100)}%)`
-          : `Enviando vídeo… (${Math.round((e.loaded / e.total) * 100)}%)`;
+          ? `Enviando ${list.length} takes… ${rawPct}% (${loadedMB} / ${totalMB} MB)`
+          : `Enviando vídeo… ${rawPct}% (${loadedMB} / ${totalMB} MB)`;
         $('progressPct').textContent = pct + '%'; $('progressFill').style.width = pct + '%';
       }
     };
@@ -1681,7 +1709,8 @@ function uploadWithProgress(filesOrFile) {
       try { const d = JSON.parse(xhr.responseText || '{}'); if (xhr.status >= 200 && xhr.status < 300 && !d.error) resolve(d); else reject(new Error(d.error || 'Erro no upload.')); }
       catch { reject(new Error(`Resposta inválida (${xhr.status}).`)); }
     };
-    xhr.onerror = () => reject(new Error('Falha de rede.'));
+    xhr.onerror = () => reject(new Error('Falha de rede durante o envio. Verifique sua conexão e tente novamente.'));
+    xhr.ontimeout = () => reject(new Error('O envio demorou mais de 10 minutos. Tente uma conexão mais estável ou reduza o tamanho do arquivo.'));
     const fd = new FormData();
     list.forEach((file, idx) => fd.append('video', file, file.name || `video_${idx + 1}.mp4`));
     xhr.send(fd);
@@ -1787,6 +1816,9 @@ async function runOneClickPipeline(chosenPreset = null) {
       if ($('textColor')) $('textColor').value = '#E5E5EA';
       if ($('customColorToggle')) $('customColorToggle').checked = true;
       if ($('posY')) $('posY').value = String(PV.STYLE_DEFAULTS['frosted-glass']?.posY ?? 74);
+      if ($('animInSelect')) $('animInSelect').value = 'kinetic-snap';
+      if ($('animOutSelect')) $('animOutSelect').value = 'whip-out';
+      if ($('blendAnimCheckbox')) $('blendAnimCheckbox').checked = true;
       $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
       $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.finish === selectedFinish));
       $('linesGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.lines || 3) === selectedLines));
@@ -1811,13 +1843,27 @@ async function runOneClickPipeline(chosenPreset = null) {
       }),
     }));
     if (tr.error) throw new Error(tr.error);
+    let trNetErrs = 0;
     while (true) {
       await new Promise((r) => setTimeout(r, 1200));
-      const st = await safeJson(await fetch('/api/jobs/' + currentJobId));
+      let st;
+      try {
+        st = await safeJson(await fetch('/api/jobs/' + currentJobId));
+        trNetErrs = 0;
+      } catch (netErr) {
+        trNetErrs += 1;
+        if (trNetErrs <= 6) {
+          $('progressText').textContent = `Reconectando à transcrição (${trNetErrs}/6)…`;
+          await new Promise((r) => setTimeout(r, 1800));
+          continue;
+        }
+        throw netErr;
+      }
       $('progressText').textContent = st.message || 'Analisando falas…'; $('progressPct').textContent = (st.progress || 0) + '%'; $('progressFill').style.width = (st.progress || 0) + '%';
       if (st.status === 'review') {
         const freshCaps = (st.captions || []).map((c) => ({ ...c }));
         if (Array.isArray(st.keep_ranges) && st.keep_ranges.length) currentKeepRanges = st.keep_ranges;
+        lastRetakesRemoved = Number(st.retakes_removed || 0);
         saveSessionJob();
         analyzeCaptionsSmart(freshCaps, true);
         if (chosenPreset) {
@@ -1845,6 +1891,22 @@ async function runOneClickPipeline(chosenPreset = null) {
             $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', (b.dataset.finish || 'balanced') === selectedFinish));
           }
         }
+        // Modo Automático v58: aciona Diretor de IA (Retenção / Motion Pro) automaticamente!
+        let autoSceneCount = 0;
+        try {
+          $('progressText').textContent = '🎬 Modo Automático: aplicando efeitos Motion Pro e retenção com IA…';
+          $('progressPct').textContent = '92%'; $('progressFill').style.width = '92%';
+          const aiRes = await safeJson(await fetch('/api/ai_director', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ job_id: currentJobId, captions: freshCaps, profile: 'viral' }),
+          }));
+          if (aiRes && aiRes.ok) {
+            const applied = applyAiDirectorResult(aiRes, freshCaps);
+            autoSceneCount = applied.sceneCount;
+          }
+        } catch {}
+
         renderCaptionEditor(freshCaps);
         flowStage = 'render';
         videoUnlocked = true;
@@ -1852,9 +1914,12 @@ async function runOneClickPipeline(chosenPreset = null) {
         $('reviewCard').hidden = false;
         if ($('autoReviewBanner')) $('autoReviewBanner').hidden = false;
         if ($('autoReviewPresetLabel')) {
-          $('autoReviewPresetLabel').textContent = chosenPreset
-            ? `Estilo "${chosenPreset.name}" aplicado! Confira ou edite a transcrição abaixo e confirme para gerar.`
-            : 'Combinação automática aplicada! Confira ou edite a transcrição abaixo e confirme para gerar.';
+          const parts = [];
+          if (chosenPreset) parts.push(`Estilo "${chosenPreset.name}"`);
+          else parts.push('Legenda dinâmica Pro');
+          if (autoSceneCount > 0) parts.push(`${autoSceneCount} cena${autoSceneCount > 1 ? 's' : ''} Motion Pro com IA`);
+          if (lastRetakesRemoved > 0) parts.push(`${lastRetakesRemoved} erro${lastRetakesRemoved > 1 ? 's' : ''} cortado${lastRetakesRemoved > 1 ? 's' : ''}`);
+          $('autoReviewPresetLabel').textContent = `✨ Pronto: ${parts.join(' + ')}! Confira o texto abaixo e clique em Gerar.`;
         }
         if ($('transcribeBtn')) { $('transcribeBtn').disabled = false; $('transcribeBtn').textContent = '🔄 Reprocessar Transcrição'; }
         if ($('generateBtn')) { $('generateBtn').textContent = '🚀 Gerar Vídeo Pronto →'; $('generateBtn').disabled = false; }
@@ -1911,13 +1976,27 @@ async function runTranscribeOnly() {
       }),
     }));
     if (tr.error) throw new Error(tr.error);
+    let trNetErrs = 0;
     while (true) {
       await new Promise((r) => setTimeout(r, 1200));
-      const st = await safeJson(await fetch('/api/jobs/' + currentJobId));
+      let st;
+      try {
+        st = await safeJson(await fetch('/api/jobs/' + currentJobId));
+        trNetErrs = 0;
+      } catch (netErr) {
+        trNetErrs += 1;
+        if (trNetErrs <= 6) {
+          $('progressText').textContent = `Reconectando à transcrição (${trNetErrs}/6)…`;
+          await new Promise((r) => setTimeout(r, 1800));
+          continue;
+        }
+        throw netErr;
+      }
       $('progressText').textContent = st.message || 'Transcrevendo…'; $('progressPct').textContent = (st.progress || 0) + '%'; $('progressFill').style.width = (st.progress || 0) + '%';
       if (st.status === 'review') {
         const freshCaps = (st.captions || []).map((c) => ({ ...c }));
         if (Array.isArray(st.keep_ranges) && st.keep_ranges.length) currentKeepRanges = st.keep_ranges;
+        lastRetakesRemoved = Number(st.retakes_removed || 0);
         saveSessionJob();
         analyzeCaptionsSmart(freshCaps, true);
         renderCaptionEditor(freshCaps);
@@ -2482,6 +2561,35 @@ $('downloadSrt')?.addEventListener('click', async (e) => {
     triggerSafeBlobDownload(b, `eu-edito-${currentJobId || 'pronto'}.srt`);
   } catch { window.open(href, '_blank', 'noopener'); }
 });
+function buildSocialPostCopy(rawTranscript) {
+  const clean = String(rawTranscript || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return 'Confira esse conteúdo! Salve para não perder e compartilhe com quem precisa ver isso.\n\n#reels #conteudo #dicas #criadordeconteudo #video';
+  const sentences = clean.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const hook = (sentences[0] || clean.slice(0, 110)).trim();
+  const body = sentences.slice(1, 3).join(' ').trim();
+  const normWords = clean.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 4 && !_STOPWORDS_PT.has(w));
+  const freq = new Map();
+  normWords.forEach((w) => freq.set(w, (freq.get(w) || 0) + 1));
+  const topTags = [...freq.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).slice(0, 4).map(([w]) => '#' + w);
+  const baseTags = ['#reels', '#dicas', '#conteudo'];
+  const allTags = [...new Set([...topTags, ...baseTags])].slice(0, 5).join(' ');
+  return `${hook}\n\n${body ? body + '\n\n' : ''}Salva esse vídeo pra consultar depois e comenta o que achou!\n\n${allTags}`;
+}
+
+$('copySocialPostBtn')?.addEventListener('click', async () => {
+  const txt = buildSocialPostCopy($('transcriptText')?.textContent || currentCaptions.filter((c) => !c.cut).map((c) => c.text).join(' '));
+  try {
+    await navigator.clipboard.writeText(txt);
+    flash('📋 Legenda + hashtags prontas copiadas! Só colar no Reels/TikTok.');
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); flash('📋 Legenda + hashtags copiadas!'); } catch { flash('Não foi possível copiar automaticamente.'); }
+    ta.remove();
+  }
+});
+
 $('newVideoBtn')?.addEventListener('click', () => {
   try { clearSessionJob(); } catch {}
   try { sessionStorage.clear(); } catch {}
@@ -2887,6 +2995,123 @@ $('aiProfileGrid')?.querySelectorAll('.ai-prof-pill').forEach((btn) => {
   });
 });
 
+function applyAiDirectorResult(res, targetCaps = currentCaptions) {
+  const caps = Array.isArray(targetCaps) ? targetCaps : currentCaptions;
+  // 0) PRESERVAR 100% o modelo de legenda, cores, acabamento e animação escolhidos pelo usuário na Etapa 3!
+  // O Diretor IA atua EXCLUSIVAMENTE em efeitos, cenas Motion Pro, backgrounds e foco semântico das palavras.
+
+  // 1) Aplicar refinamentos semânticos de destaque (1-2 palavras ou expressão composta)
+  (res.highlight_fixes || []).forEach((hf) => {
+    const cap = caps[hf.cap_idx];
+    if (!cap || cap.cut) return;
+    if (hf.corrected_text) {
+      const newToks = hf.corrected_text.trim().split(/\s+/);
+      if (Array.isArray(cap.words) && newToks.length === cap.words.length) {
+        cap.text = hf.corrected_text.trim();
+        cap.words.forEach((w, wi) => { w.w = newToks[wi]; });
+      }
+    }
+    if (Array.isArray(hf.main_indices) && hf.main_indices.length) {
+      cap.main_indices = hf.main_indices;
+      cap.main_idx = hf.main_indices[0];
+    }
+  });
+
+  // 2) Aplicar cenas P&B e Motion Pro contextuais com textos derivados da fala real
+  const bMap = PV.BACKDROP_FX || {};
+  caps.forEach((c) => {
+    if (Array.isArray(c.effects)) c.effects = c.effects.filter((ef) => !ef._ai);
+  });
+  const picks = res.scene_picks || [];
+  let appliedScenes = 0;
+  picks.forEach((sp) => {
+    const cap = caps[sp.cap_idx];
+    const fxChosen = (sp.fx === 'contrast-flash' && sp.pb_theme === 'white') ? 'contrast-white' : sp.fx;
+    if (!cap || cap.cut || !bMap[fxChosen]) return;
+    const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    cap.effects = (cap.effects || []).filter((ef) => !bMap[ef.fx]);
+    cap.effects.push({
+      id: 'ai_' + Date.now() + '_' + sp.cap_idx,
+      _ai: true,
+      fx: fxChosen,
+      fx_indices: toks.map((_, i) => i),
+      scope: sp.scope === 'scene' ? 'scene' : 'phrase',
+      span: sp.scope === 'scene' ? Math.max(2, Number(sp.span || 2)) : 1,
+      gfx_cfg: {
+        color: getModelAccentHex(),
+        word_line: true,
+        kicker: sp.kicker || '',
+        headline: sp.headline || '',
+        subtext: sp.subtext || '',
+        compare_left: sp.compare_left || '',
+        compare_right: sp.compare_right || '',
+        step_items: Array.isArray(sp.step_items) ? sp.step_items : [],
+        pb_theme: sp.pb_theme || (fxChosen === 'contrast-white' ? 'white' : (fxChosen === 'contrast-flash' ? 'black' : '')),
+      },
+      accent_color: getModelAccentHex(),
+      start: Number(Number(cap.s || 0).toFixed(2)),
+      end: Number(Number(cap.e || 0).toFixed(2)),
+    });
+    appliedScenes += 1;
+  });
+
+  // 3) Aplicar micro-destaques vetoriais nas palavras-chave entre cenas (se retornados pelo perfil)
+  const wfxPicks = res.word_fx_picks || [];
+  let appliedWordFx = 0;
+  wfxPicks.forEach((wf) => {
+    const cap = caps[wf.cap_idx];
+    if (!cap || cap.cut || !wf.fx || bMap[wf.fx]) return;
+    const hasScene = (cap.effects || []).some((ef) => bMap[ef.fx]);
+    if (hasScene) return;
+    const idxs = Array.isArray(wf.word_indices) && wf.word_indices.length ? wf.word_indices : [0];
+    cap.effects = cap.effects || [];
+    const wStart = Number(cap.words?.[idxs[0]]?.s ?? cap.s ?? 0);
+    cap.effects.push({
+      id: 'aiw_' + Date.now() + '_' + wf.cap_idx,
+      _ai: true,
+      fx: wf.fx,
+      fx_indices: idxs,
+      scope: 'word',
+      span: 1,
+      gfx_cfg: { color: getModelAccentHex(), thickness: 2.2, length: 100, anim_dur: 0.48 },
+      accent_color: getModelAccentHex(),
+      start: Number(wStart.toFixed(2)),
+      end: Number(Number(cap.e || 0).toFixed(2)),
+    });
+    appliedWordFx += 1;
+  });
+
+  // 4) Guardar ideias de Capa Pro (Modelos 1, 2 e 3) e preencher o modelo ativo
+  aiCoverIdeasMap = {};
+  (res.cover_ideas || []).forEach((ci) => { if (ci.template_id) aiCoverIdeasMap[ci.template_id] = ci; });
+  applyCoverIdeaForTemplate(selectedCoverTemplate, true);
+
+  // 5) Exibir resumo na Etapa 4
+  if ($('aiDirectorResultBox')) {
+    $('aiDirectorResultBox').hidden = false;
+    const provBadge = res.provider === 'groq' ? '⚡ Groq Llama 3.3' : (res.provider === 'gemini' ? '✨ Gemini 2.5 Flash' : '🎬 Diretor IA');
+    if ($('aiDirectorSummary')) $('aiDirectorSummary').textContent = `${provBadge} · ${res.summary || 'Efeitos aplicados!'}`;
+    const pWrap = $('aiDirectorPicks');
+    if (pWrap) {
+      pWrap.replaceChildren();
+      picks.forEach((sp) => {
+        const pill = document.createElement('span');
+        pill.className = 'ai-pick-pill';
+        const iconP = String(sp.fx || '').startsWith('hf-') ? '⚡' : '🎬';
+        pill.textContent = `${iconP} Fala ${sp.cap_idx + 1}: ${FX_LABELS[sp.fx] || sp.fx}`;
+        pWrap.append(pill);
+      });
+      wfxPicks.forEach((wf) => {
+        const pill = document.createElement('span');
+        pill.className = 'ai-pick-pill';
+        pill.textContent = `✨ Fala ${wf.cap_idx + 1}: ${FX_LABELS[wf.fx] || wf.fx}`;
+        pWrap.append(pill);
+      });
+    }
+  }
+  return { sceneCount: appliedScenes, wordFxCount: appliedWordFx };
+}
+
 $('aiDirectorBtn')?.addEventListener('click', async () => {
   if (!currentCaptions.length) { flash('Transcreva o vídeo na Etapa 2 primeiro.'); return; }
   const btn = $('aiDirectorBtn');
@@ -2901,116 +3126,7 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
     }));
     if (!res.ok) throw new Error(res.error || 'Falha no Modo Diretor IA');
 
-    // 0) PRESERVAR 100% o modelo de legenda, cores, acabamento e animação escolhidos pelo usuário na Etapa 3!
-    // O Diretor IA atua EXCLUSIVAMENTE em efeitos, cenas Motion Pro, backgrounds e foco semântico das palavras.
-
-    // 1) Aplicar refinamentos semânticos de destaque (1 palavra, expressão composta ou frase inteira)
-    (res.highlight_fixes || []).forEach((hf) => {
-      const cap = currentCaptions[hf.cap_idx];
-      if (!cap || cap.cut) return;
-      if (hf.corrected_text) {
-        const newToks = hf.corrected_text.trim().split(/\s+/);
-        if (Array.isArray(cap.words) && newToks.length === cap.words.length) {
-          cap.text = hf.corrected_text.trim();
-          cap.words.forEach((w, wi) => { w.w = newToks[wi]; });
-        }
-      }
-      if (Array.isArray(hf.main_indices) && hf.main_indices.length) {
-        cap.main_indices = hf.main_indices;
-        cap.main_idx = hf.main_indices[0];
-      }
-    });
-
-    // 2) Aplicar cenas P&B e Motion Pro contextuais com textos derivados da fala real
-    const bMap = PV.BACKDROP_FX || {};
-    currentCaptions.forEach((c) => {
-      if (Array.isArray(c.effects)) c.effects = c.effects.filter((ef) => !ef._ai);
-    });
-    const picks = res.scene_picks || [];
-    picks.forEach((sp) => {
-      const cap = currentCaptions[sp.cap_idx];
-      const fxChosen = (sp.fx === 'contrast-flash' && sp.pb_theme === 'white') ? 'contrast-white' : sp.fx;
-      if (!cap || cap.cut || !bMap[fxChosen]) return;
-      const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
-      cap.effects = (cap.effects || []).filter((ef) => !bMap[ef.fx]);
-      cap.effects.push({
-        id: 'ai_' + Date.now() + '_' + sp.cap_idx,
-        _ai: true,
-        fx: fxChosen,
-        fx_indices: toks.map((_, i) => i),
-        scope: sp.scope === 'scene' ? 'scene' : 'phrase',
-        span: sp.scope === 'scene' ? Math.max(2, Number(sp.span || 2)) : 1,
-        gfx_cfg: {
-          color: getModelAccentHex(),
-          word_line: true,
-          kicker: sp.kicker || '',
-          headline: sp.headline || '',
-          subtext: sp.subtext || '',
-          compare_left: sp.compare_left || '',
-          compare_right: sp.compare_right || '',
-          step_items: Array.isArray(sp.step_items) ? sp.step_items : [],
-          pb_theme: sp.pb_theme || (fxChosen === 'contrast-white' ? 'white' : (fxChosen === 'contrast-flash' ? 'black' : '')),
-        },
-        accent_color: getModelAccentHex(),
-        start: Number(Number(cap.s || 0).toFixed(2)),
-        end: Number(Number(cap.e || 0).toFixed(2)),
-      });
-    });
-
-    // 3) Aplicar micro-destaques vetoriais nas palavras-chave entre cenas
-    const wfxPicks = res.word_fx_picks || [];
-    wfxPicks.forEach((wf) => {
-      const cap = currentCaptions[wf.cap_idx];
-      if (!cap || cap.cut || !wf.fx || bMap[wf.fx]) return;
-      const hasScene = (cap.effects || []).some((ef) => bMap[ef.fx]);
-      if (hasScene) return;
-      const idxs = Array.isArray(wf.word_indices) && wf.word_indices.length ? wf.word_indices : [0];
-      cap.effects = cap.effects || [];
-      const wStart = Number(cap.words?.[idxs[0]]?.s ?? cap.s ?? 0);
-      cap.effects.push({
-        id: 'aiw_' + Date.now() + '_' + wf.cap_idx,
-        _ai: true,
-        fx: wf.fx,
-        fx_indices: idxs,
-        scope: 'word',
-        span: 1,
-        gfx_cfg: { color: getModelAccentHex(), thickness: 2.2, length: 100, anim_dur: 0.48 },
-        accent_color: getModelAccentHex(),
-        start: Number(wStart.toFixed(2)),
-        end: Number(Number(cap.e || 0).toFixed(2)),
-      });
-    });
-
-    // Não alterar filtro de cor do vídeo nem estilo da legenda no Diretor IA — apenas efeitos e cenas!
-
-    // 4) Guardar ideias de Capa Pro (Modelos 1, 2 e 3) e preencher o modelo ativo
-    aiCoverIdeasMap = {};
-    (res.cover_ideas || []).forEach((ci) => { if (ci.template_id) aiCoverIdeasMap[ci.template_id] = ci; });
-    applyCoverIdeaForTemplate(selectedCoverTemplate, true);
-
-    // 5) Exibir resumo na Etapa 4
-    if ($('aiDirectorResultBox')) {
-      $('aiDirectorResultBox').hidden = false;
-      const provBadge = res.provider === 'groq' ? '⚡ Groq Llama 3.3' : (res.provider === 'gemini' ? '✨ Gemini 2.5 Flash' : '🎬 Diretor IA');
-      if ($('aiDirectorSummary')) $('aiDirectorSummary').textContent = `${provBadge} · ${res.summary || 'Efeitos aplicados!'}`;
-      const pWrap = $('aiDirectorPicks');
-      if (pWrap) {
-        pWrap.replaceChildren();
-        picks.forEach((sp) => {
-          const pill = document.createElement('span');
-          pill.className = 'ai-pick-pill';
-          const iconP = String(sp.fx || '').startsWith('hf-') ? '⚡' : '🎬';
-          pill.textContent = `${iconP} Fala ${sp.cap_idx + 1}: ${FX_LABELS[sp.fx] || sp.fx}`;
-          pWrap.append(pill);
-        });
-        wfxPicks.forEach((wf) => {
-          const pill = document.createElement('span');
-          pill.className = 'ai-pick-pill';
-          pill.textContent = `✨ Fala ${wf.cap_idx + 1}: ${FX_LABELS[wf.fx] || wf.fx}`;
-          pWrap.append(pill);
-        });
-      }
-    }
+    const { sceneCount, wordFxCount } = applyAiDirectorResult(res, currentCaptions);
 
     renderAppliedEffectsList();
     renderCaptionEditor(currentCaptions);
@@ -3019,7 +3135,9 @@ $('aiDirectorBtn')?.addEventListener('click', async () => {
     updateProjectSummary();
     syncOverlay(true);
     markDirtyAfterRender();
-    flash(`Diretor IA aplicou ${picks.length} efeito(s) de cena e ${wfxPicks.length} destaque(s) de palavra!`);
+    flash(wordFxCount > 0
+      ? `Diretor IA aplicou ${sceneCount} cena(s) Motion Pro e ${wordFxCount} destaque(s)!`
+      : `Diretor IA aplicou ${sceneCount} cena(s) Motion Pro de retenção!`);
   } catch (err) {
     flash(err.message || 'Erro ao executar o Modo Diretor IA.');
   } finally {

@@ -109,7 +109,7 @@
           <div>
             <span class="quiz-q-tag">Pergunta 1 de 5</span>
             <h2>Quais vídeos vamos editar hoje?</h2>
-            <small class="step-sub">Envie 1 vídeo ou vários takes seguidos. Depois escolha como quer editar.</small>
+            <small class="step-sub">Envie 1 vídeo ou até 20 takes seguidos (até 850 MB). O app junta tudo automaticamente.</small>
           </div>
         </div>
 
@@ -117,7 +117,7 @@
           <input type="file" id="videoFile" accept="video/*" multiple hidden>
           <span class="upload-icon">🎬</span>
           <strong id="uploadTitle">Toque aqui para escolher seu(s) vídeo(s)</strong>
-          <small id="uploadSub">Você pode enviar 1 vídeo ou vários takes de uma vez (MP4, MOV)</small>
+          <small id="uploadSub">1 vídeo longo ou até 20 takes (MP4, MOV, WebM · até 850 MB)</small>
         </label>
 
         <div id="videoQueueBox" class="video-queue-box" hidden>
@@ -138,8 +138,8 @@
             </div>
             <div class="mode-actions">
               <button type="button" id="autoModeBtn" class="mode-btn mode-btn-auto">
-                <strong>🤖 Modo Automático</strong>
-                <small>O app corta pausas, legenda e entrega tudo pronto em 1 clique</small>
+                <strong>🤖 Modo Automático Completo</strong>
+                <small>Corta pausas e erros, legenda dinâmico e aplica efeitos Motion Pro com IA em 1 clique</small>
               </button>
             </div>
           </div>
@@ -947,6 +947,7 @@
         <p id="expiryNote" class="expiry-note"></p>
         <a id="downloadMp4" class="primary-btn download-btn" href="#" download>⬇ Baixar Vídeo (.mp4)</a>
         <button type="button" id="shareBtn" class="secondary-btn download-btn" hidden>📤 Salvar na Galeria / Compartilhar</button>
+        <button type="button" id="copySocialPostBtn" class="secondary-btn download-btn">📋 Copiar legenda + hashtags pro post</button>
         <a id="downloadSrt" class="secondary-btn download-btn" href="#" download>📄 Baixar Legendas (.srt)</a>
         <button type="button" id="purgeNowBtn" class="danger-pill-btn download-btn">🗑️ Apagar vídeo do servidor agora</button>
         <button type="button" id="newVideoBtn" class="secondary-btn download-btn">🔄 Editar outro vídeo</button>
