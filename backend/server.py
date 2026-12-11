@@ -398,15 +398,100 @@ def api_job_source(job_id):
     return send_file(str(p), mimetype="video/mp4", conditional=True)
 
 
+LAYERS_DIR = JOBS_DIR / "_layers"
+LAYERS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _find_owned_layer_path(mid: str, expected_owner: str | None = None) -> Path | None:
+    import hmac as _hmac
+    mid_clean = secure_filename(str(mid or "").strip())
+    if not mid_clean:
+        return None
+    for base_d in (LAYERS_DIR, JOBS_DIR / "_cards", JOBS_DIR / "_brolls"):
+        p = base_d / mid_clean
+        if p.exists() and is_safe_subpath(base_d, p):
+            meta_p = base_d / f"{mid_clean}.meta.json"
+            if meta_p.exists():
+                try:
+                    md = json.loads(meta_p.read_text(encoding="utf-8"))
+                    stored = str(md.get("owner_id") or "")
+                    if expected_owner is not None:
+                        if not stored or not _hmac.compare_digest(stored, str(expected_owner)):
+                            continue
+                    elif not check_owner(stored):
+                        continue
+                except Exception:
+                    continue
+            return p
+    return None
+
+
+@app.route("/api/upload_layer", methods=["POST"])
 @app.route("/api/upload_broll", methods=["POST"])
 @app.route("/api/upload_card", methods=["POST"])
-def api_legacy_disabled():
-    return jsonify({"error": "Endpoint desativado por segurança."}), 410
+def api_upload_layer():
+    """Secure session-isolated upload for Layer / B-roll media (photo sanitized without EXIF/GPS or video)."""
+    limited = enforce_rate_limit("upload")
+    if limited is not None:
+        return limited
+    f = request.files.get("file") or request.files.get("media") or request.files.get("video") or request.files.get("card")
+    if not f or not f.filename:
+        return jsonify({"error": "Selecione uma foto ou vídeo para a camada."}), 400
+    orig_name = str(f.filename or "midia")
+    ext = Path(orig_name).suffix.lower()
+    owner = current_owner_id()
+    uid = new_secure_id()[:14]
+    LAYERS_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        if ext in (".jpg", ".jpeg", ".png", ".webp", ".gif") or (f.mimetype or "").startswith("image/"):
+            lid = f"img_{uid}.jpg"
+            out_p = LAYERS_DIR / lid
+            w, h = sanitize_and_save_photo(f, out_p, max_bytes=20 * 1024 * 1024)
+            kind = "image"
+            dur = 0.0
+        else:
+            safe_ext = ext if ext in ALLOWED_VIDEO_EXTS else ".mp4"
+            lid = f"vid_{uid}{safe_ext}"
+            out_p = LAYERS_DIR / lid
+            f.save(str(out_p))
+            if out_p.stat().st_size > 160 * 1024 * 1024:
+                out_p.unlink(missing_ok=True)
+                return jsonify({"error": "Vídeo de B-roll muito grande (máximo 160 MB)."}), 400
+            if not validate_video_magic(out_p):
+                out_p.unlink(missing_ok=True)
+                return jsonify({"error": "Arquivo de vídeo inválido ou corrompido."}), 400
+            info = probe_video(out_p)
+            if not info.get("width") or not info.get("height"):
+                out_p.unlink(missing_ok=True)
+                return jsonify({"error": "Não foi possível ler o vídeo B-roll enviado."}), 400
+            w, h, dur = int(info["width"]), int(info["height"]), round(float(info.get("duration") or 0.0), 2)
+            kind = "video"
+        meta_p = LAYERS_DIR / f"{lid}.meta.json"
+        meta_p.write_text(json.dumps({"owner_id": owner, "kind": kind, "name": orig_name[:60]}), encoding="utf-8")
+        return jsonify({
+            "ok": True,
+            "id": lid,
+            "kind": kind,
+            "name": orig_name[:60],
+            "width": w,
+            "height": h,
+            "duration": dur,
+            "url": f"/api/layers/{lid}",
+        })
+    except Exception as exc:
+        return jsonify({"error": safe_public_error(exc, "Falha ao enviar mídia da camada.")}), 400
 
 
-@app.route("/api/cards/<card_id>")
-def api_get_card(card_id):
-    return jsonify({"error": "Endpoint desativado."}), 410
+@app.route("/api/layers/<layer_id>")
+@app.route("/api/cards/<layer_id>")
+def api_get_layer(layer_id):
+    p = _find_owned_layer_path(layer_id)
+    if not p or not p.exists():
+        return jsonify({"error": "Mídia não encontrada."}), 404
+    mime = "image/jpeg" if p.suffix.lower() in (".jpg", ".jpeg") else ("image/png" if p.suffix.lower() == ".png" else "video/mp4")
+    resp = send_file(str(p), mimetype=mime, conditional=True)
+    resp.headers["Cache-Control"] = "private, max-age=3600"
+    return resp
 
 
 def _run_transcribe_pipeline(job_id, opts):
@@ -608,9 +693,7 @@ def _run_render_pipeline(job_id, opts):
                 mid = secure_filename(str(m.get("id") or "").strip())
                 if not mid:
                     continue
-                cand_c = JOBS_DIR / "_cards" / mid
-                cand_b = JOBS_DIR / "_brolls" / mid
-                mp = cand_c if cand_c.exists() else (cand_b if cand_b.exists() else None)
+                mp = _find_owned_layer_path(mid, expected_owner=j.get("owner_id"))
                 if mp:
                     resolved_media.append({"path": mp, "id": mid})
             exp_s = comp.get("start")
@@ -659,7 +742,7 @@ def _run_render_pipeline(job_id, opts):
         b_slot_idx = 0
         for b in raw_brolls[:5]:
             bid = secure_filename(str(b.get("id") or "").strip())
-            bp = (JOBS_DIR / "_brolls" / bid) if bid else None
+            bp = _find_owned_layer_path(bid, expected_owner=j.get("owner_id")) if bid else None
             if not bp or not bp.exists():
                 continue
             exp_s = b.get("start")
@@ -856,18 +939,20 @@ def api_purge_session():
                     removed_jobs += 1
             except Exception:
                 pass
-        cdir = JOBS_DIR / "_covers"
-        if cdir.exists():
-            for mf in list(cdir.glob("*.meta.json")):
-                try:
-                    md = json.loads(mf.read_text(encoding="utf-8"))
-                    if check_owner(md.get("owner_id")):
-                        stem = mf.name[:-len(".meta.json")]
-                        for f in cdir.glob(f"{stem}.*"):
-                            f.unlink(missing_ok=True)
-                        removed_covers += 1
-                except Exception:
-                    pass
+        for sub_d in (JOBS_DIR / "_covers", LAYERS_DIR):
+            if sub_d.exists():
+                for mf in list(sub_d.glob("*.meta.json")):
+                    try:
+                        md = json.loads(mf.read_text(encoding="utf-8"))
+                        if check_owner(md.get("owner_id")):
+                            stem = mf.name[:-len(".meta.json")]
+                            (sub_d / stem).unlink(missing_ok=True)
+                            for f in sub_d.glob(f"{stem}.*"):
+                                f.unlink(missing_ok=True)
+                            mf.unlink(missing_ok=True)
+                            removed_covers += 1
+                    except Exception:
+                        pass
     return jsonify({"ok": True, "removed_jobs": removed_jobs, "removed_covers": removed_covers})
 
 

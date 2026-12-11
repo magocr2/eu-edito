@@ -4880,7 +4880,6 @@ def render_video(
                 b_dur = max(1.0, min(12.0, b_dur_req))
             bs = max(0.0, float(b["start"]))
             be = bs + b_dur
-            light_peak_times.append(float(be))
             layout = (b.get("layout") or "auto").lower()
             if layout == "auto":
                 layout = auto_b_cycle[bi % len(auto_b_cycle)]
@@ -4888,10 +4887,12 @@ def render_video(
             if layout == "custom" or (has_custom_xy and layout in ("floating", "pip-rounded", "center-frame")):
                 framed_brolls.append((bi, b_idx, "custom", bs, be, b_dur, strip_i, b))
             elif layout == "full":
+                fd_in = min(0.42, max(0.28, b_dur * 0.16))
+                fd_out = min(0.40, max(0.26, b_dur * 0.15))
                 fc_parts.append(
                     f"[{b_idx}:v]trim=start=0:end={b_dur:.3f},setpts=PTS-STARTPTS,"
-                    f"scale={w_even}:{h_even}:force_original_aspect_ratio=increase:flags={scale_flags},crop={w_even}:{h_even},format=rgba,"
-                    f"fade=t=in:st=0:d=0.25:alpha=1,fade=t=out:st={max(0.1, b_dur-0.25):.3f}:d=0.25:alpha=1,setpts=PTS-STARTPTS+{bs:.3f}/TB,setsar=1[vb{bi}]"
+                    f"scale={w_even}:{h_even}:force_original_aspect_ratio=increase:flags={scale_flags},crop={w_even}:{h_even},format=yuva420p,"
+                    f"fade=t=in:st=0:d={fd_in:.3f}:alpha=1,fade=t=out:st={max(0.1, b_dur-fd_out):.3f}:d={fd_out:.3f}:alpha=1,setpts=PTS-STARTPTS+{bs:.3f}/TB,setsar=1[vb{bi}]"
                 )
                 fc_parts.append(f"{cur_v}[vb{bi}]overlay=0:0:enable='between(t,{bs:.3f},{be:.3f})':eof_action=pass[vbf{bi}]")
                 cur_v = f"[vbf{bi}]"
@@ -4912,18 +4913,18 @@ def render_video(
                 marg = float(b_cfg.get("margin") if b_cfg.get("margin") is not None else 4.0)
                 b_rot = max(-30.0, min(30.0, float(b_cfg.get("rotation") or 0.0)))
                 tx, ty = _safe_xy_expr(float(b_cfg.get("x") if b_cfg.get("x") is not None else 8.0), float(b_cfg.get("y") if b_cfg.get("y") is not None else 10.0), marg)
-                ox, oy = motion_overlay_expr((b_cfg.get("anim_in") or "scale-in").lower(), (b_cfg.get("anim_out") or "fade-out").lower(), 0.28, 1.0, bs, be, tx, ty, w_even, h_even)
+                ox, oy = motion_overlay_expr((b_cfg.get("anim_in") or "slide-up").lower(), (b_cfg.get("anim_out") or "fade-out").lower(), 0.38, 0.85, bs, be, tx, ty, w_even, h_even)
             elif lay == "pip-rounded":
                 bw, bh, rad = max(160, int(w_even * 0.38)), max(160, int(h_even * 0.22)), 26
-                ox, oy = f"{int(w_even * 0.05)}", f"{int(h_even * 0.07)}"
+                ox, oy = motion_overlay_expr("slide-up", "fade-out", 0.38, 0.72, bs, be, f"{int(w_even * 0.05)}", f"{int(h_even * 0.07)}", w_even, h_even)
             elif lay == "center-frame":
                 bw, bh, rad = max(240, int(w_even * 0.78)), max(220, int(h_even * 0.42)), 34
-                ox, oy = "(W-w)/2", f"{int(h_even * 0.22)}"
+                ox, oy = motion_overlay_expr("slide-up", "fade-out", 0.38, 0.72, bs, be, "(W-w)/2", f"{int(h_even * 0.22)}", w_even, h_even)
             else:  # triptych-strips: Video 1 sliding horizontal strip!
                 bw, bh, rad = max(260, int(w_even * 0.78)), max(96, int(h_even * 0.14)), 20
                 target_x = int((w_even - bw) * 0.5)
-                tin = f"min(1,max(0,(t-{bs:.3f})/0.32))"
-                e_in = f"(1-(1-{tin})*(1-{tin})*(1-{tin}))"
+                tin = f"min(1,max(0,(t-{bs:.3f})/0.38))"
+                e_in = f"(1-(1-{tin})*(1-{tin})*(1-{tin})*(1-{tin}))"
                 ox = f"{w_even}-({w_even}-{target_x})*{e_in}"
                 oy = f"{int(h_even * (0.09 + (s_ord % 3) * 0.17))}"
             bw -= bw % 2
@@ -4931,6 +4932,8 @@ def render_video(
             rad_expr = f"{b_rot * 3.14159265 / 180.0:.5f}"
             rot_f = f",rotate={rad_expr}:c=none:ow='rotw({rad_expr})':oh='roth({rad_expr})'" if abs(b_rot) > 0.25 else ""
             src_st = max(0.0, float(b_cfg.get("src_start") or 0.0))
+            fd_in = min(0.38, max(0.24, b_dur * 0.15))
+            fd_out = min(0.36, max(0.22, b_dur * 0.14))
             fc_parts.append(
                 f"[{b_idx}:v]trim=start={src_st:.3f}:end={src_st + b_dur:.3f},setpts=PTS-STARTPTS,"
                 f"{_build_framing_filter(bw, bh, b_cfg)}[vbr_{bi}]"
@@ -4944,12 +4947,12 @@ def render_video(
                 fc_parts.append(f"[{rmask_idx}:v]trim=duration={b_dur:.3f},setpts=PTS-STARTPTS[rm{bi}]")
                 fc_parts.append(
                     f"[vbr_{bi}][rm{bi}]alphamerge=shortest=1,"
-                    f"fade=t=in:st=0:d=0.22:alpha=1,fade=t=out:st={max(0.1, b_dur-0.22):.3f}:d=0.22:alpha=1"
+                    f"fade=t=in:st=0:d={fd_in:.3f}:alpha=1,fade=t=out:st={max(0.1, b_dur-fd_out):.3f}:d={fd_out:.3f}:alpha=1"
                     f"{rot_f},setpts=PTS-STARTPTS+{bs:.3f}/TB,setsar=1[vbfrm{bi}]"
                 )
             else:
                 fc_parts.append(
-                    f"[vbr_{bi}]fade=t=in:st=0:d=0.22:alpha=1,fade=t=out:st={max(0.1, b_dur-0.22):.3f}:d=0.22:alpha=1"
+                    f"[vbr_{bi}]fade=t=in:st=0:d={fd_in:.3f}:alpha=1,fade=t=out:st={max(0.1, b_dur-fd_out):.3f}:d={fd_out:.3f}:alpha=1"
                     f"{rot_f},setpts=PTS-STARTPTS+{bs:.3f}/TB,setsar=1[vbfrm{bi}]"
                 )
             fc_parts.append(f"{cur_v}[vbfrm{bi}]overlay=x='{ox}':y='{oy}':enable='between(t,{bs:.3f},{be:.3f})':eof_action=pass[vbf_{bi}]")
@@ -4972,20 +4975,24 @@ def render_video(
             # Frame speaker cleanly into the visible half (biased toward top-center face so head is NEVER cropped!)
             face_crop_y = max(0, int(h_even * 0.10))
             for bi, b_idx, lay, bs, be, b_dur in split_brolls:
-                # 1) Reframe speaker into opposite half during [bs, be] with fifo preventing split framesync stall
+                # 1) Reframe speaker into opposite half during [bs, be] with smooth cross-dissolve
                 sp_y = int(hh) if lay == "top" else 0
                 sp_h = h_even - int(hh)
                 sp_h -= sp_h % 2
+                fd_sp = min(0.38, max(0.26, b_dur * 0.15))
                 fc_parts.append(f"{cur_v}split=2[vm{bi}_a][vm{bi}_b]")
                 fc_parts.append(
                     f"[vm{bi}_b]crop=w={w_even}:h={sp_h}:x=0:y={min(face_crop_y, max(0, h_even - sp_h))},"
-                    f"format=rgba,fade=t=in:st={bs:.3f}:d=0.25:alpha=1,fade=t=out:st={max(bs+0.1, be-0.25):.3f}:d=0.25:alpha=1[vsph{bi}]"
+                    f"format=yuva420p,fade=t=in:st={bs:.3f}:d={fd_sp:.3f}:alpha=1,fade=t=out:st={max(bs+0.1, be-fd_sp):.3f}:d={fd_sp:.3f}:alpha=1[vsph{bi}]"
                 )
                 fc_parts.append(f"[vm{bi}_a][vsph{bi}]overlay=0:{sp_y}:enable='between(t,{bs:.3f},{be:.3f})'[vspbg{bi}]")
 
-                # 2) Prepare B-roll with gradient feather mask on dividing seam + smooth entry/exit fade
+                # 2) Prepare B-roll with gradient feather mask + silky slide-in / slide-out curtain motion
                 fmask_i = top_fmask_idx if lay == "top" else bot_fmask_idx
                 b_overlay_y = 0 if lay == "top" else (h_even - b_full_h)
+                slide_anim_in = "slide-down" if lay == "top" else "slide-up"
+                slide_anim_out = "slide-up" if lay == "top" else "slide-down"
+                _, b_oy = motion_overlay_expr(slide_anim_in, slide_anim_out, 0.40, 0.65, bs, be, "0", str(b_overlay_y), w_even, h_even)
                 fc_parts.append(f"[{fmask_i}:v]trim=duration={b_dur:.3f},setpts=PTS-STARTPTS[fm{bi}]")
                 fc_parts.append(
                     f"[{b_idx}:v]trim=start=0:end={b_dur:.3f},setpts=PTS-STARTPTS,"
@@ -4993,10 +5000,10 @@ def render_video(
                 )
                 fc_parts.append(
                     f"[vbraw{bi}][fm{bi}]alphamerge=shortest=1,"
-                    f"fade=t=in:st=0:d=0.28:alpha=1,fade=t=out:st={max(0.1, b_dur-0.28):.3f}:d=0.28:alpha=1,"
+                    f"fade=t=in:st=0:d={fd_sp:.3f}:alpha=1,fade=t=out:st={max(0.1, b_dur-fd_sp):.3f}:d={fd_sp:.3f}:alpha=1,"
                     f"setpts=PTS-STARTPTS+{bs:.3f}/TB,setsar=1[vbfe{bi}]"
                 )
-                fc_parts.append(f"[vspbg{bi}][vbfe{bi}]overlay=0:{b_overlay_y}:enable='between(t,{bs:.3f},{be:.3f})':eof_action=pass[vbs{bi}]")
+                fc_parts.append(f"[vspbg{bi}][vbfe{bi}]overlay=x=0:y='{b_oy}':enable='between(t,{bs:.3f},{be:.3f})':eof_action=pass[vbs{bi}]")
                 cur_v = f"[vbs{bi}]"
 
         auto_c_cycle = ["side-right", "side-left", "corner-top"]
@@ -5128,7 +5135,13 @@ def render_video(
                 ma_idx = next_in_idx; next_in_idx += 1; extra_inputs += _loop_img_args(mask_a, cd)
                 mb_idx = next_in_idx; next_in_idx += 1; extra_inputs += _loop_img_args(mask_b, cd)
 
-                fd = min(0.4, max(0.18, anim_dur))
+                fd = min(0.42, max(0.30, anim_dur))
+                sp_a_in = "slide-left" if is_horiz else "slide-down"
+                sp_a_out = "slide-left" if is_horiz else "slide-up"
+                sp_b_in = "slide-right" if is_horiz else "slide-up"
+                sp_b_out = "slide-right" if is_horiz else "slide-down"
+                ax_e, ay_e = motion_overlay_expr(sp_a_in, sp_a_out, fd, 0.55, cs, ce, str(ax), str(ay), w_even, h_even)
+                bx_e, by_e = motion_overlay_expr(sp_b_in, sp_b_out, fd, 0.45, cs, ce, str(bx), str(by), w_even, h_even)
                 fc_parts.append(f"{cur_v}split=2[splbg{csi}][splspk{csi}]")
                 fc_parts.append(f"[{ma_idx}:v]trim=duration={cd:.3f},setpts=PTS-STARTPTS[spma{csi}]")
                 fc_parts.append(f"[{mb_idx}:v]trim=duration={cd:.3f},setpts=PTS-STARTPTS[spmb{csi}]")
@@ -5150,24 +5163,28 @@ def render_video(
                     f"fade=t=in:st=0:d={fd:.2f}:alpha=1,fade=t=out:st={max(0.1, cd-fd):.3f}:d={fd:.2f}:alpha=1,"
                     f"setpts=PTS-STARTPTS+{cs:.3f}/TB,setsar=1[spmeda{csi}]"
                 )
-                fc_parts.append(f"[splbg{csi}]drawbox=x=0:y=0:w={w_even}:h={h_even}:color=0x090d11@0.92:t=fill:enable='between(t,{cs:.3f},{ce:.3f})'[spdark{csi}]")
-                fc_parts.append(f"[spdark{csi}][spspka{csi}]overlay=x={bx}:y={by}:enable='between(t,{cs:.3f},{ce:.3f})':eof_action=pass[spstep1_{csi}]")
-                fc_parts.append(f"[spstep1_{csi}][spmeda{csi}]overlay=x={ax}:y={ay}:enable='between(t,{cs:.3f},{ce:.3f})':eof_action=pass[spstep2_{csi}]")
+                # Smooth dark backdrop plate fading in/out (no abrupt black snap!)
+                fc_parts.append(
+                    f"color=c=0x090d11@0.92:s={w_even}x{h_even}:d={cd:.3f}:r=30,format=yuva420p,"
+                    f"fade=t=in:st=0:d={fd:.2f}:alpha=1,fade=t=out:st={max(0.1, cd-fd):.3f}:d={fd:.2f}:alpha=1,"
+                    f"setpts=PTS-STARTPTS+{cs:.3f}/TB[spbgplate{csi}]"
+                )
+                fc_parts.append(f"[splbg{csi}][spbgplate{csi}]overlay=0:0:enable='between(t,{cs:.3f},{ce:.3f})':eof_action=pass[spdark{csi}]")
+                fc_parts.append(f"[spdark{csi}][spspka{csi}]overlay=x='{bx_e}':y='{by_e}':enable='between(t,{cs:.3f},{ce:.3f})':eof_action=pass[spstep1_{csi}]")
+                fc_parts.append(f"[spstep1_{csi}][spmeda{csi}]overlay=x='{ax_e}':y='{ay_e}':enable='between(t,{cs:.3f},{ce:.3f})':eof_action=pass[spstep2_{csi}]")
                 if hl_pane in ("a", "b"):
                     hx, hy, hw_b, hh_b = (ax, ay, aw, ah) if hl_pane == "a" else (bx, by, bw, bh)
                     hcol = "0x" + (acc_hex.strip().lstrip("#") or "22C55E")
-                    fc_parts.append(f"[spstep2_{csi}]drawbox=x={hx}:y={hy}:w={hw_b}:h={hh_b}:color={hcol}@0.88:t=4:enable='between(t,{cs:.3f},{ce:.3f})'[vcmpout{csi}]")
+                    fc_parts.append(f"[spstep2_{csi}]drawbox=x={hx}:y={hy}:w={hw_b}:h={hh_b}:color={hcol}@0.88:t=4:enable='between(t,{cs+fd*0.6:.3f},{max(cs+fd*0.7, ce-fd*0.6):.3f})'[vcmpout{csi}]")
                 else:
                     fc_parts.append(f"[spstep2_{csi}]null[vcmpout{csi}]")
                 cur_v = f"[vcmpout{csi}]"
-                light_peak_times.append(float(ce))
 
         if bd_list:
             rh_px = max(6, int(round(w_even * 0.011)))
             bd_by_fx = {}
             for ws, we, fxk, *_rest in bd_list:
                 bd_by_fx.setdefault(fxk, []).append((float(ws), float(we)))
-                light_peak_times.append(float(we))
             # Zero-split, zero-RGBA in-place FFmpeg 9.1 timeline filtering (eliminates split/framesync deadlocks & cuts render time ~8x!)
             inplace_steps = []
             for fxk, wins in bd_by_fx.items():
@@ -5206,7 +5223,7 @@ def render_video(
             fc_parts.append(f"{cur_v}[vhf{hfi}]overlay=0:0:format=auto:enable='between(t,{h_s:.3f},{h_e:.3f})':eof_action=pass[vhfout{hfi}]")
             cur_v = f"[vhfout{hfi}]"
 
-        if light_transitions and light_peak_times:
+        if False and light_transitions and light_peak_times:
             _inject_light_transitions_into_ass(ass_path, w_even, h_even, light_peak_times, total_keep_dur)
 
         fc_parts.append(f"{cur_v}subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'[vout]")
@@ -5222,7 +5239,7 @@ def render_video(
         fc = ";".join(fc_parts)
         map_args = ["-filter_complex", fc, "-map", "[vout]"] + (["-map", cur_a] if cur_a else [])
     else:
-        if light_transitions and light_peak_times:
+        if False and light_transitions and light_peak_times:
             _inject_light_transitions_into_ass(ass_path, w_even, h_even, light_peak_times, total_keep_dur)
         sub_filter = f"{scale_base}{zoom_filter},subtitles='{ass_escaped}':fontsdir='{fonts_escaped}'"
         map_args = ["-vf", sub_filter] + (["-af", af_chain] if af_chain else []) + ["-map", "0:v:0"] + (["-map", "0:a?"] if has_src_audio else [])

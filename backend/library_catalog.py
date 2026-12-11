@@ -1460,6 +1460,45 @@ def ensure_non_white_accent(hex_color: str, fallback: str = "#FACC15") -> str:
     return f"#{raw.upper()}"
 
 
+_DISTINCT_MODEL_ACCENTS = {
+    "frosted-glass": "#FACC15",
+    "titanium-pro": "#38BDF8",
+    "classic": "#FB923C",
+    "clean-9": "#34D399",
+    "clean-10": "#22D3EE",
+    "clean-11": "#FDE68A",
+    "clean-15": "#A78BFA",
+    "clean-lavish": "#F472B6",
+    "clean": "#2DD4BF",
+    "editorial-noir": "#FBBF24",
+    "editorial-motion": "#60A5FA",
+    "big-word": "#FACC15",
+    "editorial-serif": "#FB7185",
+    "layered-type": "#FFD66C",
+    "pink-highlight": "#F472B6",
+    "clean-dynamic": "#2DD4BF",
+    "clean-12": "#FB923C",
+    "clean-13": "#4ADE80",
+    "oswald-clean": "#38BDF8",
+    "studio-pill-mono": "#FACC15",
+    "highlight-words": "#34D399",
+    "model-07": "#C084FC",
+    "clean-14": "#FDBA74",
+    "anton-impact": "#F87171",
+    "thin-cursive": "#FDE047",
+    "thin-vibes": "#FBBF24",
+    "thin-alex": "#6EE7B7",
+    "paris-editorial": "#F9A8D4",
+    "script-pop": "#4ADE80",
+    "caveat-casual": "#FB923C",
+    "instrument-chic": "#7DD3FC",
+    "playfair-lux": "#FACC15",
+}
+for _mid, _macc in _DISTINCT_MODEL_ACCENTS.items():
+    if _mid in CAPTION_MODELS:
+        CAPTION_MODELS[_mid]["default_accent"] = _macc
+
+
 def resolve_caption_model(style_id: str) -> dict:
     """Resolve current or legacy caption style ID to authoritative model dict."""
     sid = (style_id or "frosted-glass").strip().lower()

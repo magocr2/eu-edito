@@ -560,14 +560,19 @@ def emit_ass_graphic_fx(
 
 
 def motion_overlay_expr(anim_in: str, anim_out: str, anim_dur: float, intensity: float, bs: float, be: float, tx: str, ty: str, w_even: int, h_even: int):
-    """Build synchronized FFmpeg overlay (x, y) expressions for independent anim_in & anim_out."""
-    dur = max(0.14, min(0.90, float(anim_dur or 0.34)))
-    dist_x = int(max(36, int(w_even * 0.24 * max(0.3, min(1.6, intensity or 1.0)))))
-    dist_y = int(max(36, int(h_even * 0.16 * max(0.3, min(1.6, intensity or 1.0)))))
+    """Build smooth Premiere/After Effects style FFmpeg overlay (x, y) expressions with quartic ease-out entry & cubic ease-in exit."""
+    dur_in = max(0.20, min(0.85, float(anim_dur or 0.40)))
+    dur_out = max(0.18, min(0.75, float(anim_dur or 0.36) * 0.90))
+    int_f = max(0.35, min(1.5, float(intensity or 1.0)))
+    dist_x = int(max(42, int(w_even * 0.22 * int_f)))
+    dist_y = int(max(36, int(h_even * 0.12 * int_f)))
+    soft_y = int(max(24, int(h_even * 0.045 * int_f)))
 
-    tin = f"min(1,max(0,(t-{bs:.3f})/{dur:.3f}))"
-    ein = f"(1-(1-{tin})*(1-{tin})*(1-{tin}))"
-    tout = f"min(1,max(0,({be:.3f}-t)/{dur:.3f}))"
+    tin = f"min(1,max(0,(t-{bs:.3f})/{dur_in:.3f}))"
+    # Quartic ease-out: crisp start, silky deceleration into rest
+    ein = f"(1-(1-{tin})*(1-{tin})*(1-{tin})*(1-{tin}))"
+    tout = f"min(1,max(0,({be:.3f}-t)/{dur_out:.3f}))"
+    # Smooth cubic ease-out reversed (so exit accelerates gently out of frame)
     eout = f"(1-(1-{tout})*(1-{tout})*(1-{tout}))"
 
     dx_in, dy_in = "0", "0"
@@ -580,7 +585,10 @@ def motion_overlay_expr(anim_in: str, anim_out: str, anim_dur: float, intensity:
     elif anim_in == "slide-down":
         dy_in = f"(-{dist_y}*(1-{ein}))"
     elif anim_in == "pop":
-        dy_in = f"(-18*sin({tin}*3.1416)*(1-{tin}))"
+        dy_in = f"({int(soft_y * 1.15)}*(1-{ein})-10*sin({tin}*3.1416)*(1-{tin}))"
+    elif anim_in in ("scale-in", "fade-in", "zoom", "auto"):
+        # Gentle vertical float-in instead of a dead static pop
+        dy_in = f"({soft_y}*(1-{ein}))"
 
     dx_out, dy_out = "0", "0"
     if anim_out == "slide-left":
@@ -591,6 +599,8 @@ def motion_overlay_expr(anim_in: str, anim_out: str, anim_dur: float, intensity:
         dy_out = f"(-{dist_y}*(1-{eout}))"
     elif anim_out == "slide-down":
         dy_out = f"({dist_y}*(1-{eout}))"
+    elif anim_out in ("fade-out", "scale-out", "auto"):
+        dy_out = f"(-{int(soft_y * 0.78)}*(1-{eout}))"
 
     ox = f"({tx})+{dx_in}+{dx_out}" if (dx_in != "0" or dx_out != "0") else tx
     oy = f"({ty})+{dy_in}+{dy_out}" if (dy_in != "0" or dy_out != "0") else ty

@@ -459,6 +459,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   }
   const isLivePlaying = ($('previewVideo') && !$('previewVideo').paused);
   syncBackdropOverlayPhase(activeCap, curPlayT, animate && !isLivePlaying);
+  if (typeof syncLayersPreview === 'function') syncLayersPreview(curPlayT, activeCap);
   const sc = Number($('capScale')?.value || 100);
   const wSp = Number($('wordSpacing')?.value || 1.0);
   const lSp = Number($('lineSpacing')?.value || 1.0);
@@ -1570,6 +1571,26 @@ function renderSyncTimeline() {
     });
     tracks.append(rFx);
   }
+
+  // Faixa 3: Camadas & B-roll
+  if (Array.isArray(currentLayers) && currentLayers.length) {
+    const rLy = document.createElement('div'); rLy.className = 'stl-row';
+    currentLayers.forEach((ly) => {
+      const b = document.createElement('div');
+      b.className = 'stl-block is-layer';
+      const ls = Number(ly.orig_start ?? ly.start ?? 0);
+      const le = Number(ly.orig_end ?? ly.end ?? (ls + 3));
+      const left = pct(ls), width = Math.max(4, pct(le) - left);
+      b.style.left = left.toFixed(2) + '%'; b.style.width = width.toFixed(2) + '%';
+      b.textContent = `🖼️ ${ly.label}`;
+      b.title = `${ly.label} (${fmtMMSS(ls)}–${fmtMMSS(le)})`;
+      b.addEventListener('click', () => {
+        if (ly.startCapIdx != null && currentCaptions[ly.startCapIdx]) focusCaptionCard(ly.startCapIdx, true);
+      });
+      rLy.append(b);
+    });
+    tracks.append(rLy);
+  }
 }
 
 function focusCaptionCard(idx, play = false) {
@@ -1783,6 +1804,7 @@ function renderCaptionEditor(captions) {
     row.append(cutBadge, topBar, chipsBox);
     list.append(row);
   });
+  if (typeof populateLayerCapSelect === 'function') populateLayerCapSelect();
   renderSyncTimeline();
 }
 
@@ -1821,6 +1843,9 @@ function uploadWithProgress(filesOrFile) {
 }
 
 function buildRenderPayload() {
+  const { compositions, brolls } = (typeof buildCompositionsAndBrollsForRender === 'function')
+    ? buildCompositionsAndBrollsForRender()
+    : { compositions: [], brolls: [] };
   return {
     job_id: currentJobId, captions: currentCaptions, style: selectedStyle,
     accent_color: ensureNonWhiteAccent(
@@ -1850,8 +1875,8 @@ function buildRenderPayload() {
     caption_lines: selectedLines, zoom: false, studio_audio: $('studioAudioToggle').checked,
     color_grade: !!$('colorGradeToggle')?.checked,
     color_filter: selectedColorFilter || 'none',
-    compositions: [],
-    brolls: [],
+    compositions,
+    brolls,
     cards: [],
     resolution: selectedResolution,
   };
@@ -1887,6 +1912,7 @@ async function pollRenderCompletion() {
       $('previewVideo').muted = false; $('previewVideo').hidden = false;
       $('emptyStage').hidden = true; $('liveOverlay').hidden = true;
       if ($('pvFullscreenBg')) { clearBackdropClasses($('pvFullscreenBg')); $('pvFullscreenBg').hidden = true; }
+      if ($('pvLayersStage')) { $('pvLayersStage').replaceChildren(); $('pvLayersStage').hidden = true; }
       clearBackdropClasses($('liveOverlay'));
       clearVideoVfxClasses();
       $('downloadMp4').href = st.video_url + '?dl=1'; $('downloadMp4').download = `eu-edito-${currentJobId || 'pronto'}.mp4`;
@@ -1996,22 +2022,6 @@ async function runOneClickPipeline(chosenPreset = null) {
         if ($('accentColor')) $('accentColor').value = autoAccent;
         syncS3SwatchesUI(autoAccent);
 
-        // Modo Automático: aciona Diretor de IA (Retenção / Motion Pro) automaticamente!
-        let autoSceneCount = 0;
-        try {
-          $('progressText').textContent = '🎬 Modo Automático: aplicando efeitos Motion Pro e retenção com IA…';
-          $('progressPct').textContent = '92%'; $('progressFill').style.width = '92%';
-          const aiRes = await safeJson(await fetch('/api/ai_director', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ job_id: currentJobId, captions: freshCaps, profile: 'viral' }),
-          }));
-          if (aiRes && aiRes.ok) {
-            const applied = applyAiDirectorResult(aiRes, freshCaps);
-            autoSceneCount = applied.sceneCount;
-          }
-        } catch {}
-
         renderCaptionEditor(freshCaps);
         flowStage = 'render';
         videoUnlocked = true;
@@ -2020,8 +2030,7 @@ async function runOneClickPipeline(chosenPreset = null) {
         setAutoOnlyUi(true);
         if ($('autoReviewBanner')) $('autoReviewBanner').hidden = false;
         if ($('autoReviewPresetLabel')) {
-          const parts = ['Legenda dinâmica + destaque colorido'];
-          if (autoSceneCount > 0) parts.push(`${autoSceneCount} cena${autoSceneCount > 1 ? 's' : ''} Motion Pro com IA`);
+          const parts = ['Legenda dinâmica com destaque colorido'];
           if (lastRetakesRemoved > 0) parts.push(`${lastRetakesRemoved} erro${lastRetakesRemoved > 1 ? 's' : ''} cortado${lastRetakesRemoved > 1 ? 's' : ''}`);
           $('autoReviewPresetLabel').textContent = `✨ Tudo pronto (${parts.join(' · ')}). Só confira a decupagem e palavras abaixo e clique em Gerar!`;
         }
@@ -3086,166 +3095,393 @@ function syncBackdropOverlayPhase(cap, curTimeSec = null, triggerPausedFlip = fa
 }
 const syncContrastOverlayPhase = syncBackdropOverlayPhase;
 
-/* ---------- Modo Diretor IA (Foco 100% em Efeitos de Cena + Palavras-Chave) ---------- */
+/* ---------- Camadas & B-roll Manuais (6 Modelos Profissionais com Transição Suave) ---------- */
 let aiCoverIdeasMap = {};
+let currentLayers = [];
+let draftLayerMedia = [];
+let selectedLayerModel = 'floating-media';
 
-$('aiProfileGrid')?.querySelectorAll('.ai-prof-pill').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    $('aiProfileGrid').querySelectorAll('.ai-prof-pill').forEach((b) => b.classList.toggle('is-active', b === btn));
-    selectedAiProfile = btn.dataset.prof || 'viral';
+const LAYER_MODEL_META = {
+  'floating-media': { label: 'B-roll Flutuante', needsPos: true, needsSplit: false, needsText: false, maxMedia: 1 },
+  'split-composition': { label: 'Tela Dividida', needsPos: false, needsSplit: true, needsText: false, maxMedia: 1 },
+  'editorial-card': { label: 'Card Editorial', needsPos: true, needsSplit: false, needsText: true, maxMedia: 1 },
+  'stacked-cards': { label: 'Cards Empilhados', needsPos: true, needsSplit: false, needsText: false, maxMedia: 4 },
+  'visual-storytelling': { label: 'Storytelling Visual', needsPos: true, needsSplit: false, needsText: true, maxMedia: 2 },
+  'broll-full': { label: 'B-roll Tela Cheia', needsPos: false, needsSplit: false, needsText: false, maxMedia: 1 },
+};
+
+const LAYER_POS_MAP = {
+  'top-center': { x: 50, y: 18 },
+  'top-right': { x: 74, y: 18 },
+  'top-left': { x: 26, y: 18 },
+  'center': { x: 50, y: 42 },
+};
+
+$('s4MainModeTabs')?.querySelectorAll('.substep-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    const mode = tab.dataset.s4mode || 'fx';
+    $('s4MainModeTabs').querySelectorAll('.substep-tab').forEach((t) => t.classList.toggle('is-active', t === tab));
+    if ($('s4FxPane')) $('s4FxPane').hidden = (mode !== 'fx');
+    if ($('s4LayersPane')) $('s4LayersPane').hidden = (mode !== 'layers');
+    if (mode === 'layers') {
+      populateLayerCapSelect();
+      renderAppliedLayersList();
+    }
   });
 });
 
-function applyAiDirectorResult(res, targetCaps = currentCaptions) {
-  const caps = Array.isArray(targetCaps) ? targetCaps : currentCaptions;
-  // 0) PRESERVAR 100% o modelo de legenda, cores, acabamento e animação escolhidos pelo usuário na Etapa 3!
-  // O Diretor IA atua EXCLUSIVAMENTE em efeitos, cenas Motion Pro, backgrounds e foco semântico das palavras.
-
-  // 1) Aplicar refinamentos semânticos de destaque (1-2 palavras ou expressão composta)
-  (res.highlight_fixes || []).forEach((hf) => {
-    const cap = caps[hf.cap_idx];
-    if (!cap || cap.cut) return;
-    if (hf.corrected_text) {
-      const newToks = hf.corrected_text.trim().split(/\s+/);
-      if (Array.isArray(cap.words) && newToks.length === cap.words.length) {
-        cap.text = hf.corrected_text.trim();
-        cap.words.forEach((w, wi) => { w.w = newToks[wi]; });
-      }
-    }
-    if (Array.isArray(hf.main_indices) && hf.main_indices.length) {
-      cap.main_indices = hf.main_indices;
-      cap.main_idx = hf.main_indices[0];
-    }
-  });
-
-  // 2) Aplicar cenas P&B e Motion Pro contextuais com textos derivados da fala real
-  const bMap = PV.BACKDROP_FX || {};
-  caps.forEach((c) => {
-    if (Array.isArray(c.effects)) c.effects = c.effects.filter((ef) => !ef._ai);
-  });
-  const picks = res.scene_picks || [];
-  let appliedScenes = 0;
-  picks.forEach((sp) => {
-    const cap = caps[sp.cap_idx];
-    const fxChosen = (sp.fx === 'contrast-flash' && sp.pb_theme === 'white') ? 'contrast-white' : sp.fx;
-    if (!cap || cap.cut || !bMap[fxChosen]) return;
-    const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
-    cap.effects = (cap.effects || []).filter((ef) => !bMap[ef.fx]);
-    cap.effects.push({
-      id: 'ai_' + Date.now() + '_' + sp.cap_idx,
-      _ai: true,
-      fx: fxChosen,
-      fx_indices: toks.map((_, i) => i),
-      scope: sp.scope === 'scene' ? 'scene' : 'phrase',
-      span: sp.scope === 'scene' ? Math.max(2, Number(sp.span || 2)) : 1,
-      gfx_cfg: {
-        color: getModelAccentHex(),
-        word_line: true,
-        kicker: sp.kicker || '',
-        headline: sp.headline || '',
-        subtext: sp.subtext || '',
-        compare_left: sp.compare_left || '',
-        compare_right: sp.compare_right || '',
-        step_items: Array.isArray(sp.step_items) ? sp.step_items : [],
-        pb_theme: sp.pb_theme || (fxChosen === 'contrast-white' ? 'white' : (fxChosen === 'contrast-flash' ? 'black' : '')),
-      },
-      accent_color: getModelAccentHex(),
-      start: Number(Number(cap.s || 0).toFixed(2)),
-      end: Number(Number(cap.e || 0).toFixed(2)),
-    });
-    appliedScenes += 1;
-  });
-
-  // 3) Aplicar micro-destaques vetoriais nas palavras-chave entre cenas (se retornados pelo perfil)
-  const wfxPicks = res.word_fx_picks || [];
-  let appliedWordFx = 0;
-  wfxPicks.forEach((wf) => {
-    const cap = caps[wf.cap_idx];
-    if (!cap || cap.cut || !wf.fx || bMap[wf.fx]) return;
-    const hasScene = (cap.effects || []).some((ef) => bMap[ef.fx]);
-    if (hasScene) return;
-    const idxs = Array.isArray(wf.word_indices) && wf.word_indices.length ? wf.word_indices : [0];
-    cap.effects = cap.effects || [];
-    const wStart = Number(cap.words?.[idxs[0]]?.s ?? cap.s ?? 0);
-    cap.effects.push({
-      id: 'aiw_' + Date.now() + '_' + wf.cap_idx,
-      _ai: true,
-      fx: wf.fx,
-      fx_indices: idxs,
-      scope: 'word',
-      span: 1,
-      gfx_cfg: { color: getModelAccentHex(), thickness: 2.2, length: 100, anim_dur: 0.48 },
-      accent_color: getModelAccentHex(),
-      start: Number(wStart.toFixed(2)),
-      end: Number(Number(cap.e || 0).toFixed(2)),
-    });
-    appliedWordFx += 1;
-  });
-
-  // 4) Guardar ideias de Capa Pro (Modelos 1, 2 e 3) e preencher o modelo ativo
-  aiCoverIdeasMap = {};
-  (res.cover_ideas || []).forEach((ci) => { if (ci.template_id) aiCoverIdeasMap[ci.template_id] = ci; });
-  applyCoverIdeaForTemplate(selectedCoverTemplate, true);
-
-  // 5) Exibir resumo na Etapa 4
-  if ($('aiDirectorResultBox')) {
-    $('aiDirectorResultBox').hidden = false;
-    const provBadge = res.provider === 'groq' ? '⚡ Groq Llama 3.3' : (res.provider === 'gemini' ? '✨ Gemini 2.5 Flash' : '🎬 Diretor IA');
-    if ($('aiDirectorSummary')) $('aiDirectorSummary').textContent = `${provBadge} · ${res.summary || 'Efeitos aplicados!'}`;
-    const pWrap = $('aiDirectorPicks');
-    if (pWrap) {
-      pWrap.replaceChildren();
-      picks.forEach((sp) => {
-        const pill = document.createElement('span');
-        pill.className = 'ai-pick-pill';
-        const iconP = String(sp.fx || '').startsWith('hf-') ? '⚡' : '🎬';
-        pill.textContent = `${iconP} Fala ${sp.cap_idx + 1}: ${FX_LABELS[sp.fx] || sp.fx}`;
-        pWrap.append(pill);
-      });
-      wfxPicks.forEach((wf) => {
-        const pill = document.createElement('span');
-        pill.className = 'ai-pick-pill';
-        pill.textContent = `✨ Fala ${wf.cap_idx + 1}: ${FX_LABELS[wf.fx] || wf.fx}`;
-        pWrap.append(pill);
-      });
-    }
-  }
-  return { sceneCount: appliedScenes, wordFxCount: appliedWordFx };
+function syncLayerFormByModel() {
+  const meta = LAYER_MODEL_META[selectedLayerModel] || LAYER_MODEL_META['floating-media'];
+  if ($('layerPosRow')) $('layerPosRow').hidden = !meta.needsPos;
+  if ($('layerSplitRow')) $('layerSplitRow').hidden = !meta.needsSplit;
+  if ($('layerTextFields')) $('layerTextFields').hidden = !meta.needsText;
 }
 
-$('aiDirectorBtn')?.addEventListener('click', async () => {
-  if (!currentCaptions.length) { flash('Transcreva o vídeo na Etapa 2 primeiro.'); return; }
-  const btn = $('aiDirectorBtn');
-  const origTxt = btn.textContent;
+$('layerModelGrid')?.querySelectorAll('.style-pill').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    $('layerModelGrid').querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b === btn));
+    selectedLayerModel = btn.dataset.lmodel || 'floating-media';
+    syncLayerFormByModel();
+  });
+});
+syncLayerFormByModel();
+
+$('layerScaleRange')?.addEventListener('input', () => {
+  if ($('layerScaleVal')) $('layerScaleVal').textContent = ($('layerScaleRange').value || '54') + '%';
+});
+$('layerSplitRatio')?.addEventListener('input', () => {
+  if ($('layerSplitRatioVal')) $('layerSplitRatioVal').textContent = ($('layerSplitRatio').value || '50') + '%';
+});
+
+function renderDraftLayerMediaChips() {
+  const box = $('layerUploadedChips');
+  if (!box) return;
+  box.replaceChildren();
+  if (!draftLayerMedia.length) { box.hidden = true; return; }
+  box.hidden = false;
+  draftLayerMedia.forEach((m, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'layer-media-chip';
+    const icon = m.kind === 'video' ? '🎬' : '🖼️';
+    chip.innerHTML = `<span>${icon} ${(m.name || 'Mídia').slice(0, 22)}</span>`;
+    const del = document.createElement('button');
+    del.type = 'button'; del.textContent = '✕';
+    del.addEventListener('click', () => { draftLayerMedia.splice(i, 1); renderDraftLayerMediaChips(); });
+    chip.append(del);
+    box.append(chip);
+  });
+}
+
+$('layerUploadBtn')?.addEventListener('click', () => $('layerMediaInput')?.click());
+$('layerMediaInput')?.addEventListener('change', async (e) => {
+  const files = [...(e.target.files || [])].slice(0, 4);
+  if (!files.length) return;
+  const btn = $('layerUploadBtn');
+  const orig = btn.textContent;
   btn.disabled = true;
-  btn.textContent = '🤖 Aplicando efeitos…';
   try {
-    const res = await safeJson(await fetch('/api/ai_director', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ job_id: currentJobId, captions: currentCaptions, profile: selectedAiProfile }),
-    }));
-    if (!res.ok) throw new Error(res.error || 'Falha no Modo Diretor IA');
-
-    const { sceneCount, wordFxCount } = applyAiDirectorResult(res, currentCaptions);
-
-    renderAppliedEffectsList();
-    renderCaptionEditor(currentCaptions);
-    syncSelectionUI();
-    renderSyncTimeline();
-    updateProjectSummary();
-    syncOverlay(true);
-    markDirtyAfterRender();
-    flash(wordFxCount > 0
-      ? `Diretor IA aplicou ${sceneCount} cena(s) Motion Pro e ${wordFxCount} destaque(s)!`
-      : `Diretor IA aplicou ${sceneCount} cena(s) Motion Pro de retenção!`);
+    for (let i = 0; i < files.length; i++) {
+      btn.textContent = `⏳ Enviando mídia (${i + 1}/${files.length})…`;
+      const fd = new FormData();
+      fd.append('file', files[i]);
+      const res = await safeJson(await fetch('/api/upload_layer', { method: 'POST', body: fd }));
+      if (!res.ok) throw new Error(res.error || 'Falha ao enviar mídia.');
+      draftLayerMedia.push({
+        id: res.id,
+        name: res.name || files[i].name,
+        kind: res.kind || 'image',
+        url: res.url,
+        localUrl: URL.createObjectURL(files[i]),
+      });
+      if (draftLayerMedia.length >= 4) break;
+    }
+    renderDraftLayerMediaChips();
+    flash(`✓ ${files.length} mídia(s) pronta(s) para a camada!`);
   } catch (err) {
-    flash(err.message || 'Erro ao executar o Modo Diretor IA.');
+    flash(err.message || 'Erro ao enviar mídia da camada.');
   } finally {
     btn.disabled = false;
-    btn.textContent = origTxt;
+    btn.textContent = orig;
+    e.target.value = '';
   }
 });
+
+function populateLayerCapSelect() {
+  const sel = $('layerStartCapSelect');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.replaceChildren();
+  const activePairs = currentCaptions.map((c, idx) => ({ c, idx })).filter(({ c }) => !c.cut);
+  if (!activePairs.length) {
+    const opt = document.createElement('option');
+    opt.value = '0'; opt.textContent = 'Transcreva o vídeo na Etapa 2 primeiro';
+    sel.append(opt);
+    return;
+  }
+  activePairs.forEach(({ c, idx }, ord) => {
+    const opt = document.createElement('option');
+    opt.value = String(idx);
+    const tLabel = fmtMMSS(Number(c.orig_s ?? c.s ?? 0));
+    opt.textContent = `Fala ${ord + 1} (${tLabel}) — ${(c.text || '').slice(0, 34)}`;
+    sel.append(opt);
+  });
+  if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  else if (activePreviewCaptionIdx >= 0 && [...sel.options].some((o) => o.value === String(activePreviewCaptionIdx))) sel.value = String(activePreviewCaptionIdx);
+}
+
+function renderAppliedLayersList() {
+  const list = $('appliedLayersList');
+  const cntEl = $('appliedLayersCount');
+  const tabCnt = $('layersTabCount');
+  const clrBtn = $('clearAllLayersBtn');
+  if (cntEl) cntEl.textContent = String(currentLayers.length);
+  if (tabCnt) tabCnt.textContent = String(currentLayers.length);
+  if (clrBtn) clrBtn.hidden = currentLayers.length === 0;
+  if (!list) return;
+  list.replaceChildren();
+  if (!currentLayers.length) {
+    const empty = document.createElement('small');
+    empty.style.cssText = 'color:var(--muted);font-size:12px;display:block;padding:6px 2px';
+    empty.textContent = 'Nenhuma camada ou B-roll adicionado ainda. Envie uma foto/vídeo acima e toque em Adicionar.';
+    list.append(empty);
+    return;
+  }
+  currentLayers.forEach((ly, idx) => {
+    const row = document.createElement('div');
+    row.className = 'applied-fx-row';
+    const info = document.createElement('div');
+    info.className = 'applied-fx-info';
+    const title = document.createElement('strong');
+    title.textContent = `🖼️ ${ly.label} (${ly.media.length} mídia${ly.media.length > 1 ? 's' : ''})`;
+    const sub = document.createElement('small');
+    sub.textContent = `${fmtMMSS(ly.orig_start ?? ly.start)}–${fmtMMSS(ly.orig_end ?? ly.end)} · ${ly.title || (ly.media[0]?.name || '')}`;
+    info.append(title, sub);
+    const acts = document.createElement('div');
+    acts.style.cssText = 'display:flex;gap:6px;align-items:center';
+    const pvBtn = document.createElement('button');
+    pvBtn.type = 'button'; pvBtn.className = 'mini-pill-btn'; pvBtn.textContent = '👁️ Ver';
+    pvBtn.addEventListener('click', () => {
+      if (ly.startCapIdx != null && currentCaptions[ly.startCapIdx]) focusCaptionCard(ly.startCapIdx, false);
+      syncLayersPreview(Number(ly.orig_start ?? ly.start), currentCaptions[ly.startCapIdx] || null, ly);
+    });
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button'; delBtn.className = 'fx-del-btn'; delBtn.textContent = '✕';
+    delBtn.addEventListener('click', () => {
+      currentLayers.splice(idx, 1);
+      renderAppliedLayersList();
+      renderSyncTimeline();
+      syncLayersPreview();
+      updateProjectSummary();
+      markDirtyAfterRender();
+    });
+    acts.append(pvBtn, delBtn);
+    row.append(info, acts);
+    list.append(row);
+  });
+}
+
+$('clearAllLayersBtn')?.addEventListener('click', () => {
+  currentLayers = [];
+  renderAppliedLayersList();
+  renderSyncTimeline();
+  syncLayersPreview();
+  updateProjectSummary();
+  markDirtyAfterRender();
+  flash('Todas as camadas foram removidas.');
+});
+
+$('addLayerBtn')?.addEventListener('click', () => {
+  if (!currentCaptions.length) { flash('Transcreva o vídeo na Etapa 2 primeiro.'); return; }
+  if (!draftLayerMedia.length) { flash('Envie pelo menos 1 foto ou vídeo B-roll primeiro!'); return; }
+  const meta = LAYER_MODEL_META[selectedLayerModel] || LAYER_MODEL_META['floating-media'];
+  const startCapIdx = Math.max(0, parseInt($('layerStartCapSelect')?.value || '0', 10) || 0);
+  const span = Math.max(1, parseInt($('layerSpanSelect')?.value || '2', 10) || 2);
+  const activeIndices = currentCaptions.map((c, i) => (!c.cut ? i : -1)).filter((i) => i >= 0);
+  const posInActive = Math.max(0, activeIndices.indexOf(startCapIdx));
+  const endCapIdx = activeIndices[Math.min(activeIndices.length - 1, posInActive + span - 1)] ?? startCapIdx;
+  const startCap = currentCaptions[startCapIdx] || currentCaptions[0];
+  const endCap = currentCaptions[endCapIdx] || startCap;
+
+  const sEd = Number(startCap?.s ?? 0);
+  const eEd = Math.max(sEd + 1.8, Number(endCap?.e ?? (sEd + 3.2)));
+  const sOrig = Number(startCap?.orig_s ?? sEd);
+  const eOrig = Math.max(sOrig + 1.8, Number(endCap?.orig_e ?? eEd));
+  const posCfg = LAYER_POS_MAP[$('layerPosSelect')?.value || 'top-center'] || LAYER_POS_MAP['top-center'];
+
+  const layerObj = {
+    id: 'ly_' + Date.now(),
+    model: selectedLayerModel,
+    label: meta.label,
+    media: draftLayerMedia.slice(0, meta.maxMedia).map((m) => ({ ...m })),
+    startCapIdx,
+    span,
+    start: Number(sEd.toFixed(2)),
+    end: Number(eEd.toFixed(2)),
+    orig_start: Number(sOrig.toFixed(2)),
+    orig_end: Number(eOrig.toFixed(2)),
+    anim_in: $('layerAnimInSelect')?.value || 'slide-up',
+    anim_out: $('layerAnimOutSelect')?.value || 'fade-out',
+    x: posCfg.x,
+    y: posCfg.y,
+    scale: Number($('layerScaleRange')?.value || 54),
+    orient: $('layerSplitOrient')?.value || 'vertical',
+    ratio: Number($('layerSplitRatio')?.value || 50),
+    tag: ($('layerTagInput')?.value || '').trim(),
+    title: ($('layerTitleInput')?.value || '').trim(),
+    subtitle: ($('layerSubInput')?.value || '').trim(),
+    accent_color: getModelAccentHex(),
+  };
+  currentLayers.push(layerObj);
+  draftLayerMedia = [];
+  renderDraftLayerMediaChips();
+  renderAppliedLayersList();
+  renderSyncTimeline();
+  focusCaptionCard(startCapIdx, false);
+  syncLayersPreview(sOrig, startCap, layerObj);
+  updateProjectSummary();
+  markDirtyAfterRender();
+  flash(`✓ ${meta.label} adicionado na linha do tempo!`);
+});
+
+function syncLayersPreview(curTimeSec = null, activeCap = null, forcedLayer = null) {
+  const stage = $('pvLayersStage');
+  if (!stage) return;
+  const isResVisible = $('resultBox') && !$('resultBox').hidden;
+  if (isResVisible || !currentLayers.length) {
+    stage.replaceChildren();
+    stage.hidden = true;
+    return;
+  }
+  const vid = $('previewVideo');
+  const t = (curTimeSec != null && Number.isFinite(Number(curTimeSec)))
+    ? Number(curTimeSec)
+    : Number(vid?.currentTime ?? activeCap?.orig_s ?? activeCap?.s ?? 0);
+  const ly = forcedLayer || currentLayers.find((item) => {
+    const ls = Number(item.orig_start ?? item.start ?? 0);
+    const le = Number(item.orig_end ?? item.end ?? (ls + 3));
+    return t >= ls - 0.08 && t <= le + 0.08;
+  });
+  if (!ly || !ly.media?.length) {
+    stage.replaceChildren();
+    stage.hidden = true;
+    return;
+  }
+  stage.hidden = false;
+  stage.replaceChildren();
+  const m0 = ly.media[0];
+  const srcUrl = m0.localUrl || m0.url;
+  const makeMediaEl = (m) => {
+    if (m.kind === 'video') {
+      const v = document.createElement('video');
+      v.src = m.localUrl || m.url; v.muted = true; v.autoplay = true; v.loop = true; v.playsInline = true;
+      return v;
+    }
+    const img = document.createElement('img');
+    img.src = m.localUrl || m.url; img.alt = ly.label;
+    return img;
+  };
+  if (ly.model === 'broll-full') {
+    const wrap = document.createElement('div');
+    wrap.className = 'pvl-full';
+    wrap.append(makeMediaEl(m0));
+    stage.append(wrap);
+  } else if (ly.model === 'split-composition') {
+    const wrap = document.createElement('div');
+    wrap.className = 'pvl-split ' + (ly.orient === 'horizontal' ? 'is-horiz' : 'is-vert');
+    wrap.style.setProperty('--pvl-ratio', (ly.ratio || 50) + '%');
+    const pane = document.createElement('div');
+    pane.className = 'pvl-split-media';
+    pane.append(makeMediaEl(m0));
+    wrap.append(pane);
+    stage.append(wrap);
+  } else if (ly.model === 'editorial-card' || ly.model === 'visual-storytelling') {
+    const card = document.createElement('div');
+    card.className = 'pvl-card';
+    card.style.left = (ly.x || 50) + '%';
+    card.style.top = (ly.y || 18) + '%';
+    card.style.width = Math.min(82, Math.max(42, ly.scale || 56)) + '%';
+    if (ly.tag) {
+      const tg = document.createElement('span');
+      tg.className = 'pvl-card-tag';
+      tg.style.background = ly.accent_color || '#FACC15';
+      tg.textContent = ly.tag;
+      card.append(tg);
+    }
+    const mediaBox = document.createElement('div');
+    mediaBox.className = 'pvl-card-media';
+    mediaBox.append(makeMediaEl(m0));
+    card.append(mediaBox);
+    if (ly.title) {
+      const tt = document.createElement('strong');
+      tt.textContent = ly.title;
+      card.append(tt);
+    }
+    if (ly.subtitle) {
+      const sb = document.createElement('small');
+      sb.textContent = ly.subtitle;
+      card.append(sb);
+    }
+    stage.append(card);
+  } else {
+    const box = document.createElement('div');
+    box.className = 'pvl-float' + (ly.model === 'stacked-cards' ? ' is-stacked' : '');
+    box.style.left = (ly.x || 50) + '%';
+    box.style.top = (ly.y || 18) + '%';
+    box.style.width = Math.min(84, Math.max(34, ly.scale || 54)) + '%';
+    box.append(makeMediaEl(m0));
+    if (ly.model === 'stacked-cards' && ly.media.length > 1) {
+      const badge = document.createElement('span');
+      badge.className = 'pvl-stack-count';
+      badge.textContent = `❐ ${ly.media.length} fotos`;
+      box.append(badge);
+    }
+    stage.append(box);
+  }
+}
+
+function buildCompositionsAndBrollsForRender() {
+  const compositions = [];
+  const brolls = [];
+  (currentLayers || []).forEach((ly) => {
+    if (!ly.media || !ly.media.length) return;
+    // Re-sync layer start/end against the latest edited caption times!
+    const sc = currentCaptions[ly.startCapIdx];
+    const startT = (sc && !sc.cut) ? Number(sc.s ?? ly.start ?? 0) : Number(ly.start ?? 0);
+    const durT = Math.max(1.8, Number((ly.end ?? (startT + 3.2)) - (ly.start ?? startT)));
+    const endT = Number((startT + durT).toFixed(2));
+    if (ly.model === 'broll-full') {
+      brolls.push({
+        id: ly.media[0].id,
+        layout: 'full',
+        start: Number(startT.toFixed(2)),
+        end: endT,
+        anim_in: ly.anim_in || 'fade-in',
+        anim_out: ly.anim_out || 'fade-out',
+      });
+    } else {
+      compositions.push({
+        type: ly.model,
+        start: Number(startT.toFixed(2)),
+        end: endT,
+        media: ly.media.map((m) => ({ id: m.id })),
+        anim_in: ly.anim_in || 'slide-up',
+        anim_out: ly.anim_out || 'fade-out',
+        anim_dur: 0.38,
+        x: ly.x ?? 50,
+        y: ly.y ?? 18,
+        scale: ly.scale ?? 54,
+        radius: 24,
+        orient: ly.orient || 'vertical',
+        ratio: ly.ratio ?? 50,
+        tag: ly.tag || '',
+        title: ly.title || '',
+        subtitle: ly.subtitle || '',
+        accent_color: ensureNonWhiteAccent(ly.accent_color || getModelAccentHex(), '#FACC15'),
+      });
+    }
+  });
+  return { compositions, brolls };
+}
 
 /* --- Estúdio de Capa / Thumbnail Pro (3 Modelos + MediaPipe + Recorte ONNX + resvg-py) --- */
 let selectedCoverTemplate = 'model-3';

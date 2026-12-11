@@ -1553,3 +1553,75 @@ body {
 .hf-pv-cta-wrap { position: relative; align-self: center; margin: 4px 0 2px; }
 .hf-pv-cta-btn { display: inline-block; padding: 10px 22px; border-radius: 999px; background: var(--hf-acc, #22c55e); color: #04110a; font-family: 'CreatoExtraBold', sans-serif; font-size: 14px; font-weight: 900; box-shadow: 0 8px 24px color-mix(in srgb, var(--hf-acc, #22c55e) 50%, transparent); }
 .hf-pv-cta-cur { position: absolute; right: -10px; bottom: -12px; font-size: 18px; color: #fff; text-shadow: 0 2px 6px #000; }
+
+/* --- v63: Previews de Legendas de Alto Contraste & Editor Manual de Camadas/B-roll --- */
+#styleGrid .style-pill { padding: 8px; gap: 6px; }
+#styleGrid .style-pill .mini-sample {
+  width: 100%; min-height: 50px; padding: 6px 8px; border-radius: 10px;
+  background: linear-gradient(180deg, #12131a 0%, #090a0f 100%);
+  border: 1px solid rgba(255,255,255,0.10);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  line-height: 1.12; text-align: center;
+}
+#styleGrid .style-pill.is-active .mini-sample {
+  border-color: rgba(250,204,21,0.55);
+  box-shadow: inset 0 0 0 1px rgba(250,204,21,0.22);
+}
+.ms-layer-badge {
+  display: inline-block; padding: 4px 8px; border-radius: 7px; border: 1.5px solid #38bdf8;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.04em; background: rgba(15,17,24,0.85);
+}
+.layer-models-grid { grid-template-columns: repeat(2, 1fr); max-height: 220px; overflow-y: auto; }
+.layer-media-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.layer-media-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+  border-radius: 999px; font-size: 11px; font-weight: 650;
+  background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--text);
+}
+.layer-media-chip button {
+  background: none; border: 0; color: #ef4444; font-weight: 800; cursor: pointer; padding: 0 2px;
+}
+.stl-block.is-layer {
+  background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.52); color: #38bdf8;
+}
+.pv-layers-stage {
+  position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden;
+}
+@keyframes pvlFadeIn { from { opacity: 0; transform: translate(-50%, 10px) scale(0.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+.pvl-full { position: absolute; inset: 0; animation: fadeIn 0.34s ease-out; }
+.pvl-full img, .pvl-full video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pvl-split { position: absolute; inset: 0; padding: 6px; display: flex; background: rgba(9,13,17,0.45); }
+.pvl-split.is-vert { flex-direction: column; }
+.pvl-split.is-horiz { flex-direction: row; }
+.pvl-split-media {
+  border-radius: 12px; overflow: hidden; box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+  border: 1.5px solid rgba(255,255,255,0.22);
+}
+.pvl-split.is-vert .pvl-split-media { width: 100%; height: var(--pvl-ratio, 50%); }
+.pvl-split.is-horiz .pvl-split-media { height: 100%; width: var(--pvl-ratio, 50%); }
+.pvl-split-media img, .pvl-split-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pvl-float {
+  position: absolute; transform: translateX(-50%); aspect-ratio: 16/10;
+  border-radius: 12px; overflow: hidden; box-shadow: 0 12px 28px rgba(0,0,0,0.55);
+  border: 1.5px solid rgba(255,255,255,0.22); animation: pvlFadeIn 0.35s cubic-bezier(0.22,1,0.36,1);
+}
+.pvl-float img, .pvl-float video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pvl-float.is-stacked { box-shadow: -5px 6px 0 -1px rgba(255,255,255,0.24), 6px 10px 0 -2px rgba(255,255,255,0.14), 0 14px 28px rgba(0,0,0,0.55); }
+.pvl-stack-count {
+  position: absolute; right: 6px; bottom: 6px; padding: 2px 7px; border-radius: 999px;
+  background: rgba(0,0,0,0.72); color: #fff; font-size: 10px; font-weight: 700;
+}
+.pvl-card {
+  position: absolute; transform: translateX(-50%);
+  background: rgba(255,255,255,0.96); color: #111827; border-radius: 13px; padding: 8px;
+  box-shadow: 0 14px 32px rgba(0,0,0,0.52); display: flex; flex-direction: column; gap: 4px;
+  animation: pvlFadeIn 0.35s cubic-bezier(0.22,1,0.36,1);
+}
+.pvl-card-tag {
+  align-self: flex-start; padding: 2px 7px; border-radius: 999px; font-size: 9px; font-weight: 850;
+  color: #09090b; text-transform: uppercase; letter-spacing: 0.05em;
+}
+.pvl-card-media { width: 100%; aspect-ratio: 16/10; border-radius: 8px; overflow: hidden; }
+.pvl-card-media img, .pvl-card-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pvl-card strong { font-size: 11.5px; font-weight: 800; line-height: 1.2; color: #09090b; }
+.pvl-card small { font-size: 9.5px; color: #52525b; line-height: 1.2; }
