@@ -36,7 +36,7 @@ CAPTION_MODELS = {
         "upper": False,
         "tight_tracking": True,
         "default_color": "#E5E5EA",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_finish": "glass",
         "default_fx": "none",
         "default_anim_in": "blur-fade",
@@ -63,7 +63,7 @@ CAPTION_MODELS = {
         "upper": False,
         "tight_tracking": True,
         "default_color": "#D2D2D7",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_finish": "balanced",
         "default_fx": "none",
         "default_anim_in": "scale-in",
@@ -89,7 +89,7 @@ CAPTION_MODELS = {
         "main_italic": 0,
         "upper": True,
         "default_color": "#F5F5F7",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_finish": "balanced",
         "default_fx": "none",
         "default_anim_in": "slide-up",
@@ -115,7 +115,7 @@ CAPTION_MODELS = {
         "main_italic": 0,
         "upper": False,
         "default_color": "#E5E5EA",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "fade-in",
         "default_anim_out": "fade-out",
@@ -142,7 +142,7 @@ CAPTION_MODELS = {
         "upper": False,
         "tight_tracking": True,
         "default_color": "#D2D2D7",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "slide-up",
         "default_anim_out": "fade-out",
@@ -169,7 +169,7 @@ CAPTION_MODELS = {
         "main_italic": -1,
         "upper": False,
         "default_color": "#E5E5EA",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "blur-fade",
         "default_anim_out": "fade-out",
@@ -194,7 +194,7 @@ CAPTION_MODELS = {
         "main_italic": 0,
         "upper": False,
         "default_color": "#E5E5EA",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "slide-up",
         "default_anim_out": "fade-out",
@@ -219,7 +219,7 @@ CAPTION_MODELS = {
         "main_italic": 0,
         "upper": True,
         "default_color": "#E5E5EA",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "slide-left",
         "default_anim_out": "fade-out",
@@ -245,7 +245,7 @@ CAPTION_MODELS = {
         "upper": False,
         "tight_tracking": True,
         "default_color": "#E5E5EA",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "slide-left",
         "default_anim_out": "fade-out",
@@ -274,7 +274,7 @@ CAPTION_MODELS = {
         "main_italic": -1,
         "upper": False,
         "default_color": "#D2D2D7",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "blur-fade",
         "default_anim_out": "fade-out",
@@ -324,7 +324,7 @@ CAPTION_MODELS = {
         "main_italic": -1,
         "upper": True,
         "default_color": "#E5E5EA",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "underline",
         "default_anim_in": "reveal",
         "default_anim_out": "fade-out",
@@ -401,7 +401,7 @@ CAPTION_MODELS = {
         "main_italic": 0,
         "upper": False,
         "default_color": "#FFFFFF",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "blur-fade",
         "default_anim_out": "fade-out",
@@ -432,7 +432,7 @@ CAPTION_MODELS = {
         "upper": False,
         "tight_tracking": True,
         "default_color": "#E5E5EA",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "fade-in",
         "default_anim_out": "fade-out",
@@ -457,7 +457,7 @@ CAPTION_MODELS = {
         "main_italic": 0,
         "upper": True,
         "default_color": "#E5E5EA",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "pop",
         "default_anim_out": "fade-out",
@@ -483,7 +483,7 @@ CAPTION_MODELS = {
         "upper": True,
         "tight_tracking": True,
         "default_color": "#E5E5EA",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "slide-left",
         "default_anim_out": "fade-out",
@@ -513,7 +513,7 @@ CAPTION_MODELS = {
         "upper": True,
         "tight_tracking": True,
         "default_color": "#E5E5EA",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "pill",
         "default_anim_in": "pop",
         "default_anim_out": "fade-out",
@@ -617,7 +617,7 @@ CAPTION_MODELS = {
         "main_italic": 0,
         "upper": False,
         "default_color": "#FFFFFF",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "fade-in",
         "default_anim_out": "fade-out",
@@ -767,7 +767,7 @@ CAPTION_MODELS = {
         "main_italic": -1,
         "upper": False,
         "default_color": "#FFFFFF",
-        "default_accent": "#FFFFFF",
+        "default_accent": "#FACC15",
         "default_fx": "none",
         "default_anim_in": "slide-up",
         "default_anim_out": "fade-out",
@@ -870,7 +870,7 @@ BACKDROP_FX_SPECS = {
         "brightness": -0.18,
         "bg1": None,
         "fg1": "#FFFFFF",
-        "accent": "#FFFFFF",
+        "accent": "#FACC15",
         "small_font": "Switzer Light",
         "main_font": "Switzer Bold",
         "main_bold": -1,
@@ -957,7 +957,7 @@ BACKDROP_FX_SPECS = {
         "kind": "fullscreen",
         "bg1": "#050507",
         "fg1": "#D4D4D8",
-        "accent": "#FFFFFF",
+        "accent": "#FACC15",
         "edge": "#1F1F24",
         "small_font": "Switzer Extralight",
         "main_font": "Switzer Bold",
@@ -1189,7 +1189,7 @@ BACKDROP_FX_SPECS = {
         "fallback_plate": "contrast-flash",
         "bg1": "#050507",
         "fg1": "#E5E5EA",
-        "accent": "#FFFFFF",
+        "accent": "#FACC15",
         "edge": "#27272A",
         "glow": True,
         "word_line": False,
@@ -1200,7 +1200,7 @@ BACKDROP_FX_SPECS = {
         "fallback_plate": "contrast-flash",
         "bg1": "#070709",
         "fg1": "#E5E5EA",
-        "accent": "#FFFFFF",
+        "accent": "#FACC15",
         "edge": "#27272A",
         "glow": False,
         "word_line": True,
@@ -1233,7 +1233,7 @@ BACKDROP_FX_SPECS = {
         "fallback_plate": "contrast-flash",
         "bg1": "#060709",
         "fg1": "#E5E5EA",
-        "accent": "#F5F5F7",
+        "accent": "#38BDF8",
         "edge": "#27272A",
         "glow": True,
         "word_line": True,
@@ -1440,11 +1440,33 @@ COMPOSITION_MODELS = [
 ]
 
 
+def ensure_non_white_accent(hex_color: str, fallback: str = "#FACC15") -> str:
+    """Never allow white or near-white neutral gray as a highlight word color."""
+    fb = (fallback or "#FACC15").strip().upper()
+    if not fb.startswith("#") or len(fb) != 7:
+        fb = "#FACC15"
+    raw = (hex_color or "").strip().lstrip("#")
+    if len(raw) == 3:
+        raw = "".join(ch * 2 for ch in raw)
+    if len(raw) != 6:
+        return fb
+    try:
+        r, g, b = int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16)
+    except ValueError:
+        return fb
+    # Reject white / off-white / silver-white achromatic tones (high luminance, low saturation)
+    if min(r, g, b) >= 198 and (max(r, g, b) - min(r, g, b)) <= 36:
+        return fb
+    return f"#{raw.upper()}"
+
+
 def resolve_caption_model(style_id: str) -> dict:
     """Resolve current or legacy caption style ID to authoritative model dict."""
     sid = (style_id or "frosted-glass").strip().lower()
     mapped = LEGACY_STYLE_ALIASES.get(sid, sid)
-    return dict(CAPTION_MODELS.get(mapped, CAPTION_MODELS["frosted-glass"]))
+    model = dict(CAPTION_MODELS.get(mapped, CAPTION_MODELS["frosted-glass"]))
+    model["default_accent"] = ensure_non_white_accent(model.get("default_accent", ""), "#FACC15")
+    return model
 
 
 def get_public_library() -> dict:

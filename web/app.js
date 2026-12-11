@@ -110,10 +110,47 @@ function classifyFxGapClass(fxList) {
   return '';
 }
 
+function ensureNonWhiteAccent(hex, fallback = '#FACC15') {
+  if (PV && typeof PV.ensureNonWhiteAccent === 'function') return PV.ensureNonWhiteAccent(hex, fallback);
+  const fb = /^#[0-9A-Fa-f]{6}$/.test(String(fallback || '').trim()) ? String(fallback).trim().toUpperCase() : '#FACC15';
+  let raw = String(hex || '').trim().replace(/^#/, '');
+  if (raw.length === 3) raw = raw.split('').map((c) => c + c).join('');
+  if (!/^[0-9A-Fa-f]{6}$/.test(raw)) return fb;
+  const r = parseInt(raw.slice(0, 2), 16), g = parseInt(raw.slice(2, 4), 16), b = parseInt(raw.slice(4, 6), 16);
+  if (Math.min(r, g, b) >= 198 && (Math.max(r, g, b) - Math.min(r, g, b)) <= 36) return fb;
+  return '#' + raw.toUpperCase();
+}
+
 function getModelAccentHex() {
-  return $('customColorToggle')?.checked
+  const raw = $('customColorToggle')?.checked
     ? ($('accentColor')?.value || '#FACC15')
     : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
+  return ensureNonWhiteAccent(raw, '#FACC15');
+}
+
+function pickAutoAccentForCaptions(caps) {
+  const txt = (caps || []).filter((c) => !c.cut).map((c) => c.text || '').join(' ')
+    .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/\b(reais|mil|dinheiro|faturar|lucro|venda|vendas|renda|caixa|preco|dinheiro)\b|r\$/.test(txt)) return '#34D399';
+  if (/\b(aplicativo|app|sistema|ferramenta|ia|inteligencia|software|plataforma|site|codigo)\b/.test(txt)) return '#38BDF8';
+  return '#FACC15';
+}
+
+let isAutoOnlyFlow = false;
+function setAutoOnlyUi(active) {
+  isAutoOnlyFlow = !!active;
+  const step2 = document.querySelector('.wizard-step[data-step="2"]');
+  if (step2) {
+    const gbox = step2.querySelector('.guide-box');
+    const snav = step2.querySelector('.step-nav');
+    if (gbox) gbox.hidden = isAutoOnlyFlow;
+    if (snav) snav.hidden = isAutoOnlyFlow;
+  }
+  if ($('cancelAutoReviewBtn')) $('cancelAutoReviewBtn').hidden = isAutoOnlyFlow;
+  document.querySelectorAll('#wizardStepper .ws-pill').forEach((pill) => {
+    const ps = Number(pill.dataset.step);
+    if (ps === 3 || ps === 4) pill.hidden = isAutoOnlyFlow;
+  });
 }
 
 function syncGfxWordLineField(fxId, savedWordLine = null) {
@@ -318,8 +355,11 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   // Effects must NEVER alter the user's caption spacing, shadows, or typography classes
   const fxCls = (modelDefFx !== 'none' ? ` has-fx-${modelDefFx}` : '');
   const inKindCls = $('animInSelect')?.value || PV.STYLE_DEFAULTS[selectedStyle]?.animIn || 'pop';
-  const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
-  const hasColorAcc = (accentCol || '#FFFFFF').toUpperCase() !== '#FFFFFF';
+  const accentCol = ensureNonWhiteAccent(
+    $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15'),
+    '#FACC15'
+  );
+  const hasColorAcc = true;
   const modeCls = (lineMode === 1 ? ' is-one-line' : (lineMode === 2 ? ' is-two-line' : '')) + (isBold ? ' is-bold' : '') + (hasColorAcc ? ' has-color-accent' : '') + ` finish-${selectedFinish}` + fxCls + ` align-${effAlign} anim-${inKindCls}` + (activeCap?.cut ? ' is-cut-preview' : '');
   ov.className = 'live-overlay style-' + selectedStyle + modeCls;
 
@@ -458,7 +498,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
     ov.style.setProperty('--small-style', sfst); ov.style.setProperty('--small-weight', isBold ? '800' : swt);
   } else ov.classList.remove('has-custom-small-font');
 
-  if ($('customColorToggle')?.checked) ov.style.setProperty('--accent', $('accentColor').value);
+  if ($('customColorToggle')?.checked) ov.style.setProperty('--accent', ensureNonWhiteAccent($('accentColor').value, '#FACC15'));
   else ov.style.removeProperty('--accent');
 
   // Update displayed values cleanly
@@ -866,8 +906,9 @@ $('pickHarmonyPairBtn')?.addEventListener('click', () => {
     selectedFinish = best.finish || 'balanced';
     const defB = PV.STYLE_DEFAULTS[selectedStyle];
     if (defB) {
-      if ($('accentColor')) $('accentColor').value = defB.accent || '#FFFFFF';
-      syncS3SwatchesUI(defB.accent || '#FFFFFF');
+      const safeHarmAcc = ensureNonWhiteAccent(defB.accent, '#FACC15');
+      if ($('accentColor')) $('accentColor').value = safeHarmAcc;
+      syncS3SwatchesUI(safeHarmAcc);
       if ($('textColor') && defB.textCol) $('textColor').value = defB.textCol;
     }
     const activePill = $('styleGrid')?.querySelector(`.style-pill[data-style="${selectedStyle}"]`);
@@ -889,13 +930,27 @@ $('pickHarmonyPairBtn')?.addEventListener('click', () => {
 ].forEach((id) => {
   $(id)?.addEventListener('input', () => {
     if (id === 'customColorToggle' && $('accentColor')) $('accentColor').disabled = !$('customColorToggle').checked;
-    if (id === 'accentColor' && $('accentColor')) syncS3SwatchesUI($('accentColor').value);
+    if (id === 'accentColor' && $('accentColor')) {
+      const safeC = ensureNonWhiteAccent($('accentColor').value, '#FACC15');
+      if (safeC !== String($('accentColor').value || '').toUpperCase()) {
+        $('accentColor').value = safeC;
+        flash('Destaque nunca fica branco — cor ajustada para alto contraste!');
+      }
+      syncS3SwatchesUI(safeC);
+    }
     syncOverlay(id.startsWith('gfx'), false);
     if (id.startsWith('gfx') && typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
     markDirtyAfterRender();
   });
   $(id)?.addEventListener('change', () => {
-    if (id === 'accentColor' && $('accentColor')) syncS3SwatchesUI($('accentColor').value);
+    if (id === 'accentColor' && $('accentColor')) {
+      const safeC = ensureNonWhiteAccent($('accentColor').value, '#FACC15');
+      if (safeC !== String($('accentColor').value || '').toUpperCase()) {
+        $('accentColor').value = safeC;
+        flash('Destaque nunca fica branco — cor ajustada para alto contraste!');
+      }
+      syncS3SwatchesUI(safeC);
+    }
     syncOverlay(id.startsWith('gfx'), false);
     if (id.startsWith('gfx') && typeof renderFxMiniPreview === 'function') renderFxMiniPreview();
     markDirtyAfterRender();
@@ -1272,7 +1327,7 @@ $('videoFile')?.addEventListener('change', (e) => {
 });
 $('addMoreVideosBtn')?.addEventListener('click', () => { appendVideoMode = true; $('videoFile')?.click(); });
 $('clearVideosBtn')?.addEventListener('click', () => { selectedFiles = []; currentTakeRanges = []; renderVideoQueue(); });
-$('step1NextBtn')?.addEventListener('click', () => { if (selectedFiles.length) goToStep(2); });
+$('step1NextBtn')?.addEventListener('click', () => { if (selectedFiles.length) { setAutoOnlyUi(false); goToStep(2); } });
 
 (() => {
   const box = $('uploadBox');
@@ -1768,7 +1823,10 @@ function uploadWithProgress(filesOrFile) {
 function buildRenderPayload() {
   return {
     job_id: currentJobId, captions: currentCaptions, style: selectedStyle,
-    accent_color: $('customColorToggle')?.checked ? $('accentColor').value : '',
+    accent_color: ensureNonWhiteAccent(
+      $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15'),
+      '#FACC15'
+    ),
     text_color: $('textColor')?.value || '#FFFFFF',
     pos_y: Number($('posY').value), alignment: selectedAlign,
     caption_scale: Number($('capScale')?.value || 100),
@@ -1838,6 +1896,10 @@ async function pollRenderCompletion() {
       $('transcriptText').textContent = st.transcript || '';
       $('statsRow').innerHTML = `<div class="stat-pill"><strong>${st.stats.resolution}</strong><small>Qualidade</small></div><div class="stat-pill"><strong>${st.stats.duration}s</strong><small>Duração</small></div><div class="stat-pill"><strong>${st.stats.removed_seconds}s</strong><small>Cortados</small></div>`;
       if ($('expiryNote')) $('expiryNote').textContent = st.expires_at ? `⏳ Este vídeo fica disponível até às ${new Date(st.expires_at * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — baixe agora pra não perder.` : '';
+      if (isAutoOnlyFlow) {
+        const s2 = document.querySelector('.wizard-step[data-step="2"]');
+        if (s2) s2.hidden = true;
+      }
       $('progressBox').hidden = true; $('resultBox').hidden = false; $('resultBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
       $('generateBtn').disabled = false; setStickyVisible(false); break;
     }
@@ -1851,30 +1913,26 @@ async function runOneClickPipeline(chosenPreset = null) {
   if ($('autoReviewBanner')) $('autoReviewBanner').hidden = true;
   $('progressBox').hidden = false; $('progressBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
   try {
-    autoPendingPreset = chosenPreset || null;
+    autoPendingPreset = null;
     autoReviewPending = true;
-    if (chosenPreset) {
-      applyPresetObj(chosenPreset);
-    } else {
-      selectedStyle = 'frosted-glass';
-      selectedLines = 2;
-      selectedFinish = 'glass';
-      if ($('accentColor')) $('accentColor').value = '#FFFFFF';
-      syncS3SwatchesUI('#FFFFFF');
-      if ($('textColor')) $('textColor').value = '#E5E5EA';
-      if ($('customColorToggle')) $('customColorToggle').checked = true;
-      if ($('posY')) $('posY').value = String(PV.STYLE_DEFAULTS['frosted-glass']?.posY ?? 74);
-      if ($('animInSelect')) $('animInSelect').value = 'kinetic-snap';
-      if ($('animOutSelect')) $('animOutSelect').value = 'whip-out';
-      if ($('blendAnimCheckbox')) $('blendAnimCheckbox').checked = true;
-      $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
-      $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.finish === selectedFinish));
-      $('linesGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.lines || 3) === selectedLines));
-      syncOverlay(true);
-    }
-    $('progressText').textContent = chosenPreset
-      ? `🤖 Modo Automático ("${chosenPreset.name}"): enviando vídeo…`
-      : '🤖 Modo Automático: enviando vídeo…';
+    setAutoOnlyUi(true);
+    selectedStyle = 'frosted-glass';
+    selectedLines = 2;
+    selectedFinish = 'glass';
+    if ($('accentColor')) $('accentColor').value = '#FACC15';
+    syncS3SwatchesUI('#FACC15');
+    if ($('textColor')) $('textColor').value = '#FFFFFF';
+    if ($('customColorToggle')) $('customColorToggle').checked = true;
+    if ($('posY')) $('posY').value = String(PV.STYLE_DEFAULTS['frosted-glass']?.posY ?? 74);
+    if ($('animInSelect')) $('animInSelect').value = 'kinetic-snap';
+    if ($('animOutSelect')) $('animOutSelect').value = 'whip-out';
+    if ($('blendAnimCheckbox')) $('blendAnimCheckbox').checked = true;
+    $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
+    $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.finish === selectedFinish));
+    $('linesGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.lines || 3) === selectedLines));
+    syncOverlay(true);
+
+    $('progressText').textContent = '🤖 Modo Automático: enviando vídeo…';
     $('progressPct').textContent = '5%'; $('progressFill').style.width = '5%';
     const up = await uploadWithProgress(selectedFiles.length ? selectedFiles : [selectedFile]); currentJobId = up.job_id;
     currentTakeRanges = up.take_ranges || [];
@@ -1885,9 +1943,9 @@ async function runOneClickPipeline(chosenPreset = null) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         job_id: currentJobId,
-        cuts: $('cutsToggle')?.checked ?? true,
-        remove_retakes: $('retakesToggle')?.checked ?? true,
-        rhythm: selectedRhythm || 'natural',
+        cuts: true,
+        remove_retakes: true,
+        rhythm: 'natural',
       }),
     }));
     if (tr.error) throw new Error(tr.error);
@@ -1914,32 +1972,31 @@ async function runOneClickPipeline(chosenPreset = null) {
         lastRetakesRemoved = Number(st.retakes_removed || 0);
         saveSessionJob();
         analyzeCaptionsSmart(freshCaps, true);
-        if (chosenPreset) {
-          applyPresetObj(chosenPreset);
-        } else if ($('smartHarmonyToggle')?.checked ?? true) {
-          const harm = PV.pickSmartHarmonyForCaptions(freshCaps, 'frosted-glass');
-          if (harm) {
-            selectedStyle = harm.style;
-            selectedFinish = harm.finish || 'balanced';
-            if ($('smallFontSelect')) $('smallFontSelect').value = harm.small;
-            if ($('fontSelect')) $('fontSelect').value = harm.main;
-            const defHarm = PV.STYLE_DEFAULTS[selectedStyle];
-            if (defHarm) {
-              if ($('posY')) $('posY').value = String(defHarm.posY ?? 74);
-              if ($('accentColor')) $('accentColor').value = defHarm.accent || '#FFFFFF';
-              syncS3SwatchesUI(defHarm.accent || '#FFFFFF');
-              if ($('textColor') && defHarm.textCol) $('textColor').value = defHarm.textCol;
-            }
-            const activePill = $('styleGrid')?.querySelector(`.style-pill[data-style="${selectedStyle}"]`);
-            if (activePill?.dataset?.cat) {
-              document.querySelectorAll('#catTabs .cat-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.cat === activePill.dataset.cat));
-              document.querySelectorAll('#styleGrid .style-pill').forEach((sp) => { sp.hidden = (sp.dataset.cat !== activePill.dataset.cat); });
-            }
-            $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
-            $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', (b.dataset.finish || 'balanced') === selectedFinish));
+        const harm = PV.pickSmartHarmonyForCaptions(freshCaps, 'frosted-glass');
+        const autoAccent = ensureNonWhiteAccent(pickAutoAccentForCaptions(freshCaps), '#FACC15');
+        if (harm) {
+          selectedStyle = harm.style;
+          selectedFinish = harm.finish || 'balanced';
+          if ($('smallFontSelect')) $('smallFontSelect').value = harm.small;
+          if ($('fontSelect')) $('fontSelect').value = harm.main;
+          const defHarm = PV.STYLE_DEFAULTS[selectedStyle];
+          if (defHarm) {
+            if ($('posY')) $('posY').value = String(defHarm.posY ?? 74);
+            if ($('textColor')) $('textColor').value = defHarm.textCol || '#FFFFFF';
           }
+          const activePill = $('styleGrid')?.querySelector(`.style-pill[data-style="${selectedStyle}"]`);
+          if (activePill?.dataset?.cat) {
+            document.querySelectorAll('#catTabs .cat-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.cat === activePill.dataset.cat));
+            document.querySelectorAll('#styleGrid .style-pill').forEach((sp) => { sp.hidden = (sp.dataset.cat !== activePill.dataset.cat); });
+          }
+          $('styleGrid')?.querySelectorAll('.style-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.style === selectedStyle));
+          $('finishGrid')?.querySelectorAll('.res-pill').forEach((b) => b.classList.toggle('is-active', (b.dataset.finish || 'balanced') === selectedFinish));
         }
-        // Modo Automático v58: aciona Diretor de IA (Retenção / Motion Pro) automaticamente!
+        if ($('customColorToggle')) $('customColorToggle').checked = true;
+        if ($('accentColor')) $('accentColor').value = autoAccent;
+        syncS3SwatchesUI(autoAccent);
+
+        // Modo Automático: aciona Diretor de IA (Retenção / Motion Pro) automaticamente!
         let autoSceneCount = 0;
         try {
           $('progressText').textContent = '🎬 Modo Automático: aplicando efeitos Motion Pro e retenção com IA…';
@@ -1960,16 +2017,14 @@ async function runOneClickPipeline(chosenPreset = null) {
         videoUnlocked = true;
         $('progressBox').hidden = true;
         $('reviewCard').hidden = false;
+        setAutoOnlyUi(true);
         if ($('autoReviewBanner')) $('autoReviewBanner').hidden = false;
         if ($('autoReviewPresetLabel')) {
-          const parts = [];
-          if (chosenPreset) parts.push(`Estilo "${chosenPreset.name}"`);
-          else parts.push('Legenda dinâmica Pro');
+          const parts = ['Legenda dinâmica + destaque colorido'];
           if (autoSceneCount > 0) parts.push(`${autoSceneCount} cena${autoSceneCount > 1 ? 's' : ''} Motion Pro com IA`);
           if (lastRetakesRemoved > 0) parts.push(`${lastRetakesRemoved} erro${lastRetakesRemoved > 1 ? 's' : ''} cortado${lastRetakesRemoved > 1 ? 's' : ''}`);
-          $('autoReviewPresetLabel').textContent = `✨ Pronto: ${parts.join(' + ')}! Confira o texto abaixo e clique em Gerar.`;
+          $('autoReviewPresetLabel').textContent = `✨ Tudo pronto (${parts.join(' · ')}). Só confira a decupagem e palavras abaixo e clique em Gerar!`;
         }
-        if ($('transcribeBtn')) { $('transcribeBtn').disabled = false; $('transcribeBtn').textContent = '🔄 Reprocessar Transcrição'; }
         if ($('generateBtn')) { $('generateBtn').textContent = '🚀 Gerar Vídeo Pronto →'; $('generateBtn').disabled = false; }
         syncStep2Nav();
         syncSelectionUI();
@@ -1982,21 +2037,15 @@ async function runOneClickPipeline(chosenPreset = null) {
     }
   } catch (err) {
     autoReviewPending = false;
+    setAutoOnlyUi(false);
     $('progressBox').hidden = true; $('errorMsg').textContent = err?.message || 'Falha no processamento.'; $('errorMsg').hidden = false;
   }
 }
 
 $('autoModeBtn')?.addEventListener('click', () => {
   if (!selectedFile) { flash('Selecione um vídeo primeiro!'); return; }
-  const presets = loadSavedPresets();
-  if (presets.length === 0) {
-    runOneClickPipeline(null);
-  } else if (presets.length === 1) {
-    flash(`🤖 Usando seu estilo "${presets[0].name}"!`);
-    runOneClickPipeline(presets[0]);
-  } else {
-    openAutoPresetModal(presets);
-  }
+  // Modo Automático: zero escolhas — vai direto para decupagem, legenda, cor e Motion Pro automáticos!
+  runOneClickPipeline(null);
 });
 
 async function runTranscribeOnly() {
@@ -2729,7 +2778,8 @@ function applyPresetObj(p) {
   selectedColorFilter = p.color_filter || 'none';
   if ($('customColorToggle')) $('customColorToggle').checked = !!p.custom_color;
   if ($('accentColor')) {
-    if (p.accent_color) $('accentColor').value = p.accent_color;
+    const safePresetAcc = ensureNonWhiteAccent(p.accent_color || PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15', '#FACC15');
+    $('accentColor').value = safePresetAcc;
     $('accentColor').disabled = !$('customColorToggle')?.checked;
   }
   if ($('textColor') && p.text_color) $('textColor').value = p.text_color;

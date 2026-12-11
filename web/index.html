@@ -191,12 +191,12 @@
           </div>
           <div id="autoReviewBanner" class="auto-review-banner" hidden>
             <div class="auto-review-info">
-              <strong>🤖 Modo Automático — confira sua transcrição</strong>
-              <small id="autoReviewPresetLabel">Corrija alguma palavra se precisar (ou toque para destacar) e clique abaixo para gerar o vídeo automático.</small>
+              <strong>🤖 Modo Automático — ajuste só a decupagem e palavras</strong>
+              <small id="autoReviewPresetLabel">Corrija o texto, restaure ou corte falas abaixo e clique para gerar — todo o resto já foi configurado automaticamente.</small>
             </div>
             <div class="auto-review-actions">
               <button type="button" id="autoConfirmRenderBtn" class="primary-btn auto-confirm-btn">🚀 Tudo Certo! Gerar Vídeo Automático →</button>
-              <button type="button" id="cancelAutoReviewBtn" class="secondary-btn compact-btn">Ajustar modelo manualmente</button>
+              <button type="button" id="cancelAutoReviewBtn" class="secondary-btn compact-btn" hidden>Ajustar modelo manualmente</button>
             </div>
           </div>
           <p class="review-hint">Corrija o texto digitando, toque em <b>▶</b> para ouvir, <b>✂️</b> para cortar ou <b>toque em 1 ou mais palavras</b> abaixo de cada fala para destacar juntas.</p>
@@ -414,20 +414,20 @@
             <div class="row-2">
               <div class="field">
                 <span class="color-head"><label for="customColorToggle">Cor do destaque</label><input type="checkbox" id="customColorToggle" checked></span>
-                <input type="color" id="accentColor" value="#FFFFFF" aria-label="Cor de destaque">
+                <input type="color" id="accentColor" value="#FACC15" aria-label="Cor de destaque">
                 <div class="s3-swatch-bar" id="s3Swatches" aria-label="Paleta rápida de destaque">
-                  <button type="button" class="s3-swatch is-active" data-col="#FFFFFF" style="background:#FFFFFF" title="Branco Puro"></button>
-                  <button type="button" class="s3-swatch" data-col="#D2D2D7" style="background:#D2D2D7" title="Prata Titânio"></button>
-                  <button type="button" class="s3-swatch" data-col="#FACC15" style="background:#FACC15" title="Ouro Studio"></button>
+                  <button type="button" class="s3-swatch is-active" data-col="#FACC15" style="background:#FACC15" title="Ouro Studio"></button>
                   <button type="button" class="s3-swatch" data-col="#34D399" style="background:#34D399" title="Esmeralda"></button>
                   <button type="button" class="s3-swatch" data-col="#38BDF8" style="background:#38BDF8" title="Azul Pro"></button>
                   <button type="button" class="s3-swatch" data-col="#F472B6" style="background:#F472B6" title="Rosa Editorial"></button>
+                  <button type="button" class="s3-swatch" data-col="#FB923C" style="background:#FB923C" title="Laranja Impacto"></button>
+                  <button type="button" class="s3-swatch" data-col="#A78BFA" style="background:#A78BFA" title="Violeta Neon"></button>
                 </div>
               </div>
               <div class="field">
                 <label for="textColor">Cor do texto de apoio</label>
-                <input type="color" id="textColor" value="#E5E5EA" aria-label="Cor texto base">
-                <small style="font-size:10px;color:var(--muted);margin-top:2px">Prata suave destaca o branco puro sem poluir</small>
+                <input type="color" id="textColor" value="#FFFFFF" aria-label="Cor texto base">
+                <small style="font-size:10px;color:var(--muted);margin-top:2px">Texto base claro para máximo contraste com a cor do destaque</small>
               </div>
             </div>
             <div class="row-2" style="margin-top:8px">

@@ -21,7 +21,7 @@ from compositor import (
     ensure_split_mask,
     motion_overlay_expr,
 )
-from library_catalog import BACKDROP_FX_SPECS, resolve_caption_model
+from library_catalog import BACKDROP_FX_SPECS, ensure_non_white_accent, resolve_caption_model
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FONTS_DIR = BASE_DIR / "fonts"
@@ -2604,9 +2604,9 @@ def generate_ass(
         return 1.0
 
     text_ass = _hex_to_ass_bgr((text_color or "").strip() or cfg.get("default_color", "#FFFFFF"))
-    chosen_hex = (accent_hex or "").strip() or cfg["default_accent"]
+    chosen_hex = ensure_non_white_accent((accent_hex or "").strip() or cfg["default_accent"], "#FACC15")
     accent_ass = _hex_to_ass_bgr(chosen_hex)
-    has_color_accent = chosen_hex.upper() not in ("#FFFFFF", "FFFFFF")
+    has_color_accent = True
     lum = _hex_luminance(chosen_hex)
     finish_norm = (highlight_finish or cfg.get("default_finish") or "balanced").strip().lower()
     if finish_norm == "auto":
@@ -3977,7 +3977,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             cap_fx = "pill"
         fx_set_all = {int(i) for i in (c.get("fx_indices") or []) if 0 <= int(i) < len(words)} or m_set_all
         card_gfx = c.get("gfx_cfg") if isinstance(c.get("gfx_cfg"), dict) else None
-        card_acc_ass = _hex_to_ass_bgr(c["accent_color"]) if c.get("accent_color") else None
+        card_acc_ass = _hex_to_ass_bgr(ensure_non_white_accent(c["accent_color"], chosen_hex)) if c.get("accent_color") else None
         card_cfg = resolve_caption_model(c["style_id"]) if c.get("style_id") else None
         eff_req_lines = 1 if (card_cfg or cfg).get("force_single_line") else req_lines
         card_effects = c.get("effects") if isinstance(c.get("effects"), list) else []
