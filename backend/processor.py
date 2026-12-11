@@ -1342,12 +1342,21 @@ def _best_hl_idx_for_words(words_list):
     return best_i
 
 
-def build_captions(words, keep_ranges, max_chars=30):
-    """Group words into natural, readable blocks factoring punctuation, speech rate, pauses, and connector words."""
+def build_captions(words, keep_ranges, max_chars=30, include_cut_blocks=False):
+    """Group words into natural, readable blocks factoring punctuation, speech rate, pauses, and connector words.
+    When include_cut_blocks=True, words removed by automatic retake/hesitation cuts are also returned
+    chronologically with cut=True and auto_cut=True so users can inspect and restore any speech block in Step 2."""
     mapped_words = []
+    dropped_words = []
     for w in words:
         mid = (w["s"] + w["e"]) / 2.0
         if not any(seg["s"] - 0.03 <= mid <= seg["e"] + 0.03 for seg in keep_ranges):
+            if include_cut_blocks:
+                dropped_words.append({
+                    "w": w["w"],
+                    "orig_s": round(w["s"], 3),
+                    "orig_e": round(w["e"], 3),
+                })
             continue
         ms = map_time_to_edited(w["s"], keep_ranges)
         me = map_time_to_edited(w["e"], keep_ranges)
@@ -1523,28 +1532,139 @@ def build_captions(words, keep_ranges, max_chars=30):
     # Final pass: repair tiled word timings inside each block (see _retime_caption_words)
     for cap in merged:
         _retime_caption_words(cap)
-    return merged
+
+    if not include_cut_blocks or not dropped_words:
+        return merged
+
+    # Group automatically dropped words (retakes / hesitations) into readable blocks marked cut=True, auto_cut=True
+    cut_blocks = []
+    cur_d = []
+    cur_d_len = 0
+
+    def _flush_dropped():
+        nonlocal cur_d, cur_d_len
+        if not cur_d:
+            return
+        os0 = float(cur_d[0]["orig_s"])
+        oe0 = float(cur_d[-1]["orig_e"])
+        ed_s = map_time_to_edited(os0, keep_ranges)
+        ed_e = round(max(ed_s + 0.15, ed_s + max(0.15, oe0 - os0)), 3)
+        w_objs = []
+        for dw in cur_d:
+            rel_s = max(0.0, float(dw["orig_s"]) - os0)
+            rel_e = max(rel_s + 0.08, float(dw["orig_e"]) - os0)
+            w_objs.append({
+                "w": dw["w"],
+                "s": round(ed_s + rel_s, 3),
+                "e": round(ed_s + rel_e, 3),
+                "orig_s": dw["orig_s"],
+                "orig_e": dw["orig_e"],
+            })
+        cut_blocks.append({
+            "s": round(ed_s, 3),
+            "e": ed_e,
+            "orig_s": round(os0, 3),
+            "orig_e": round(oe0, 3),
+            "text": " ".join(x["w"] for x in cur_d),
+            "words": w_objs,
+            "cut": True,
+            "auto_cut": True,
+        })
+        cur_d = []
+        cur_d_len = 0
+
+    for dw in dropped_words:
+        wlen = len(dw["w"])
+        if cur_d:
+            gap_d = float(dw["orig_s"]) - float(cur_d[-1]["orig_e"])
+            has_punct_d = cur_d[-1]["w"].endswith((".", "!", "?", ";"))
+            # Also break if a kept block sits chronologically between the previous dropped word and this one
+            prev_oe = float(cur_d[-1]["orig_e"])
+            cur_os = float(dw["orig_s"])
+            kept_between = any(
+                float(kc.get("orig_s", 0.0)) >= prev_oe - 0.05 and float(kc.get("orig_e", 0.0)) <= cur_os + 0.05
+                for kc in merged
+            )
+            if kept_between or has_punct_d or gap_d > 0.65 or len(cur_d) >= 6 or (cur_d_len + 1 + wlen > max_chars + 6):
+                _flush_dropped()
+        cur_d.append(dw)
+        cur_d_len += (1 if cur_d_len else 0) + wlen
+    _flush_dropped()
+
+    combined = merged + cut_blocks
+    combined.sort(key=lambda c: (float(c.get("orig_s", c.get("s", 0.0))), 0 if c.get("cut") else 1))
+    return combined
 
 
-def apply_manual_caption_cuts(keep_ranges, edited_captions):
-    """Subtract manually cut caption intervals from keep_ranges and remap kept captions."""
-    cut_spans = []
+def apply_manual_caption_cuts(keep_ranges, edited_captions, duration=None):
+    """Apply both manual caption cuts AND user restorations of auto-cut blocks, then remap all kept captions accurately."""
+    dur_cap = float(duration) if (duration is not None and float(duration) > 0) else 1e9
+    base_keep = [
+        {"s": round(float(seg["s"]), 3), "e": round(float(seg["e"]), 3)}
+        for seg in (keep_ranges or [])
+        if float(seg.get("e", 0.0)) > float(seg.get("s", 0.0))
+    ]
+
     kept_caps = []
+    manual_cut_spans = []
+    restore_spans = []
+
     for c in (edited_captions or []):
+        os_t = float(c.get("orig_s", c.get("s", 0.0)))
+        oe_t = max(os_t + 0.12, float(c.get("orig_e", c.get("e", os_t + 0.3))))
         if c.get("cut"):
-            os_t = float(c.get("orig_s", c.get("s", 0.0)))
-            oe_t = float(c.get("orig_e", c.get("e", os_t + 0.3)))
-            cut_spans.append((max(0.0, os_t - 0.04), oe_t + 0.04))
+            # Auto-cut blocks were already excluded from base_keep; only subtract spans that still overlap base_keep
+            if not c.get("auto_cut") or any(seg["s"] < oe_t and seg["e"] > os_t for seg in base_keep):
+                manual_cut_spans.append((max(0.0, os_t - 0.04), min(dur_cap, oe_t + 0.04)))
         else:
             kept_caps.append(c)
+            # If user restored an auto-cut block (or any block whose original span isn't covered by base_keep), add it back!
+            mid_t = (os_t + oe_t) / 2.0
+            is_covered = any(seg["s"] - 0.06 <= mid_t <= seg["e"] + 0.06 for seg in base_keep)
+            if c.get("auto_cut") or not is_covered:
+                restore_spans.append((max(0.0, os_t - 0.14), min(dur_cap, oe_t + 0.18)))
 
-    if not cut_spans:
-        return keep_ranges, kept_caps
+    # 1) Merge restored intervals back into keep_ranges
+    working_keep = [(seg["s"], seg["e"]) for seg in base_keep]
+    if restore_spans:
+        working_keep.extend(restore_spans)
+        working_keep.sort()
+        merged_wk = [list(working_keep[0])]
+        for s_v, e_v in working_keep[1:]:
+            if s_v <= merged_wk[-1][1] + 0.14:
+                merged_wk[-1][1] = max(merged_wk[-1][1], e_v)
+            else:
+                merged_wk.append([s_v, e_v])
+        working_keep = [(round(a, 3), round(b, 3)) for a, b in merged_wk]
 
+    # 2) Clamp cut spans so they never clip into any kept/restored caption's spoken words
+    safe_cut_spans = []
+    kept_word_bounds = [
+        (float(kc.get("orig_s", kc.get("s", 0.0))), float(kc.get("orig_e", kc.get("e", 0.0))))
+        for kc in kept_caps
+    ]
+    for cs, ce in manual_cut_spans:
+        c_pieces = [(cs, ce)]
+        for ks, ke in kept_word_bounds:
+            nxt = []
+            for ps, pe in c_pieces:
+                if ke <= ps or ks >= pe:
+                    nxt.append((ps, pe))
+                else:
+                    if ks - ps >= 0.05:
+                        nxt.append((ps, ks - 0.02))
+                    if pe - ke >= 0.05:
+                        nxt.append((ke + 0.02, pe))
+            c_pieces = nxt
+        for ps, pe in c_pieces:
+            if pe - ps >= 0.05:
+                safe_cut_spans.append((ps, pe))
+
+    # 3) Subtract safe cut spans from working_keep
     new_keep = []
-    for seg in keep_ranges:
-        pieces = [(float(seg["s"]), float(seg["e"]))]
-        for cs, ce in cut_spans:
+    for seg_s, seg_e in working_keep:
+        pieces = [(seg_s, seg_e)]
+        for cs, ce in safe_cut_spans:
             next_pieces = []
             for ps, pe in pieces:
                 if ce <= ps or cs >= pe:
@@ -1559,18 +1679,21 @@ def apply_manual_caption_cuts(keep_ranges, edited_captions):
             new_keep.append({"s": round(ps, 3), "e": round(pe, 3)})
 
     if not new_keep:
-        new_keep = keep_ranges
+        new_keep = base_keep or [{"s": 0.0, "e": round(dur_cap if dur_cap < 1e8 else 1.0, 3)}]
 
-    # Remap kept captions onto updated timeline using their original timestamps
+    # 4) Remap all kept captions (and their words/effects) onto the updated timeline using original timestamps
     remapped = []
     for c in kept_caps:
         os_t = float(c.get("orig_s", c.get("s", 0.0)))
         oe_t = float(c.get("orig_e", c.get("e", os_t + 0.4)))
+        old_s = float(c.get("s", 0.0))
         ns = map_time_to_edited(os_t, new_keep)
         ne = max(ns + 0.15, map_time_to_edited(oe_t, new_keep))
         c_copy = dict(c)
         c_copy["s"] = round(ns, 3)
         c_copy["e"] = round(ne, 3)
+        c_copy.pop("cut", None)
+        c_copy.pop("auto_cut", None)
         remapped_words = []
         for w in (c.get("words") or []):
             wos = float(w.get("orig_s", w.get("s", os_t)))
@@ -1579,6 +1702,17 @@ def apply_manual_caption_cuts(keep_ranges, edited_captions):
             wne = max(wns + 0.08, map_time_to_edited(woe, new_keep))
             remapped_words.append({"w": w["w"], "s": round(wns, 3), "e": round(wne, 3), "orig_s": round(wos, 3), "orig_e": round(woe, 3)})
         c_copy["words"] = remapped_words
+        if isinstance(c.get("effects"), list) and c["effects"]:
+            dt_shift = ns - old_s
+            new_fx = []
+            for ef in c["effects"]:
+                ef_c = dict(ef)
+                if "start" in ef_c:
+                    ef_c["start"] = round(max(0.0, float(ef_c["start"]) + dt_shift), 2)
+                if "end" in ef_c:
+                    ef_c["end"] = round(max(ef_c.get("start", ns) + 0.1, float(ef_c["end"]) + dt_shift), 2)
+                new_fx.append(ef_c)
+            c_copy["effects"] = new_fx
         remapped.append(c_copy)
     return new_keep, remapped
 

@@ -612,6 +612,7 @@ def _validate_and_clean(raw: DirectorResult, captions, provider_name: str, profi
     hl_lookup = {hf.cap_idx: hf.main_indices for hf in merged_fixes}
 
     active_cnt = sum(1 for c in captions if not c.get("cut") and (c.get("text") or "").strip())
+    first_active_idx = next((i for i, c in enumerate(captions) if not c.get("cut") and (c.get("text") or "").strip()), 0)
     # Editorial restrained density: keep the video dynamic & memorable without overcrowding effects
     if active_cnt <= 5:
         max_scenes = 1
@@ -628,7 +629,7 @@ def _validate_and_clean(raw: DirectorResult, captions, provider_name: str, profi
     for p in raw.scene_picks:
         if not (0 <= p.cap_idx < n) or captions[p.cap_idx].get("cut"):
             continue
-        if p.cap_idx == 0 and active_cnt >= 3:
+        if p.cap_idx == first_active_idx and active_cnt >= 3:
             continue
         if p.fx not in VALID_SCENE_FX:
             p.fx = fb_scene_by_idx.get(p.cap_idx, ScenePick(cap_idx=p.cap_idx, fx="contrast-flash")).fx

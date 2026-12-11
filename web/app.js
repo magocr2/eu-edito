@@ -303,12 +303,13 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
 
   const isBold = !!$('boldToggle')?.checked;
   let activeCap = (activePreviewCaptionIdx >= 0 && currentCaptions[activePreviewCaptionIdx]) ? currentCaptions[activePreviewCaptionIdx] : null;
-  if (!activeCap && currentCaptions.length) {
-    // Sem bloco selecionado, a prévia mostrava o texto de EXEMPLO do modelo
-    // em vez da legenda real (e trocar de modelo "não atualizava" a prévia).
-    // Cai para o bloco do instante atual do vídeo, ou o primeiro bloco.
+  if ((!activeCap || (activeCap.cut && currentStep !== 2)) && currentCaptions.length) {
+    // Sem bloco selecionado (ou se apontar para fala cortada fora da Etapa 2),
+    // cai para o bloco ativo no instante atual do vídeo, ou a primeira fala não cortada.
     const vt = Number($('previewVideo')?.currentTime || 0);
-    activeCap = currentCaptions.find((c) => vt >= Number(c.orig_s ?? c.s ?? 0) && vt <= Number(c.orig_e ?? c.e ?? 0)) || currentCaptions[0];
+    activeCap = currentCaptions.find((c) => !c.cut && vt >= Number(c.orig_s ?? c.s ?? 0) && vt <= Number(c.orig_e ?? c.e ?? 0))
+      || currentCaptions.find((c) => !c.cut)
+      || currentCaptions[0];
   }
   const modelDefFx = PV.STYLE_DEFAULTS[selectedStyle]?.fx || 'none';
   const activeFx = (currentStep === 4 && draftFx) ? draftFx : modelDefFx;
@@ -319,7 +320,7 @@ function syncOverlay(animate = false, previewExit = false, demoCine = false) {
   const inKindCls = $('animInSelect')?.value || PV.STYLE_DEFAULTS[selectedStyle]?.animIn || 'pop';
   const accentCol = $('customColorToggle')?.checked ? $('accentColor').value : (PV.STYLE_DEFAULTS[selectedStyle]?.accent || '#FACC15');
   const hasColorAcc = (accentCol || '#FFFFFF').toUpperCase() !== '#FFFFFF';
-  const modeCls = (lineMode === 1 ? ' is-one-line' : (lineMode === 2 ? ' is-two-line' : '')) + (isBold ? ' is-bold' : '') + (hasColorAcc ? ' has-color-accent' : '') + ` finish-${selectedFinish}` + fxCls + ` align-${effAlign} anim-${inKindCls}`;
+  const modeCls = (lineMode === 1 ? ' is-one-line' : (lineMode === 2 ? ' is-two-line' : '')) + (isBold ? ' is-bold' : '') + (hasColorAcc ? ' has-color-accent' : '') + ` finish-${selectedFinish}` + fxCls + ` align-${effAlign} anim-${inKindCls}` + (activeCap?.cut ? ' is-cut-preview' : '');
   ov.className = 'live-overlay style-' + selectedStyle + modeCls;
 
   // Controle automático de brilho por luminância (evita brilho exagerado em amarelo/ciano/branco)
@@ -1301,7 +1302,7 @@ const _STOPWORDS_PT = new Set(['a', 'o', 'e', 'de', 'da', 'do', 'em', 'um', 'uma
 
 function analyzeCaptionsSmart(captions, autoApply = false) {
   const caps = (captions || []);
-  let suggestedHighlights = 0, suggestedCines = 0, suggestedBrolls = 0;
+  let activeTotal = 0, cutTotal = 0, suggestedHighlights = 0, suggestedCines = 0, suggestedBrolls = 0;
   caps.forEach((cap, idx) => {
     const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
     const n = toks.length;
@@ -1326,17 +1327,22 @@ function analyzeCaptionsSmart(captions, autoApply = false) {
     }
     const prevEnd = idx > 0 ? Number(caps[idx - 1].e || 0) : 0;
     const pauseGap = idx > 0 ? Math.max(0, Number(cap.s || 0) - prevEnd) : 0;
-    const isStrongMoment = (idx % 4 === 1 && toks.length >= 3);
-    const suggestBroll = (pauseGap >= 0.6 || toks.length >= 7) && (idx % 3 === 2);
+    const isStrongMoment = (!cap.cut && idx % 4 === 1 && toks.length >= 3);
+    const suggestBroll = (!cap.cut && (pauseGap >= 0.6 || toks.length >= 7) && (idx % 3 === 2));
     cap._analysis = {
       keyIndices: topIndices,
       suggestCine: isStrongMoment,
       suggestBroll,
       pauseGap: Number(pauseGap.toFixed(1)),
     };
-    if (topIndices.length) suggestedHighlights++;
-    if (isStrongMoment) suggestedCines++;
-    if (suggestBroll) suggestedBrolls++;
+    if (cap.cut) {
+      cutTotal++;
+    } else {
+      activeTotal++;
+      if (topIndices.length) suggestedHighlights++;
+      if (isStrongMoment) suggestedCines++;
+      if (suggestBroll) suggestedBrolls++;
+    }
 
     if (autoApply) {
       cap.main_indices = [...topIndices];
@@ -1344,7 +1350,7 @@ function analyzeCaptionsSmart(captions, autoApply = false) {
       delete cap.cine_indices;
     }
   });
-  return { total: caps.length, suggestedHighlights, suggestedCines, suggestedBrolls };
+  return { total: activeTotal, cutTotal, allTotal: caps.length, suggestedHighlights, suggestedCines, suggestedBrolls };
 }
 
 // O vídeo da prévia é o ORIGINAL (com os trechos cortados), mas o relógio
@@ -1445,7 +1451,7 @@ function renderSyncTimeline() {
   tracks.replaceChildren();
   const maxEnd = Math.max(
     1,
-    ...currentCaptions.map((c) => Number(c.e || 0)),
+    ...currentCaptions.map((c) => Number(c.orig_e ?? c.e ?? 0)),
     ...currentTakeRanges.map((t) => Number(t.e || 0)),
     Number($('previewVideo')?.duration || 0)
   );
@@ -1469,15 +1475,17 @@ function renderSyncTimeline() {
     tracks.append(rTk);
   }
 
-  // Faixa 1: Blocos de Fala / Legenda (incluindo blocos cortados em vermelho)
+  // Faixa 1: Blocos de Fala / Legenda (incluindo blocos cortados riscados em vermelho)
   const rCap = document.createElement('div'); rCap.className = 'stl-row';
   currentCaptions.forEach((cap, idx) => {
     const b = document.createElement('div');
     b.className = 'stl-block' + (cap.cut ? ' is-cut' : (activePreviewCaptionIdx === idx ? ' is-active' : ''));
-    const left = pct(cap.s), width = Math.max(3, pct(cap.e) - left);
+    const cS = Number(cap.orig_s ?? cap.s ?? 0);
+    const cE = Number(cap.orig_e ?? cap.e ?? (cS + 0.5));
+    const left = pct(cS), width = Math.max(3, pct(cE) - left);
     b.style.left = left.toFixed(2) + '%'; b.style.width = width.toFixed(2) + '%';
     b.textContent = `${cap.cut ? '✂ ' : ''}${idx + 1}. ${(cap.text || '').slice(0, 14)}`;
-    b.title = `${cap.cut ? '[CORTADO] ' : ''}${fmtMMSS(cap.s)}–${fmtMMSS(cap.e)}: ${cap.text}`;
+    b.title = `${cap.cut ? '[CORTADO — clique para ouvir ou restaurar] ' : ''}${fmtMMSS(cS)}–${fmtMMSS(cE)}: ${cap.text}`;
     b.addEventListener('click', () => focusCaptionCard(idx, true));
     rCap.append(b);
   });
@@ -1495,7 +1503,9 @@ function renderSyncTimeline() {
       const endCap = currentCaptions[Math.min(currentCaptions.length - 1, idx + maxSpan - 1)] || c;
       const b = document.createElement('div');
       b.className = 'stl-block ' + (hasBackdrop ? 'is-scene' : 'is-fx');
-      const left = pct(c.s), width = Math.max(3, pct(endCap.e || c.e) - left);
+      const fS = Number(c.orig_s ?? c.s ?? 0);
+      const fE = Number(endCap.orig_e ?? endCap.e ?? c.orig_e ?? c.e ?? (fS + 0.5));
+      const left = pct(fS), width = Math.max(3, pct(fE) - left);
       b.style.left = left.toFixed(2) + '%'; b.style.width = width.toFixed(2) + '%';
       const labels = fxList.map((ef) => FX_LABELS[ef.fx] || ef.fx).join(', ');
       b.textContent = (hasBackdrop ? '🎬 ' : '✨ ') + labels;
@@ -1535,26 +1545,45 @@ $('nextCardBtn')?.addEventListener('click', () => focusCaptionCard(Math.min(curr
 
 let lastRetakesRemoved = 0;
 
+function updateReviewSummaryText() {
+  if (!$('reviewAnalysisSummary')) return;
+  const activeCount = currentCaptions.filter((c) => !c.cut).length;
+  const cutCount = currentCaptions.filter((c) => !!c.cut).length;
+  const fxCount = currentCaptions.reduce((acc, c) => acc + (!c.cut && Array.isArray(c.effects) ? c.effects.length : 0), 0);
+  const parts = [`${activeCount} fala${activeCount !== 1 ? 's' : ''} ativa${activeCount !== 1 ? 's' : ''}`];
+  if (cutCount > 0) {
+    parts.push(`✂️ ${cutCount} cortada${cutCount !== 1 ? 's' : ''} (riscada${cutCount !== 1 ? 's' : ''} — toque em ↩ Restaurar para recolocar)`);
+  } else if (lastRetakesRemoved > 0) {
+    parts.push(`🎯 ${lastRetakesRemoved} erro${lastRetakesRemoved > 1 ? 's' : ''} repetido${lastRetakesRemoved > 1 ? 's' : ''} cortado${lastRetakesRemoved > 1 ? 's' : ''}`);
+  }
+  if (fxCount > 0) parts.push(`🎬 ${fxCount} efeito${fxCount > 1 ? 's' : ''} IA`);
+  $('reviewAnalysisSummary').textContent = parts.join(' · ');
+}
+
 function renderCaptionEditor(captions) {
   currentCaptions = (captions || []).map((c) => ({ ...c }));
-  const stats = analyzeCaptionsSmart(currentCaptions, false);
-  if ($('reviewAnalysisSummary')) {
-    const retakeTag = lastRetakesRemoved > 0
-      ? ` · 🎯 ${lastRetakesRemoved} erro${lastRetakesRemoved > 1 ? 's' : ''} repetido${lastRetakesRemoved > 1 ? 's' : ''} cortado${lastRetakesRemoved > 1 ? 's' : ''}`
-      : '';
-    const fxCount = currentCaptions.reduce((acc, c) => acc + (Array.isArray(c.effects) ? c.effects.length : 0), 0);
-    const fxTag = fxCount > 0 ? ` · 🎬 ${fxCount} efeito${fxCount > 1 ? 's' : ''} IA` : '';
-    $('reviewAnalysisSummary').textContent = `${stats.total} blocos · ${stats.suggestedHighlights} destaques${retakeTag}${fxTag}`;
+  analyzeCaptionsSmart(currentCaptions, false);
+  if (activePreviewCaptionIdx < 0 || !currentCaptions[activePreviewCaptionIdx] || currentCaptions[activePreviewCaptionIdx].cut) {
+    const firstActive = currentCaptions.findIndex((c) => !c.cut);
+    if (firstActive >= 0) activePreviewCaptionIdx = firstActive;
   }
+  updateReviewSummaryText();
   const list = $('captionEditorList'); list.replaceChildren();
 
   currentCaptions.forEach((cap, idx) => {
     const row = document.createElement('div');
-    row.className = 'cap-edit-row' + (activePreviewCaptionIdx === idx ? ' is-active-card' : '') + (cap.cut ? ' is-cut' : '');
+    row.className = 'cap-edit-row' + (activePreviewCaptionIdx === idx ? ' is-active-card' : '') + (cap.cut ? ' is-cut' : '') + (cap.auto_cut ? ' is-auto-cut' : '');
+
+    const cutBadge = document.createElement('div');
+    cutBadge.className = 'cap-cut-badge';
+    cutBadge.hidden = !cap.cut;
+    cutBadge.textContent = cap.auto_cut
+      ? '✂️ Cortado automaticamente na decupagem · toque em ▶ para ouvir ou em ↩ Restaurar para recolocar'
+      : '✂️ Fala cortada · toque em ↩ Restaurar para recolocar no vídeo';
 
     const topBar = document.createElement('div'); topBar.className = 'cap-edit-top';
     const playBtn = document.createElement('button'); playBtn.type = 'button'; playBtn.className = 'cap-edit-play'; playBtn.textContent = '▶';
-    playBtn.title = 'Reproduzir trecho';
+    playBtn.title = 'Ouvir este trecho no vídeo original';
     playBtn.addEventListener('click', () => focusCaptionCard(idx, true));
 
     const rewindBtn = document.createElement('button'); rewindBtn.type = 'button'; rewindBtn.className = 'mini-pill-btn'; rewindBtn.textContent = '⏮';
@@ -1562,20 +1591,39 @@ function renderCaptionEditor(captions) {
     rewindBtn.addEventListener('click', () => focusCaptionCard(idx, false));
 
     const tm = document.createElement('span'); tm.className = 'cap-edit-time';
-    tm.textContent = `${fmtMMSS(cap.s)}–${fmtMMSS(cap.e)}`;
+    const dispS = Number(cap.orig_s ?? cap.s ?? 0);
+    const dispE = Number(cap.orig_e ?? cap.e ?? dispS);
+    tm.textContent = `${fmtMMSS(dispS)}–${fmtMMSS(dispE)}`;
 
     const inp = document.createElement('input'); inp.type = 'text'; inp.className = 'cap-edit-input'; inp.value = cap.text || '';
 
-    const cutBtn = document.createElement('button'); cutBtn.type = 'button'; cutBtn.className = 'cap-edit-cut'; cutBtn.textContent = cap.cut ? 'Voltar' : '✂️';
+    const cutBtn = document.createElement('button'); cutBtn.type = 'button';
+    cutBtn.className = 'cap-edit-cut' + (cap.cut ? ' is-restore' : '');
+    cutBtn.textContent = cap.cut ? '↩ Restaurar' : '✂️ Cortar';
+    cutBtn.title = cap.cut ? 'Recolocar esta fala no vídeo' : 'Cortar esta fala do vídeo';
     cutBtn.addEventListener('click', () => {
-      currentCaptions[idx].cut = !currentCaptions[idx].cut; row.classList.toggle('is-cut', !!currentCaptions[idx].cut);
-      cutBtn.textContent = currentCaptions[idx].cut ? 'Voltar' : '✂️';
-      renderSyncTimeline(); markDirtyAfterRender();
+      const nowCut = !currentCaptions[idx].cut;
+      currentCaptions[idx].cut = nowCut;
+      row.classList.toggle('is-cut', nowCut);
+      cutBadge.hidden = !nowCut;
+      cutBadge.textContent = currentCaptions[idx].auto_cut
+        ? '✂️ Cortado automaticamente na decupagem · toque em ▶ para ouvir ou em ↩ Restaurar para recolocar'
+        : '✂️ Fala cortada · toque em ↩ Restaurar para recolocar no vídeo';
+      cutBtn.classList.toggle('is-restore', nowCut);
+      cutBtn.textContent = nowCut ? '↩ Restaurar' : '✂️ Cortar';
+      cutBtn.title = nowCut ? 'Recolocar esta fala no vídeo' : 'Cortar esta fala do vídeo';
+      chipsBox.hidden = nowCut;
+      updateReviewSummaryText();
+      renderSyncTimeline();
+      syncOverlay(false);
+      markDirtyAfterRender();
+      flash(nowCut ? '✂️ Fala cortada! Toque em ↩ Restaurar se quiser voltar.' : '↩ Fala recolocada no vídeo!');
     });
 
     topBar.append(playBtn, rewindBtn, tm, inp, cutBtn);
 
     const chipsBox = document.createElement('div'); chipsBox.className = 'cap-word-chips';
+    chipsBox.hidden = !!cap.cut;
 
     function renderChipsAndSummary() {
       const toks = (inp.value || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
@@ -1677,7 +1725,7 @@ function renderCaptionEditor(captions) {
       }
     });
 
-    row.append(topBar, chipsBox);
+    row.append(cutBadge, topBar, chipsBox);
     list.append(row);
   });
   renderSyncTimeline();
@@ -2025,7 +2073,10 @@ $('transcribeBtn')?.addEventListener('click', runTranscribeOnly);
 
 function getActiveSelection() {
   if (!currentCaptions.length) return null;
-  const idx = activePreviewCaptionIdx >= 0 && activePreviewCaptionIdx < currentCaptions.length ? activePreviewCaptionIdx : 0;
+  let idx = (activePreviewCaptionIdx >= 0 && activePreviewCaptionIdx < currentCaptions.length && !currentCaptions[activePreviewCaptionIdx].cut)
+    ? activePreviewCaptionIdx
+    : currentCaptions.findIndex((c) => !c.cut);
+  if (idx < 0) idx = 0;
   const cap = currentCaptions[idx];
   const toks = (cap.text || '').replace(/[|\n]+/g, ' ').trim().split(/\s+/).filter(Boolean);
   const words = cap.words || [];

@@ -431,14 +431,22 @@ def _run_transcribe_pipeline(job_id, opts):
             remove_retakes=remove_retakes, meta_out=cut_meta,
         )
         retakes_removed = int(cut_meta.get("retakes_removed") or 0)
-        captions = build_captions(words, keep_ranges, max_chars=int(opts.get("max_chars", 30)))
+        captions = build_captions(
+            words, keep_ranges,
+            max_chars=int(opts.get("max_chars", 30)),
+            include_cut_blocks=True,
+        )
         # A posição dinâmica ("legenda caminhante", dyn_pos) é exclusiva do modelo
         # Editorial Dinâmico (editorial-motion) e é calculada na renderização,
         # quando o modelo já foi escolhido. Não aplicar aqui: gravar dyn_pos em
         # todas as legendas na transcrição fazia TODOS os modelos variarem de
         # posição em vez de ficarem fixos na posição definida (pos_y/alinhamento).
-        contrast_idxs = pick_contrast_cut_indices(captions)
-        blur_idxs = pick_blur_focus_indices(captions, exclude_indices=contrast_idxs)
+        active_cap_pairs = [(ci, cap) for ci, cap in enumerate(captions) if not cap.get("cut")]
+        active_only = [cap for _, cap in active_cap_pairs]
+        contrast_local = pick_contrast_cut_indices(active_only)
+        blur_local = pick_blur_focus_indices(active_only, exclude_indices=contrast_local)
+        contrast_idxs = {active_cap_pairs[li][0] for li in contrast_local if 0 <= li < len(active_cap_pairs)}
+        blur_idxs = {active_cap_pairs[li][0] for li in blur_local if 0 <= li < len(active_cap_pairs)}
         for ci, cap in enumerate(captions):
             if ci in contrast_idxs:
                 cap["auto_contrast_cut"] = True
@@ -484,10 +492,10 @@ def _run_render_pipeline(job_id, opts):
 
         raw_captions = opts.get("captions")
         if raw_captions is not None:
-            keep_ranges, raw_captions = apply_manual_caption_cuts(keep_ranges, raw_captions)
+            keep_ranges, raw_captions = apply_manual_caption_cuts(keep_ranges, raw_captions, duration=duration)
             captions = sync_edited_captions(raw_captions)
         else:
-            captions = j.get("captions") or []
+            captions = [c for c in (j.get("captions") or []) if not c.get("cut")]
         is_editorial_motion = opts.get("style") == "editorial-motion" or any(c.get("style_id") == "editorial-motion" for c in captions)
         if is_editorial_motion:
             ft = j.get("face_timeline") or []
