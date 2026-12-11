@@ -4,6 +4,7 @@ Works on NVIDIA GPU (CUDA + NVENC) or CPU fallback for any server/PC.
 """
 import ctypes
 import json
+import math
 import os
 import re
 import shutil
@@ -257,6 +258,33 @@ def _get_whisper_model(hw):
     raise RuntimeError("Não foi possível carregar o modelo Whisper.")
 
 
+def _safe_float_dur(*vals):
+    """Parse duration safely from ffprobe stream/format fields (handles 'N/A', None, and HH:MM:SS tags)."""
+    for v in vals:
+        if v is None:
+            continue
+        s = str(v).strip()
+        if not s or s.upper() == "N/A":
+            continue
+        try:
+            f = float(s)
+            if math.isfinite(f) and f > 0.0:
+                return f
+        except Exception:
+            pass
+        # Handle MKV/WebM tag format HH:MM:SS.ffffff
+        if ":" in s:
+            try:
+                parts = [float(p) for p in s.split(":")]
+                if len(parts) == 3:
+                    sec = parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]
+                    if math.isfinite(sec) and sec > 0.0:
+                        return sec
+            except Exception:
+                pass
+    return 0.0
+
+
 def probe_video(video_path):
     _, ffprobe = find_ffmpeg()
     cmd = [
@@ -264,18 +292,29 @@ def probe_video(video_path):
         "-show_streams", "-show_format",
         "-of", "json", str(video_path),
     ]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-    data = json.loads(r.stdout or "{}")
-    stream = (data.get("streams") or [{}])[0]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    try:
+        data = json.loads(r.stdout or "{}")
+    except Exception:
+        data = {}
+    streams = data.get("streams") or []
+    if not streams:
+        return {"width": 0, "height": 0, "duration": 0.0, "has_audio": False, "is_hdr": False}
+    stream = streams[0]
     fmt = data.get("format") or {}
-    w = int(stream.get("width") or 1080)
-    h = int(stream.get("height") or 1920)
-    dur = float(stream.get("duration") or fmt.get("duration") or 0.0)
+    w = int(stream.get("width") or 0)
+    h = int(stream.get("height") or 0)
+    tags = stream.get("tags") or {}
+    dur = _safe_float_dur(
+        stream.get("duration"),
+        fmt.get("duration"),
+        tags.get("DURATION"),
+        tags.get("duration"),
+    )
 
     # Check display matrix / rotate metadata so vertical iPhone/Android videos stay 9:16
     rot = 0
     try:
-        tags = stream.get("tags") or {}
         if "rotate" in tags:
             rot = int(float(tags["rotate"]))
         for sd in (stream.get("side_data_list") or []):
@@ -287,8 +326,11 @@ def probe_video(video_path):
         w, h = h, w
 
     acmd = [ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_type", "-of", "json", str(video_path)]
-    ar = subprocess.run(acmd, capture_output=True, text=True, timeout=10)
-    has_audio = bool(json.loads(ar.stdout or "{}").get("streams"))
+    ar = subprocess.run(acmd, capture_output=True, text=True, timeout=15)
+    try:
+        has_audio = bool(json.loads(ar.stdout or "{}").get("streams"))
+    except Exception:
+        has_audio = False
 
     c_trc = str(stream.get("color_transfer") or "").strip().lower()
     is_hdr = c_trc in ("arib-std-b67", "smpte2084")
@@ -303,8 +345,12 @@ def concat_videos(take_paths, take_names, out_path, hw=None):
     """
     ffmpeg, _ = find_ffmpeg()
     infos = [probe_video(p) for p in take_paths]
-    base_w = max(360, int(infos[0].get("width") or 1080))
-    base_h = max(360, int(infos[0].get("height") or 1920))
+    valid_w = [int(inf.get("width") or 0) for inf in infos if int(inf.get("width") or 0) > 0]
+    valid_h = [int(inf.get("height") or 0) for inf in infos if int(inf.get("height") or 0) > 0]
+    if not valid_w or not valid_h:
+        raise ValueError("Não foi possível ler o vídeo de um dos takes enviados.")
+    base_w = max(360, valid_w[0])
+    base_h = max(360, valid_h[0])
     is_cloud_ctr = bool(os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RENDER") or os.environ.get("CONTAINER") == "true")
     low_ram = is_cloud_ctr or (hw and float(hw.get("ram_gb", 8.0)) <= 2.5)
     # Cloud containers normalize multi-take merges at crisp 1080p (1920 long side) so 5-20 takes NEVER OOM!
@@ -321,46 +367,58 @@ def concat_videos(take_paths, take_names, out_path, hw=None):
     take_ranges = []
     cur_t = 0.0
     scale_fl = "bicubic" if low_ram else "lanczos"
-    enc_preset = "superfast" if low_ram else "veryfast"
+    enc_preset = "ultrafast" if low_ram else "veryfast"
+    enc_crf = "20" if low_ram else "18"
     enc_threads = "2" if low_ram else "4"
 
     try:
         for i, (tp, info) in enumerate(zip(take_paths, infos)):
+            if not info.get("width") or not info.get("height"):
+                raise ValueError(f"O take {i + 1} não contém trilha de vídeo legível.")
             dur = max(0.1, float(info.get("duration") or 0.0))
             norm_p = work_dir / f"_norm_take_{i:02d}.mp4"
+            # Pure 8-bit SDR BT.709 filter chain proven across iPhone HLG/DV 10-bit, Android & WebM
             vf = (
-                f"scale={base_w}:{base_h}:force_original_aspect_ratio=decrease:flags={scale_fl}:out_color_matrix=bt709:out_range=tv,"
+                f"scale={base_w}:{base_h}:force_original_aspect_ratio=decrease:flags={scale_fl},"
                 f"pad={base_w}:{base_h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30,format=yuv420p,"
                 f"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
             )
-            if info.get("has_audio"):
-                cmd_t = [
-                    ffmpeg, "-nostdin", "-y", "-i", str(tp),
-                    "-vf", vf,
-                    "-af", "aresample=44100:async=1,aformat=sample_fmts=fltp:channel_layouts=stereo",
+
+            def _build_norm_cmd(with_audio: bool):
+                common_enc = [
+                    "-sn", "-dn",
                     "-filter_threads", "1",
-                    "-c:v", "libx264", "-preset", enc_preset, "-crf", "18", "-pix_fmt", "yuv420p",
+                    "-c:v", "libx264", "-preset", enc_preset, "-crf", enc_crf, "-pix_fmt", "yuv420p",
                     "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+                    "-video_track_timescale", "30000",
                     "-refs", "1", "-bf", "0", "-threads", enc_threads,
                     "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2",
+                    "-max_muxing_queue_size", "2048",
                     "-movflags", "+faststart", str(norm_p),
                 ]
-            else:
-                cmd_t = [
-                    ffmpeg, "-nostdin", "-y", "-i", str(tp),
+                if with_audio:
+                    return [
+                        ffmpeg, "-nostdin", "-y", "-fflags", "+genpts", "-i", str(tp),
+                        "-map", "0:v:0", "-map", "0:a:0",
+                        "-vf", vf,
+                        "-af", "aresample=44100:async=1,aformat=sample_fmts=fltp:channel_layouts=stereo",
+                        *common_enc,
+                    ]
+                return [
+                    ffmpeg, "-nostdin", "-y", "-fflags", "+genpts", "-i", str(tp),
                     "-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=44100:cl=stereo",
                     "-map", "0:v:0", "-map", "1:a:0", "-shortest",
                     "-vf", vf,
-                    "-filter_threads", "1",
-                    "-c:v", "libx264", "-preset", enc_preset, "-crf", "18", "-pix_fmt", "yuv420p",
-                    "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
-                    "-refs", "1", "-bf", "0", "-threads", enc_threads,
-                    "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2",
-                    "-movflags", "+faststart", str(norm_p),
+                    *common_enc,
                 ]
-            res_t = subprocess.run(cmd_t, capture_output=True, text=True, timeout=300)
+
+            res_t = subprocess.run(_build_norm_cmd(bool(info.get("has_audio"))), capture_output=True, text=True, timeout=300)
+            if (res_t.returncode != 0 or not norm_p.exists()) and info.get("has_audio"):
+                print(f"[CONCAT WARN] take {i + 1} failed with audio, retrying with silent track: {(res_t.stderr or '')[-300:]}", flush=True)
+                res_t = subprocess.run(_build_norm_cmd(False), capture_output=True, text=True, timeout=300)
             if res_t.returncode != 0 or not norm_p.exists():
-                raise RuntimeError(f"Erro ao preparar take {i + 1}: {(res_t.stderr or '')[-240:]}")
+                print(f"[CONCAT ERROR] take {i + 1} rc={res_t.returncode}: {(res_t.stderr or '')[-600:]}", flush=True)
+                raise RuntimeError(f"Não foi possível preparar o take {i + 1}. Verifique se o arquivo não está corrompido.")
             n_info = probe_video(norm_p)
             real_dur = max(0.1, float(n_info.get("duration") or dur))
             take_ranges.append({
@@ -391,7 +449,19 @@ def concat_videos(take_paths, take_names, out_path, hw=None):
         ]
         res_c = subprocess.run(cmd_c, capture_output=True, text=True, timeout=180)
         if res_c.returncode != 0 or not Path(out_path).exists():
-            raise RuntimeError(f"Erro ao unir takes: {(res_c.stderr or '')[-240:]}")
+            print(f"[CONCAT WARN] stream-copy concat failed, retrying with re-encode: {(res_c.stderr or '')[-400:]}", flush=True)
+            cmd_c_fb = [
+                ffmpeg, "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", str(list_txt),
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-pix_fmt", "yuv420p",
+                "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+                "-refs", "1", "-bf", "0", "-threads", enc_threads,
+                "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2",
+                "-movflags", "+faststart", str(out_path),
+            ]
+            res_c = subprocess.run(cmd_c_fb, capture_output=True, text=True, timeout=300)
+        if res_c.returncode != 0 or not Path(out_path).exists():
+            print(f"[CONCAT ERROR] merge rc={res_c.returncode}: {(res_c.stderr or '')[-600:]}", flush=True)
+            raise RuntimeError("Não foi possível unir os takes enviados. Tente enviar novamente.")
         return take_ranges
     finally:
         for nf in norm_files:

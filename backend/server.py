@@ -314,10 +314,19 @@ def api_upload():
     job_id = new_secure_id()
     jdir = JOBS_DIR / job_id
     jdir.mkdir(parents=True, exist_ok=True)
+    def _safe_video_name(raw_name, fallback_stem):
+        orig_ext = Path(str(raw_name or "")).suffix.lower()
+        cleaned = secure_filename(str(raw_name or ""))
+        if not cleaned or cleaned in (".", ".."):
+            cleaned = f"{fallback_stem}{orig_ext or '.mp4'}"
+        elif not Path(cleaned).suffix:
+            cleaned = f"{cleaned}{orig_ext or '.mp4'}"
+        return cleaned
+
     try:
         if len(files) == 1:
             f = files[0]
-            safe_name = secure_filename(f.filename) or "video.mp4"
+            safe_name = _safe_video_name(f.filename, "video")
             ext = Path(safe_name).suffix.lower() or ".mp4"
             if ext not in ALLOWED_VIDEO_EXTS:
                 cleanup_temp_dir(jdir)
@@ -336,24 +345,27 @@ def api_upload():
             take_paths = []
             take_names = []
             for idx, f in enumerate(files):
-                sname = secure_filename(f.filename) or f"take_{idx+1}.mp4"
+                sname = _safe_video_name(f.filename, f"take_{idx+1}")
                 ext = Path(sname).suffix.lower() or ".mp4"
                 if ext not in ALLOWED_VIDEO_EXTS:
                     cleanup_temp_dir(jdir)
-                    return jsonify({"error": "Um dos arquivos não é um formato de vídeo válido."}), 400
+                    return jsonify({"error": f"O vídeo {idx + 1} não está em um formato suportado (MP4, MOV, WebM ou MKV)."}), 400
                 tp = jdir / f"take_{idx:02d}_{sname}"
                 f.save(str(tp))
                 if not validate_video_magic(tp):
                     cleanup_temp_dir(jdir)
-                    return jsonify({"error": "Um dos arquivos enviados é inválido ou corrompido."}), 400
+                    return jsonify({"error": f"O vídeo {idx + 1} parece inválido ou corrompido."}), 400
                 take_paths.append(tp)
                 take_names.append(sname)
             src_path = jdir / "input_merged.mp4"
             take_ranges = concat_videos(take_paths, take_names, src_path, HW_PROFILE)
             safe_name = f"{len(files)}_takes_combinados.mp4"
     except Exception as exc:
+        import traceback
+        print(f"[UPLOAD ERROR] job={job_id} files={len(files)}: {type(exc).__name__}: {exc}", flush=True)
+        traceback.print_exc()
         cleanup_temp_dir(jdir)
-        return jsonify({"error": safe_public_error(exc, "Falha ao processar o vídeo enviado.")}), 400
+        return jsonify({"error": safe_public_error(exc, f"Falha ao processar o vídeo enviado ({type(exc).__name__}).")}), 400
 
     _set_job(
         job_id,

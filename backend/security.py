@@ -40,7 +40,7 @@ RATE_LIMITS = {
 }
 
 # Allowed media signatures / extensions
-ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".webm", ".m4v", ".mkv", ".avi"}
+ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".webm", ".m4v", ".mkv", ".avi", ".3gp", ".mts", ".ts", ".mpg", ".mpeg"}
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
@@ -239,11 +239,13 @@ def validate_video_magic(file_path: Path) -> bool:
     """Quick magic-byte header verification rejecting disguised HTML/SVG/EXE uploads."""
     try:
         with open(file_path, "rb") as f:
-            head = f.read(32)
+            head = f.read(64)
         if len(head) < 12:
             return False
-        # MP4/MOV/M4V ISO BMFF ('ftyp' at offset 4)
-        if head[4:8] in (b"ftyp", b"moov", b"mdat", b"wide", b"free"):
+        # MP4/MOV/M4V/3GP ISO BMFF ('ftyp' at offset 4 or within first 64 bytes)
+        if head[4:8] in (b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip", b"uuid", b"pnot"):
+            return True
+        if b"ftyp" in head[:48]:
             return True
         # WebM / Matroska EBML
         if head[:4] == b"\x1a\x45\xdf\xa3":
@@ -251,8 +253,8 @@ def validate_video_magic(file_path: Path) -> bool:
         # AVI RIFF....AVI
         if head[:4] == b"RIFF" and head[8:12] == b"AVI ":
             return True
-        # MPEG-TS / FLV
-        if head[:3] == b"FLV" or head[0] == 0x47:
+        # MPEG-TS / FLV / MPEG-PS
+        if head[:3] == b"FLV" or head[0] == 0x47 or head[:4] in (b"\x00\x00\x01\xba", b"\x00\x00\x01\xb3"):
             return True
         return False
     except Exception:
