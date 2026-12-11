@@ -1035,10 +1035,15 @@ def _detect_retake_cut_regions(words, duration):
                 bad_take_indices.add(i)
                 continue
 
-        # Pattern F: Short aborted fragment ending in a dangling connector/preposition before a pause
-        if i + 1 < n_takes and len(ti_all) <= 7 and ti_all[-1] in _RETAKE_DANGLING_ENDS:
+        # Pattern F: Genuine aborted fragment before a long hesitation pause (>= 0.90s) where the speaker
+        # clearly restarts a NEW sentence rather than just breathing mid-clause (e.g. "por [breath] mês" is NOT an error!)
+        if i + 1 < n_takes and len(ti_all) <= 4 and ti_all[-1] in _RETAKE_DANGLING_ENDS:
             gap_next = float(words[takes[i + 1][0]]["s"]) - ti_end
-            if gap_next >= 0.28:
+            next_first_raw = str(words[takes[i + 1][0]]["w"] or "").strip()
+            next_norm = take_norms[i + 1]
+            repeats_head = bool(ti_core and next_norm and (ti_core[0] == next_norm[0] or (ti_cont and ti_cont[0] in next_norm[:4])))
+            restarts_sentence = bool(next_first_raw and next_first_raw[0].isupper() and gap_next >= 0.90)
+            if (gap_next >= 0.45 and repeats_head) or restarts_sentence:
                 bad_take_indices.add(i)
                 continue
 
@@ -1377,6 +1382,8 @@ def build_captions(words, keep_ranges, max_chars=30, include_cut_blocks=False):
         wlen = len(w["w"])
         w_clean = _clean_pt_tok(w["w"])
         gap = (w["s"] - cur[-1]["e"]) if cur else 0.0
+        orig_gap = (float(w["orig_s"]) - float(cur[-1]["orig_e"])) if cur else 0.0
+        has_cut_between = bool(cur and (orig_gap - gap) > 0.30)
         cur_dur = (cur[-1]["e"] - cur[0]["s"]) if cur else 0.0
         prev_clean = _clean_pt_tok(cur[-1]["w"]) if cur else ""
         _NUM_UNITS_PT = {"mil", "milhao", "milhoes", "bilhao", "bilhoes", "reais", "real", "dolares", "dolar", "euros", "euro", "cento", "%", "vezes"}
@@ -1405,7 +1412,7 @@ def build_captions(words, keep_ranges, max_chars=30, include_cut_blocks=False):
 
         should_break = False
         if cur:
-            if has_punct or soft_comma or gap > 0.56 or (gap > 0.38 and cur_dur >= 1.10 and len(cur) >= 3) or too_long_time or clause_break:
+            if has_cut_between or has_punct or soft_comma or gap > 0.56 or (gap > 0.38 and cur_dur >= 1.10 and len(cur) >= 3) or too_long_time or clause_break:
                 should_break = True
             elif len(cur) >= word_cap or (cur_len + 1 + wlen > max_chars):
                 # Avoid cutting right after a weak connector word OR splitting a number from its unit (e.g., "10 mil" + "reais")
@@ -1420,7 +1427,7 @@ def build_captions(words, keep_ranges, max_chars=30, include_cut_blocks=False):
             # Never leave dangling connectors (like "em", "que", "de") stranded at the end of a block
             carry_list = []
             while (
-                not has_punct and not soft_comma and gap < 0.65
+                not has_cut_between and not has_punct and not soft_comma and gap < 0.65
                 and len(cur) >= 3 and _clean_pt_tok(cur[-1]["w"]) in _NO_ORPHAN_END
                 and len(carry_list) < 2
             ):
@@ -1457,7 +1464,7 @@ def build_captions(words, keep_ranges, max_chars=30, include_cut_blocks=False):
             or (len(cap["words"]) == 2 and (_clean_pt_tok(cap["words"][0]["w"]) in _NO_ORPHAN_END or _clean_pt_tok(cap["words"][-1]["w"]) in _NO_ORPHAN_END))
             or (len(cap["words"]) <= 2 and cap_dur < 0.90)
         )
-        if merged and is_tiny_stub and (cap["s"] - merged[-1]["e"]) <= 0.62:
+        if merged and is_tiny_stub and (cap["s"] - merged[-1]["e"]) <= 0.62 and ((float(cap["orig_s"]) - float(merged[-1]["orig_e"])) - (float(cap["s"]) - float(merged[-1]["e"]))) <= 0.30:
             prev = merged[-1]
             is_unit_tail = len(cap["words"]) <= 2 and (_clean_pt_tok(cap["words"][0]["w"]) in {"por", "ao", "no", "na", "em"} or cap["text"].endswith((",", ".", "!", "?")))
             max_prev_w = 7 if is_unit_tail else 4
@@ -1489,6 +1496,7 @@ def build_captions(words, keep_ranges, max_chars=30, include_cut_blocks=False):
         if (
             not a["text"].endswith((".", "!", "?", ";"))
             and (float(b["s"]) - float(a["e"])) <= 0.55
+            and ((float(b["orig_s"]) - float(a["orig_e"])) - (float(b["s"]) - float(a["e"]))) <= 0.30
             and (len(a["words"]) == 1 or (len(a["words"]) == 2 and a_dur < 0.78 and _clean_pt_tok(a["words"][0]["w"]) in _NO_ORPHAN_END))
             and len(b["words"]) <= 4
             and len(a["text"]) + 1 + len(b["text"]) <= max_chars + 10
@@ -1503,7 +1511,7 @@ def build_captions(words, keep_ranges, max_chars=30, include_cut_blocks=False):
     # Rebalance edge single-word highlight stubs across soft boundaries when clean
     for i in range(len(merged) - 1):
         a, b = merged[i], merged[i + 1]
-        if a["text"].endswith((".", "!", "?", ";")) or (b["s"] - a["e"]) > 0.65:
+        if a["text"].endswith((".", "!", "?", ";")) or (b["s"] - a["e"]) > 0.65 or ((float(b["orig_s"]) - float(a["orig_e"])) - (float(b["s"]) - float(a["e"]))) > 0.30:
             continue
         wa, wb = a["words"], b["words"]
         # Trailing 1 word after highlight in block A -> push forward to block B
